@@ -1,0 +1,12 @@
+{
+  "name": "@thesis/orchestrator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "engineer:approval-ui": "node --experimental-strip-types ./src/engineer-approval-server.mjs"
+  },
+  "dependencies": {
+    "@thesis/orchestrator-runtime": "0.1.0"
+  }
+}

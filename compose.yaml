@@ -1,0 +1,257 @@
+# Delegation — local deployment (stage 1).
+#
+#   cp .env.example .env      # then set ENGINEER_PASSWORD
+#   docker compose up -d --build
+#   open http://127.0.0.1:8700
+#
+# Infrastructure: gitea, opa, anvil.
+# One-shot preparation (exit after success): setup, gitea-users,
+#   gitea-bootstrap, trust-bootstrap.
+# Application: app (Engineer console; Orchestrator, agents and Gateway are
+#   added to this stage next, then split into their own services in stage 2),
+#   runner (project tests), staging (redeploys merged main: "Apri l'app").
+#
+# Every published port is bound to 127.0.0.1 only.
+
+name: delegation
+
+# Each local image is BUILT by exactly one service ("app" and "anvil"); the
+# other services only reuse it and never try to pull it from a registry.
+# (Several services building the same tag in parallel makes BuildKit fail.)
+x-app-build: &app-build
+  image: delegation-app:local
+  build:
+    context: .
+    dockerfile: deploy/Dockerfile
+    target: app
+
+x-app-image: &app-image
+  image: delegation-app:local
+  pull_policy: never
+
+x-chain-build: &chain-build
+  image: delegation-chain:local
+  build:
+    context: .
+    dockerfile: deploy/Dockerfile
+    target: chain
+
+x-chain-image: &chain-image
+  image: delegation-chain:local
+  pull_policy: never
+
+services:
+  # ---------------------------------------------------------- preparation --
+  setup:
+    <<: *app-image
+    command: ["node", "deploy/bootstrap/setup.mjs"]
+    environment:
+      CONFIG_DIR: /config
+      ENGINEER_USERNAME: ${ENGINEER_USERNAME:-engineer}
+      ENGINEER_PASSWORD: ${ENGINEER_PASSWORD:?Copy .env.example to .env and set ENGINEER_PASSWORD}
+      INITIAL_REPOSITORY_URL: ${INITIAL_REPOSITORY_URL:-}
+      INITIAL_REPOSITORY_SHA: ${INITIAL_REPOSITORY_SHA:-}
+    volumes:
+      - config:/config
+    restart: "no"
+
+  gitea-users:
+    image: ${GITEA_IMAGE:-gitea/gitea:28.0.0}
+    user: "1000:1000"
+    entrypoint: ["/bin/sh", "/deploy/gitea-users.sh"]
+    volumes:
+      - gitea-data:/data
+      - config:/config:ro
+      - ./deploy/bootstrap/gitea-users.sh:/deploy/gitea-users.sh:ro
+    depends_on:
+      setup: {condition: service_completed_successfully}
+      gitea: {condition: service_healthy}
+    networks: [infra]
+    restart: "no"
+
+  gitea-bootstrap:
+    <<: *app-image
+    command: ["node", "deploy/bootstrap/gitea-bootstrap.mjs"]
+    environment:
+      CONFIG_DIR: /config
+      GITEA_URL: http://gitea:3000
+    volumes:
+      - config:/config
+    depends_on:
+      gitea-users: {condition: service_completed_successfully}
+    networks: [infra]
+    restart: "no"
+
+  trust-bootstrap:
+    <<: *chain-image
+    command: ["bash", "/work/deploy/bootstrap/trust-bootstrap.sh"]
+    environment:
+      RPC_URL: http://anvil:8545
+      CHAIN_ID: "31337"
+    volumes:
+      - config:/config
+    depends_on:
+      setup: {condition: service_completed_successfully}
+      anvil: {condition: service_healthy}
+    networks: [infra]
+    restart: "no"
+
+  # ------------------------------------------------------- infrastructure --
+  gitea:
+    image: ${GITEA_IMAGE:-gitea/gitea:28.0.0}
+    environment:
+      USER_UID: "1000"
+      USER_GID: "1000"
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__database__PATH: /data/gitea/gitea.db
+      GITEA__server__DOMAIN: localhost
+      GITEA__server__ROOT_URL: http://localhost:3000/
+      GITEA__server__HTTP_PORT: "3000"
+      GITEA__server__DISABLE_SSH: "true"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__actions__ENABLED: "false"
+    volumes:
+      - gitea-data:/data
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 3s
+      timeout: 2s
+      retries: 60
+      start_period: 10s
+    networks: [infra]
+    restart: unless-stopped
+
+  opa:
+    image: ${OPA_IMAGE:-openpolicyagent/opa:1.21.1}
+    command: ["run", "--server", "--addr=0.0.0.0:8181", "--log-format=json", "/policy"]
+    volumes:
+      - ./poc/opa:/policy:ro
+    ports:
+      - "127.0.0.1:8181:8181"
+    healthcheck:
+      test: ["CMD", "/opa", "eval", "true"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [infra]
+    restart: unless-stopped
+
+  anvil:
+    <<: *chain-build
+    command: ["anvil", "--host", "0.0.0.0", "--chain-id", "31337",
+              "--mnemonic", "test test test test test test test test test test test junk"]
+    ports:
+      - "127.0.0.1:8545:8545"
+    healthcheck:
+      test: ["CMD", "cast", "chain-id", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+    networks: [infra]
+    # Not auto-restarted: the chain must restart together with "app" (the
+    # Engineer core enrols fresh accumulator keys at every start). Use
+    # "docker compose down && docker compose up -d".
+    restart: "no"
+
+  # ---------------------------------------------------------- application --
+  app:
+    <<: *app-build
+    environment:
+      CONFIG_DIR: /config
+      CONSOLE_STATE_DIR: /state
+      ENGINEER_CONSOLE_HOST: 0.0.0.0
+      ENGINEER_CONSOLE_PORT: "8700"
+      GITEA_URL: http://gitea:3000
+      OPA_URL: http://opa:8181
+      ANVIL_URL: http://anvil:8545
+      RUNNER_URL: http://runner:8095
+      # Paid Gemini. Only this service receives the key; every session is
+      # started explicitly by the Engineer and is bounded by call/token limits.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      # Phase W (atomic write-sets): on by default; set 0 in .env for the
+      # single-write baseline.
+      DELEGATION_BATCH_WRITES: ${DELEGATION_BATCH_WRITES:-1}
+      # The ONLY import source: this GitHub account. The optional read-only
+      # token (private repositories) stays in this service.
+      GITHUB_OWNER: ${GITHUB_OWNER:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      STAGING_DIR: /staging
+    volumes:
+      - config:/config:ro
+      - state:/state
+      # Staging profiles (written here) and deploy status (read here).
+      - staging:/staging
+    ports:
+      - "127.0.0.1:8700:8700"
+    depends_on:
+      gitea-bootstrap: {condition: service_completed_successfully}
+      trust-bootstrap: {condition: service_completed_successfully}
+      opa: {condition: service_healthy}
+    networks: [infra]
+    restart: "no"
+
+  # Runs the project tests of an exact commit in throw-away containers.
+  # It is the ONLY service with the host Docker socket (equivalent to root
+  # on the host: declared trade-off of stage 1). It holds only a read-only
+  # Gitea token and is reachable only on the internal network, with a bearer
+  # that only the trusted Gateway owner (app) knows.
+  runner:
+    <<: *app-image
+    user: "0:0"
+    command: ["node", "--experimental-strip-types", "--disable-warning=ExperimentalWarning",
+      "deploy/runner/start.mjs"]
+    environment:
+      GITEA_URL: http://gitea:3000
+    volumes:
+      - config:/config:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      gitea-bootstrap: {condition: service_completed_successfully}
+    networks: [infra]
+    restart: unless-stopped
+
+  # Staging ("app di prova"): when main of a repository changes (a human
+  # merged a pull request) it builds that exact commit and serves it on
+  # 127.0.0.1:8801+ (one port per repository; the console shows the link).
+  # Like the Runner it holds the Docker socket; it reads Gitea with a
+  # read-only account and the app containers it starts get no token and
+  # run on the separate "staging" network (no access to Gitea/OPA/console).
+  staging:
+    <<: *app-image
+    user: "0:0"
+    command: ["node", "deploy/staging/start.mjs"]
+    environment:
+      GITEA_URL: http://gitea:3000
+      STAGING_DIR: /staging
+      STAGING_NETWORK: delegation-staging
+    volumes:
+      - config:/config:ro
+      - staging:/staging
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      gitea-bootstrap: {condition: service_completed_successfully}
+    networks: [infra, staging]
+    # Time to stop the app containers before the network is removed.
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+networks:
+  infra:
+    name: delegation-infra
+  staging:
+    name: delegation-staging
+
+volumes:
+  config:
+    name: delegation-config
+  state:
+    name: delegation-state
+  staging:
+    name: delegation-staging
+  gitea-data:
+    name: delegation-gitea-data

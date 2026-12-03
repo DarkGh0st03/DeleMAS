@@ -1,0 +1,16 @@
+{
+  "name": "@thesis/agent-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test ./test/*.test.ts ./test/*.test.mjs"
+  },
+  "dependencies": {
+    "@a2a-js/sdk": "1.3.0",
+    "@google/adk": "2.2.1",
+    "@modelcontextprotocol/sdk": "^1.26.0",
+    "express": "5.1.0",
+    "zod": "4.2.1"
+  }
+}

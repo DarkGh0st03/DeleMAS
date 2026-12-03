@@ -1,0 +1,30 @@
+# Project exclude paths
+/target/
+
+/blockchain/cache/
+/blockchain/out/
+/blockchain/broadcast/
+/blockchain/lib/
+/blockchain/.env
+/blockchain/did-client/node_modules/
+/blockchain/did-client/local/
+
+# Thesis PoC integration workspace
+/poc/node_modules/
+/poc/**/node_modules/
+/poc/**/dist/
+/poc/**/.cache/
+/poc/.env
+/poc/**/.env
+/poc/infra/data/
+/services/**/target/
+/poc/infra/.env
+/poc/infra/runtime/
+
+# Compiled, platform-specific Core Rust Node API addon
+/poc/apps/gateway/src/native/*.node
+# Compiled, platform-specific Engineer Rust Node API addon
+/poc/packages/orchestrator-runtime/src/native/*.node
+
+# Local Docker Compose settings (Engineer password): never commit
+/.env
