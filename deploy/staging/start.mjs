@@ -19,7 +19,7 @@ const deployer = new StagingDeployer({
   stagingDir: env.STAGING_DIR ?? "/staging",
   gitea: {baseUrl: env.GITEA_URL ?? "http://gitea:3000", org: local.GITEA_ORG,
     token: gitea.GITEA_DEPLOYER_TOKEN},
-  network: env.STAGING_NETWORK ?? "delegation-staging",
+  network: env.STAGING_NETWORK ?? "delemas-staging",
   bindAddress: env.STAGING_BIND_ADDRESS ?? "127.0.0.1",
   hostPorts: [Number(env.STAGING_FIRST_PORT ?? 8801), Number(env.STAGING_LAST_PORT ?? 8899)],
   // Optional corporate-proxy support for the build step only (same idea as

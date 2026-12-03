@@ -6,7 +6,7 @@
  * changes (a human merged a pull request) or the profile changes, it:
  *   1. downloads the exact commit archive from Gitea;
  *   2. builds it in a throw-away container (profile "build" command) and
- *      commits the result as image delegation-staging/<repo>:<sha12>;
+ *      commits the result as image delemas-staging/<repo>:<sha12>;
  *   3. replaces the running app container (profile "start" command) on the
  *      isolated staging network, published on 127.0.0.1:<host port>;
  *   4. waits until the app answers HTTP; if the new version does not start,
@@ -22,12 +22,12 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {StagingStore, stagingProfileDigest} from "../../poc/engineer-console/src/staging.mjs";
 
-export const CONTAINER_PREFIX = "delegation-staging-";
-export const IMAGE_REPOSITORY = "delegation-staging/";
+export const CONTAINER_PREFIX = "delemas-staging-";
+export const IMAGE_REPOSITORY = "delemas-staging/";
 /** Preview of an open Draft PR: its own container, image namespace and ports. */
-export const PREVIEW_PREFIX = "delegation-preview-";
-export const PREVIEW_IMAGE_REPOSITORY = "delegation-preview/";
-const LABEL = "org.delegation.staging";
+export const PREVIEW_PREFIX = "delemas-preview-";
+export const PREVIEW_IMAGE_REPOSITORY = "delemas-preview/";
+const LABEL = "org.delemas.staging";
 const MAX_LOG = 4000;
 
 /** Run a command; resolves {code, stdout, stderr} (output tails capped). */
@@ -55,7 +55,7 @@ export class StagingDeployer {
   constructor({stagingDir, gitea, docker = (args, options) => runCommand("docker", args, options),
     fetchFn = fetch, now = () => new Date(), log = line => process.stdout.write(line + "\n"),
     bindAddress = "127.0.0.1", hostPorts = [8801, 8899], previewPorts = [8901, 8999],
-    network = "delegation-staging",
+    network = "delemas-staging",
     buildEnv = {}, extraCaPath, readyTimeoutMs = 180_000, buildTimeoutMs = 20 * 60_000,
     sleep = ms => new Promise(r => setTimeout(r, ms))}) {
     this.#store = new StagingStore(stagingDir, {create: false});

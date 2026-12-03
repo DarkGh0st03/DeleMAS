@@ -75,7 +75,7 @@ function fakeWorld({buildExit = 0, readyFor = () => true} = {}) {
     if (cmd === "commit") { images.add(args.at(-1)); return ok("sha256:img"); }
     if (cmd === "run") {
       const name = args[args.indexOf("--name") + 1];
-      const sha = args.find(a => a.startsWith("org.delegation.staging.sha=")).split("=")[1];
+      const sha = args.find(a => a.startsWith("org.delemas.staging.sha=")).split("=")[1];
       containers.set(name, {running: true, sha, image: args.at(-1)}); return ok("cid");
     }
     if (cmd === "logs") return ok("Error: listen EADDRINUSE");
@@ -92,7 +92,7 @@ function fakeWorld({buildExit = 0, readyFor = () => true} = {}) {
   const fetchFn = async (url, init) => {
     requests.push({url, auth: init?.headers?.authorization});
     const json = body => ({ok: true, status: 200, json: async () => body});
-    if (url.startsWith("http://delegation-staging-")) {
+    if (url.startsWith("http://delemas-staging-")) {
       if (readyFor(containers.get(new URL(url).hostname)?.sha)) return {ok: true, status: 200};
       throw Error("ECONNREFUSED");
     }
@@ -122,7 +122,7 @@ test("deployer: merged main is built from the exact commit and published on 127.
   assert.equal(entry.url, "http://127.0.0.1:8801/");
   assert.ok(world.requests.some(r => r.url.endsWith(`/archive/${SHA1}.tar.gz`) && r.auth === "token deploy-token"));
   const run = world.calls.find(c => c.startsWith("run "));
-  assert.match(run, /--network delegation-staging/u);
+  assert.match(run, /--network delemas-staging/u);
   assert.match(run, /-p 127\.0\.0\.1:8801:3000/u);
   assert.match(run, /--cap-drop ALL/u);
   assert.doesNotMatch(world.calls.join("\n"), /deploy-token/u, "the token never reaches a container");
@@ -157,7 +157,7 @@ test("deployer: a failed build keeps the running version and is not retried in a
   assert.equal(entry.live_sha, SHA1, "the previous version stays online");
   assert.match(entry.message, /Build non riuscita/u);
   assert.match(entry.log, /missing script/u);
-  assert.equal(world.containers.get("delegation-staging-greeter").sha, SHA1);
+  assert.equal(world.containers.get("delemas-staging-greeter").sha, SHA1);
   const builds = world.calls.filter(c => c.startsWith("commit")).length;
   await deployer2.tick();
   assert.equal(world.calls.filter(c => c.startsWith("create")).length, 2, "no rebuild of the same failed commit");
@@ -179,7 +179,7 @@ test("deployer: a new version that does not answer is rolled back to the previou
   const entry = deployer.status.repositories.greeter;
   assert.equal(entry.state, "failed");
   assert.match(entry.message, /ripristinata la versione 1111111/u);
-  assert.equal(world.containers.get("delegation-staging-greeter").sha, SHA1);
+  assert.equal(world.containers.get("delemas-staging-greeter").sha, SHA1);
   assert.match(entry.log, /EADDRINUSE/u);
 });
 
@@ -189,14 +189,14 @@ test("deployer: disabling staging or deleting the repository stops the app", asy
   store.save("greeter", PROFILE);
   const deployer = deployerFor(t, world, dir);
   await deployer.tick();
-  assert.ok(world.containers.has("delegation-staging-greeter"));
+  assert.ok(world.containers.has("delemas-staging-greeter"));
   // An unreadable profile file leaves the running app untouched.
   writeFileSync(join(dir, "profiles", "greeter.json"), "{not json");
   await deployer.tick();
-  assert.equal(world.containers.get("delegation-staging-greeter").running, true);
+  assert.equal(world.containers.get("delemas-staging-greeter").running, true);
   store.delete("greeter");
   await deployer.tick();
-  assert.equal(world.containers.has("delegation-staging-greeter"), false);
+  assert.equal(world.containers.has("delemas-staging-greeter"), false);
   assert.equal(deployer.status.repositories.greeter, undefined);
   assert.equal([...world.images].length, 0);
 });
@@ -207,12 +207,12 @@ test("deployer: after a stack restart the built image starts again without a reb
   const first = deployerFor(t, world, dir);
   await first.tick();
   await first.shutdown();
-  assert.equal(world.containers.has("delegation-staging-greeter"), false);
+  assert.equal(world.containers.has("delemas-staging-greeter"), false);
   const second = deployerFor(t, world, dir);
   await second.tick();
   assert.equal(world.calls.filter(c => c.startsWith("commit")).length, 1);
   assert.equal(second.status.repositories.greeter.state, "running");
-  assert.equal(world.containers.get("delegation-staging-greeter").running, true);
+  assert.equal(world.containers.get("delemas-staging-greeter").running, true);
 });
 
 test("console API: App column, staging profile edit, delete removes the profile", async (t) => {
@@ -266,15 +266,15 @@ test("deployer: several repositories run side by side, each on its own port and 
   const {greeter, "py-dashboard": py} = deployer.status.repositories;
   assert.equal(greeter.state, "running"); assert.equal(py.state, "running");
   assert.deepEqual([greeter.url, py.url].sort(), ["http://127.0.0.1:8801/", "http://127.0.0.1:8802/"]);
-  assert.ok(world.containers.get("delegation-staging-greeter").running);
-  assert.ok(world.containers.get("delegation-staging-py-dashboard").running);
+  assert.ok(world.containers.get("delemas-staging-greeter").running);
+  assert.ok(world.containers.get("delemas-staging-py-dashboard").running);
   assert.ok(world.calls.some(c => /^create .* python:3\.12\.7-slim sh -c/u.test(c)), "any image/language");
   assert.ok(world.calls.some(c => /-p 127\.0\.0\.1:880[12]:8000/u.test(c)));
   // Removing one leaves the other running.
   store.delete("greeter");
   await deployer.tick();
-  assert.equal(world.containers.has("delegation-staging-greeter"), false);
-  assert.ok(world.containers.get("delegation-staging-py-dashboard").running);
+  assert.equal(world.containers.has("delemas-staging-greeter"), false);
+  assert.ok(world.containers.get("delemas-staging-py-dashboard").running);
 });
 
 import {detectStaging} from "../src/staging-detect.mjs";
@@ -434,7 +434,7 @@ test("deployer: after a stack restart the version recorded as failed is restarte
     docker: world.docker, fetchFn: world.fetchFn, log: () => {}, readyTimeoutMs: 50, sleep: async () => {}});
   await make().tick();
   // Stack stopped (app container removed) with a stale failure for this main.
-  world.containers.delete("delegation-staging-greeter");
+  world.containers.delete("delemas-staging-greeter");
   const status = JSON.parse(readFileSync(join(dir, "status.json"), "utf8"));
   Object.assign(status.repositories.greeter, {state: "failed", message: "fetch failed",
     failed_sha: SHA1, failed_profile_sha256: status.repositories.greeter.profile_sha256,
@@ -443,7 +443,7 @@ test("deployer: after a stack restart the version recorded as failed is restarte
   const restarted = make();
   await restarted.tick();
   const entry = restarted.status.repositories.greeter;
-  assert.equal(world.containers.get("delegation-staging-greeter")?.running, true);
+  assert.equal(world.containers.get("delemas-staging-greeter")?.running, true);
   assert.equal(entry.state, "running");
   assert.equal(entry.failed_sha, null);
 });
@@ -479,10 +479,10 @@ test("deployer: the head of an open Draft PR gets an isolated preview, removed o
     docker: world.docker, fetchFn, log: () => {}, readyTimeoutMs: 50, sleep: async () => {}});
   await deployer.tick();
   // main and the PR head run side by side, each in its own container.
-  assert.equal(world.containers.get("delegation-staging-greeter")?.sha, SHA1);
-  assert.equal(world.containers.get("delegation-preview-greeter")?.sha, SHA2);
-  const run = world.calls.find(c => c.startsWith("run ") && c.includes("delegation-preview-greeter"));
-  assert.match(run, /--network delegation-staging/u);
+  assert.equal(world.containers.get("delemas-staging-greeter")?.sha, SHA1);
+  assert.equal(world.containers.get("delemas-preview-greeter")?.sha, SHA2);
+  const run = world.calls.find(c => c.startsWith("run ") && c.includes("delemas-preview-greeter"));
+  assert.match(run, /--network delemas-staging/u);
   assert.match(run, /-p 127\.0\.0\.1:8901:3000/u);
   assert.doesNotMatch(world.calls.join("\n"), /deploy-token/u, "the token never reaches a container");
   const preview = store.previewStatus("greeter", 7);
@@ -495,8 +495,8 @@ test("deployer: the head of an open Draft PR gets an isolated preview, removed o
   // The human merges the PR: the preview goes away.
   pr = {...pr, state: "closed", merged: true};
   await deployer.tick();
-  assert.equal(world.containers.has("delegation-preview-greeter"), false);
+  assert.equal(world.containers.has("delemas-preview-greeter"), false);
   assert.equal(store.previewRequest("greeter"), undefined);
   assert.equal(store.previewStatus("greeter", 7), undefined);
-  assert.equal(world.containers.get("delegation-staging-greeter")?.sha, SHA1, "main untouched");
+  assert.equal(world.containers.get("delemas-staging-greeter")?.sha, SHA1, "main untouched");
 });

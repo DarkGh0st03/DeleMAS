@@ -250,9 +250,9 @@ export class IsolatedDockerRunnerExecutor implements RunnerExecutor {
       });
     };
 
-    const runRoot = await mkdtemp(join(tmpdir(), "delegation-runner-"));
+    const runRoot = await mkdtemp(join(tmpdir(), "delemas-runner-"));
     const archivePath = join(runRoot, "source.tar.gz");
-    const containerName = `delegation-runner-${randomUUID()}`;
+    const containerName = `delemas-runner-${randomUUID()}`;
     const logId = randomUUID();
     const logReference = `runner-log://${logId}`;
     const logs: string[] = [];

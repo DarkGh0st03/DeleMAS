@@ -17,8 +17,8 @@ import {SPECIALIST_ROLES, roleEnvKey} from "../../packages/plan-contracts/src/ag
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const ROLES = ["ENGINEER", "ORCHESTRATOR", ...SPECIALIST_ROLES.map(roleEnvKey)];
-export const OWNER_DIR = "/tmp/delegation-owner";
-export const PUBLIC_ARTIFACT_DIR = "/tmp/delegation-public";
+export const OWNER_DIR = "/tmp/delemas-owner";
+export const PUBLIC_ARTIFACT_DIR = "/tmp/delemas-public";
 
 const need = (source, key) => {
   const value = source[key];
@@ -33,7 +33,7 @@ export const walletSocketPath = role => join(OWNER_DIR, `wallet-${role.toLowerCa
 /** Public, non-secret configuration shared by the Engineer core and wallets. */
 function publicEnvironment({local, trust, anvilUrl, chainId}) {
   const env = {
-    DELEGATION_GATEWAY_ARCHITECTURE: "authority-only",
+    DELEMAS_GATEWAY_ARCHITECTURE: "authority-only",
     APPROVED_RUNNER_NATIVE_MCP: "1",
     ADAPTER_TRUST_PROFILE: "evm",
     RPC_URL: anvilUrl,
@@ -76,7 +76,7 @@ export function nativeEnvironment({local, trust, anvilUrl, chainId = 31337}) {
     CORE_RUST_PUBLIC_ARTIFACT_DIR: PUBLIC_ARTIFACT_DIR
   };
   // Where the Orchestrator and each agent find THEIR wallet.
-  for (const role of WALLET_ROLES) env[`DELEGATION_WALLET_SOCKET_${role}`] = walletSocketPath(role);
+  for (const role of WALLET_ROLES) env[`DELEMAS_WALLET_SOCKET_${role}`] = walletSocketPath(role);
   return env;
 }
 
@@ -90,7 +90,7 @@ export function walletEnvironment({local, trust, anvilUrl, chainId = 31337, role
   return {
     ...publicEnvironment({local, trust, anvilUrl, chainId}),
     ADAPTER_SIGNING_ROLE: role.toLowerCase(),
-    DELEGATION_WALLET_SOCKET: walletSocketPath(role),
+    DELEMAS_WALLET_SOCKET: walletSocketPath(role),
     [`ADAPTER_EVM_PRIVATE_KEY_${role}`]: need(local, `ROLE_EVM_PRIVATE_KEY_${role}`),
     [`ADAPTER_CALLER_${role}`]: need(local, `ADAPTER_CALLER_${role}`),
     PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin"
@@ -133,7 +133,7 @@ export async function startTrustedCore(config) {
     // after the Engineer core, which admitted every identity on-chain.
     await startRoleWallets({local, trust, config});
     status.credentials = deliverRootsToOrchestratorWallet(engineerPort,
-      {socketPath: env.DELEGATION_WALLET_SOCKET_ORCHESTRATOR,
+      {socketPath: env.DELEMAS_WALLET_SOCKET_ORCHESTRATOR,
        token: need(local, "ADAPTER_CALLER_ORCHESTRATOR")});
     status.engineer = {ok: true,
       detail: `avviato; Engineer e un wallet per ciascuno dei ${WALLET_ROLES.length} ruoli registrati sulla blockchain`};

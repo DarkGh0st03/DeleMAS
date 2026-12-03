@@ -135,7 +135,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
  // Paid startup stays disabled until OS/process isolation is proven.
  if(options.disposableOwnerModelTaskPrebind!==undefined&&
     (typeof options.disposableOwnerModelTaskPrebind!=='function'||
-     process.env.DELEGATION_DISPOSABLE_LIVE_MODE==='gemini-real'))
+     [process.env.DELEMAS_DISPOSABLE_LIVE_MODE,process.env.DELEGATION_DISPOSABLE_LIVE_MODE].includes('gemini-real')))
   deny('disposable model Task prebind requires offline private owner code');
  const projectTestSourceProfile=options.projectTestSourceProfile;
  if(!isTrustedProjectTestSourceProfile(projectTestSourceProfile))
@@ -297,7 +297,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
    * No second signed grant, provider signer, or model-selected scope. */
   createReviewedCanonicalHandoff({provision}={}){
    if(closed||session.phase!=='planning'||!proposal||!pinnedDigest||
-      process.env.DELEGATION_GATEWAY_ARCHITECTURE!=='authority-only'||
+      process.env.DELEMAS_GATEWAY_ARCHITECTURE!=='authority-only'||
       process.env.APPROVED_RUNNER_NATIVE_MCP!=='1'||
       typeof provision!=='function')
     deny('reviewed canonical handoff requires original approved Planning');
@@ -728,7 +728,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
      // Rust MCP Child issuer from the same-SHA native PASS.
      // No legacy Signed DAG, direct Child fallback or optional Branch
      // shortcut can be used in this explicitly selected profile.
-     if(process.env.DELEGATION_GATEWAY_ARCHITECTURE==='authority-only'&&
+     if(process.env.DELEMAS_GATEWAY_ARCHITECTURE==='authority-only'&&
         (!nativePrivateMcp||
          process.env.APPROVED_RUNNER_NATIVE_MCP!=='1'||
          !input.createBranch))

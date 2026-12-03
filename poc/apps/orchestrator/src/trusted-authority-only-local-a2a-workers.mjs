@@ -36,7 +36,7 @@ export async function startTrustedAuthorityOnlyLocalA2AWorkers({
     configuredExtras.length!==additional.length||
     !additional.every((role,i)=>role===configuredExtras[i])||
     typeof directory!=="string"||!directory.startsWith("/")||
-    (native&&(process.env.DELEGATION_GATEWAY_ARCHITECTURE!=="authority-only"||
+    (native&&(process.env.DELEMAS_GATEWAY_ARCHITECTURE!=="authority-only"||
      process.env.APPROVED_RUNNER_NATIVE_MCP!=="1")))
   deny();
  const parent=await lstat(directory);

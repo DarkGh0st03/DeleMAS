@@ -85,7 +85,7 @@ export function runnerConfigFromEnv(): RunnerServiceConfig {
       ),
       failure_evidence_dir: process.env.TEST_RUNNER_FAILURE_EVIDENCE_DIR || undefined,
       log_dir:
-        process.env.TEST_RUNNER_LOG_DIR ?? "/tmp/delegation-runner-logs"
+        process.env.TEST_RUNNER_LOG_DIR ?? "/tmp/delemas-runner-logs"
     }
   };
 }

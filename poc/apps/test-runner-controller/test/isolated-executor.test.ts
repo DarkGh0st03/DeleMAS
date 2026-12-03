@@ -28,7 +28,7 @@ const config = {
   gitea_base_url: "http://127.0.0.1:3000",
   gitea_token: "runner-read-only-secret",
   phase_timeout_ms: 10_000,
-  log_dir: "/tmp/delegation-runner-test-logs"
+  log_dir: "/tmp/delemas-runner-test-logs"
 };
 
 test("Phase 6B fixed pipeline contains no caller-controlled command", () => {
@@ -251,7 +251,7 @@ test("AUD-009: ambiguous Docker create failure still removes its unique containe
     }
   });
   await assert.rejects(() => executor.run(request), /Could not create isolated Runner container/u);
-  assert.equal(commands.some(cmd => cmd.startsWith("docker rm -f delegation-runner-")), true);
+  assert.equal(commands.some(cmd => cmd.startsWith("docker rm -f delemas-runner-")), true);
 });
 
 test("AUD-009: a failed Docker remove invalidates even an otherwise passing run", async () => {

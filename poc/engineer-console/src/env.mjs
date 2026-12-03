@@ -13,6 +13,14 @@ export const RUNTIME_DIR = resolve(INFRA_DIR, "runtime");
 export const CONSOLE_DIR = resolve(RUNTIME_DIR, "console");
 
 /** Parse KEY=VALUE lines; supports optional single or double quotes. */
+/**
+ * Project-level runtime option: DELEMAS_<name>, with the pre-rename
+ * DELEGATION_<name> still accepted so that existing .env files keep working.
+ */
+export function projectEnv(name, env = process.env) {
+  return env[`DELEMAS_${name}`] ?? env[`DELEGATION_${name}`];
+}
+
 export function parseEnvFile(text) {
   const out = Object.create(null);
   for (const raw of String(text).split(/\r?\n/u)) {
@@ -77,8 +85,8 @@ export function loadLocalConfig(env = process.env) {
     usersPath: composeMode ? resolve(env.CONFIG_DIR, "console-users.json")
       : resolve(CONSOLE_DIR, "users.json"),
     stateDir: env.CONSOLE_STATE_DIR ?? (composeMode ? "/state" : CONSOLE_DIR),
-    nativeGatewayAddon: resolve(POC_ROOT, "apps/gateway/src/native/delegation-core.node"),
+    nativeGatewayAddon: resolve(POC_ROOT, "apps/gateway/src/native/delemas-core.node"),
     nativeEngineerAddon: resolve(POC_ROOT,
-      "packages/orchestrator-runtime/src/native/delegation-engineer.node")
+      "packages/orchestrator-runtime/src/native/delemas-engineer.node")
   });
 }

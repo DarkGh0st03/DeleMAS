@@ -1,4 +1,4 @@
-# Delegation — local deployment (stage 1).
+# DeleMAS — local deployment (stage 1).
 #
 #   cp .env.example .env      # then set ENGINEER_PASSWORD
 #   docker compose up -d --build
@@ -13,31 +13,31 @@
 #
 # Every published port is bound to 127.0.0.1 only.
 
-name: delegation
+name: delemas
 
 # Each local image is BUILT by exactly one service ("app" and "anvil"); the
 # other services only reuse it and never try to pull it from a registry.
 # (Several services building the same tag in parallel makes BuildKit fail.)
 x-app-build: &app-build
-  image: delegation-app:local
+  image: delemas-app:local
   build:
     context: .
     dockerfile: deploy/Dockerfile
     target: app
 
 x-app-image: &app-image
-  image: delegation-app:local
+  image: delemas-app:local
   pull_policy: never
 
 x-chain-build: &chain-build
-  image: delegation-chain:local
+  image: delemas-chain:local
   build:
     context: .
     dockerfile: deploy/Dockerfile
     target: chain
 
 x-chain-image: &chain-image
-  image: delegation-chain:local
+  image: delemas-chain:local
   pull_policy: never
 
 services:
@@ -175,7 +175,7 @@ services:
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
       # Phase W (atomic write-sets): on by default; set 0 in .env for the
       # single-write baseline.
-      DELEGATION_BATCH_WRITES: ${DELEGATION_BATCH_WRITES:-1}
+      DELEMAS_BATCH_WRITES: ${DELEMAS_BATCH_WRITES:-${DELEGATION_BATCH_WRITES:-1}}
       # The ONLY import source: this GitHub account. The optional read-only
       # token (private repositories) stays in this service.
       GITHUB_OWNER: ${GITHUB_OWNER:-}
@@ -228,7 +228,7 @@ services:
     environment:
       GITEA_URL: http://gitea:3000
       STAGING_DIR: /staging
-      STAGING_NETWORK: delegation-staging
+      STAGING_NETWORK: delemas-staging
     volumes:
       - config:/config:ro
       - staging:/staging
@@ -242,16 +242,16 @@ services:
 
 networks:
   infra:
-    name: delegation-infra
+    name: delemas-infra
   staging:
-    name: delegation-staging
+    name: delemas-staging
 
 volumes:
   config:
-    name: delegation-config
+    name: delemas-config
   state:
-    name: delegation-state
+    name: delemas-state
   staging:
-    name: delegation-staging
+    name: delemas-staging
   gitea-data:
-    name: delegation-gitea-data
+    name: delemas-gitea-data

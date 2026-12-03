@@ -15,6 +15,7 @@ import {SESSION_COOKIE, sessionTokenFromCookie} from "./auth.mjs";
 import {validateRepoName} from "./gitea.mjs";
 import {defaultPolicy, repositoryDefaultPolicy, validatePolicy} from "./policy.mjs";
 import {detectStaging} from "./staging-detect.mjs";
+import {projectEnv} from "./env.mjs";
 
 const PUBLIC = resolve(dirname(fileURLToPath(import.meta.url)), "../public");
 const STATIC = Object.freeze({
@@ -257,7 +258,7 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
         const body = await readJson(req);
         // The console runs Gemini sessions; the free scripted mode
         // remain only for automated tests and the offline sandbox.
-        if (body.mode !== "gemini" && process.env.DELEGATION_FREE_MODES !== "1")
+        if (body.mode !== "gemini" && projectEnv("FREE_MODES") !== "1")
           throw new HttpError(400, "Modalità non disponibile: la console usa solo Gemini");
         try {
           const session = sessions.start({request, mode: body.mode,

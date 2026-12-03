@@ -141,7 +141,7 @@ async function fixture(fn:(x:{
  createSession:()=>TrustedAuthorityOnlyEngineerSession;
  save:(receipt?:object)=>Promise<void>
 })=>Promise<void>,receipt=signedReceipt()){
- const directory=await mkdtemp(join(tmpdir(),"delegation-r285-"));
+ const directory=await mkdtemp(join(tmpdir(),"delemas-r285-"));
  const receiptDir=join(directory,"approvals"),journalDir=join(directory,"journal"),
   taskDir=join(directory,"task-journal"),
   gatewayDir=join(directory,"gateway-sessions"),

@@ -13,7 +13,7 @@ import {createRequire} from "node:module";
 const require = createRequire(import.meta.url);
 const role = process.env.ADAPTER_SIGNING_ROLE;
 try {
-  const native = require("../../packages/orchestrator-runtime/src/native/delegation-engineer.node");
+  const native = require("../../packages/orchestrator-runtime/src/native/delemas-engineer.node");
   if (typeof native.start_role_wallet !== "function") throw Error("addon without wallet support");
   native.start_role_wallet();
   process.stdout.write(`WALLET_READY ${role}\n`);

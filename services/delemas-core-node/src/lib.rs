@@ -1,5 +1,5 @@
 //! Independently deployed, PUBLIC-ONLY native verifier for the Gateway.
-//! No signing/issuance keys and no calls to the Delegation Adapter.
+//! No signing/issuance keys and no calls to the DeleMAS Adapter.
 //! The only cryptographic authority is the existing Core Rust verifier.
 //!
 //! N-API's AsyncTask runs the synchronous Rust/EVM/DID resolvers outside

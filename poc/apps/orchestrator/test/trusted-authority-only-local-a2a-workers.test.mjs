@@ -28,7 +28,7 @@ async function port(){
 }
 test("Canonical local A2A bootstrap starts fourth native read-only Worker with pinned Card and private channels",async t=>{
  const dir=await mkdtemp(join(tmpdir(),"r452-a2a-"));
- const names=["DELEGATION_GATEWAY_ARCHITECTURE","APPROVED_RUNNER_NATIVE_MCP",
+ const names=["DELEMAS_GATEWAY_ARCHITECTURE","APPROVED_RUNNER_NATIVE_MCP",
   "ADAPTER_ENGINEER_NATIVE_SOCKET","ADAPTER_ADDITIONAL_SPECIALISTS",
   "ADAPTER_CALLER_REVIEWER",
   ...["backend","frontend","test","reviewer"].map(role=>
@@ -42,7 +42,7 @@ test("Canonical local A2A bootstrap starts fourth native read-only Worker with p
    if(value===undefined)delete process.env[name];
    else process.env[name]=value;
  });
- process.env.DELEGATION_GATEWAY_ARCHITECTURE="authority-only";
+ process.env.DELEMAS_GATEWAY_ARCHITECTURE="authority-only";
  process.env.APPROVED_RUNNER_NATIVE_MCP="1";
  process.env.ADAPTER_ENGINEER_NATIVE_SOCKET=join(dir,"owner-rust.sock");
  process.env.ADAPTER_ADDITIONAL_SPECIALISTS="reviewer";

@@ -71,7 +71,7 @@ export async function startSpecializedAgentServer(
      !options.mcpTaskSigning||!options.nativeSignerDid||
      options.nativeSignerDid!==pinned!.did||
      process.env["ADAPTER_ID_"+options.role.toUpperCase()]!==pinned!.did||
-     process.env.DELEGATION_GATEWAY_ARCHITECTURE!=="authority-only"||
+     process.env.DELEMAS_GATEWAY_ARCHITECTURE!=="authority-only"||
      process.env.APPROVED_RUNNER_NATIVE_MCP!=="1"||
      options.adk?.nativePresentationTransport!=="mcp-stdio"||
      !Array.isArray(pinned!.capabilities)||
@@ -96,7 +96,7 @@ export async function startSpecializedAgentServer(
   // listener or Task is created without the original
   // authority-only host and its private one-shot Task registry.
   if(options.adk?.nativePresentationTransport==="mcp-stdio"&&(
-       process.env.DELEGATION_GATEWAY_ARCHITECTURE!=="authority-only"||
+       process.env.DELEMAS_GATEWAY_ARCHITECTURE!=="authority-only"||
        !options.mcpTaskSigning))
     throw Error("private_native_mcp_requires_owner_bound_task");
   if(options.adk?.nativePresentationTransport==="mcp-stdio"&&

@@ -220,7 +220,7 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
   // private Task registry or authority-only staged owner when using a real
   // interprocess Rust presentation transport.
   if(config.nativePresentationTransport==="mcp-stdio"&&(
-       process.env.DELEGATION_GATEWAY_ARCHITECTURE!=="authority-only"||
+       process.env.DELEMAS_GATEWAY_ARCHITECTURE!=="authority-only"||
        !config.trustedEffectTaskRegistry||!config.mcpTaskRegistry))
     throw Error("private_native_mcp_requires_owner_bound_task");
   if(config.trustedOriginalModelCallWindow&&(
@@ -236,7 +236,7 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
   if(config.trustedEffectTaskRegistry&&
      !(config.trustedEffectTaskRegistry instanceof TrustedEffectStagingTaskRegistry))
     throw Error("Invalid trusted effect Task registry");
-  if(process.env.DELEGATION_GATEWAY_ARCHITECTURE==="authority-only"&&
+  if(process.env.DELEMAS_GATEWAY_ARCHITECTURE==="authority-only"&&
      !config.trustedEffectTaskRegistry)
     throw Error("Authority-only ADK requires owner-prebound Task staging registry");
   // Reject stale JavaScript configurations rather than silently ignoring

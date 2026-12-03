@@ -11,15 +11,15 @@ private-key code**.
 The Gateway always verifies VPs with this addon
 (the console sets `verifier_mode: "core-rust"`); there is no other verifier. The
 addon is built into the Docker image (`deploy/Dockerfile`) at
-`poc/apps/gateway/src/native/delegation-core.node`.
+`poc/apps/gateway/src/native/delemas-core.node`.
 
 Manual Linux build:
 
 ```sh
-cargo build --release --manifest-path services/delegation-core-node/Cargo.toml
+cargo build --release --manifest-path services/delemas-core-node/Cargo.toml
 mkdir -p poc/apps/gateway/src/native
-cp services/delegation-core-node/target/release/libdelegation_core_node.so \
-  poc/apps/gateway/src/native/delegation-core.node
+cp services/delemas-core-node/target/release/libdelemas_core_node.so \
+  poc/apps/gateway/src/native/delemas-core.node
 ```
 
 **Required public-only configuration for the Gateway runtime:**
@@ -30,7 +30,7 @@ CORE_RUST_CHAIN_ID=31337
 CORE_RUST_DID_REGISTRY_ADDRESS=<deployed public contract address>
 CORE_RUST_ENTERPRISE_REGISTRY_ADDRESS=<deployed public contract address>
 CORE_RUST_ISSUER_REGISTRY_ADDRESS=<deployed public contract address>
-CORE_RUST_PUBLIC_ARTIFACT_DIR=/var/lib/delegation/public-verification
+CORE_RUST_PUBLIC_ARTIFACT_DIR=/var/lib/delemas/public-verification
 CORE_RUST_DID_RESOLVER_SCRIPT=blockchain/did-client/resolve-did-json.mjs
 ```
 
@@ -60,7 +60,7 @@ itself.
 ## Tests and limitations
 
 ```sh
-cargo test --manifest-path services/delegation-core-node/Cargo.toml --locked
+cargo test --manifest-path services/delemas-core-node/Cargo.toml --locked
 ```
 
 The full signed-VP path (real VP, EVM status, wrong challenge, replay

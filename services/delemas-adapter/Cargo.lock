@@ -1840,7 +1840,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "delegation-adapter"
+name = "delemas-adapter"
 version = "0.1.0"
 dependencies = [
  "alloy",

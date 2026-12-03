@@ -40,7 +40,7 @@ export function loadDirectRustEngineerCore():EngineerRustCoreBinding{
  try{
   // Match the Gateway's fixed packaged native-addon path. Not supplied by
   // the model, a URL, an A2A Task or an arbitrary environment filename.
-  loaded=requireAddon("./native/delegation-engineer.node");
+  loaded=requireAddon("./native/delemas-engineer.node");
  }catch{throw Error(FAIL);}
  if(!object(loaded)||
     typeof loaded.start_engineer_core!=="function"||

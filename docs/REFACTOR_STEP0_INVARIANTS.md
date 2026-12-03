@@ -1,5 +1,7 @@
 # Passo 0 — Invarianti di sicurezza e baseline prima della generalizzazione multi-hop
 
+> **Nota sul nome (03/12/2026).** Il progetto si chiama ora **DeleMAS** (repository `DarkGh0st03/DeleMAS`). Questo documento è un record storico: i nomi `delegation-*` (immagini, container, volumi, crate dei servizi) e le variabili `DELEGATION_*` citati sono quelli in uso al momento delle misure o delle verifiche. Oggi corrispondono a `delemas-*` e `DELEMAS_*`; le variabili `DELEGATION_*` impostabili nel `.env` restano accettate. Commit, PR ed esecuzioni CI citati sono nel repository archivio `DarkGh0st03/delegation`.
+
 **Data:** 23/11/2026.
 **Branch:** `refactor/post-prof-plan-contracts-20261021`, riallineato con fast-forward a `main` @ `f245734e` (0 commit di differenza). `main` non è stato modificato.
 **Scopo:** fissare che cosa il sistema garantisce oggi e dove, prima di:

@@ -1,4 +1,4 @@
-# A Novel Framework for Delegated Authorization and AI Agent Interoperability in Cloud Software Engineering Workflows
+# DeleMAS: A Novel Framework for Delegated Authorization and AI Agent Interoperability in Cloud Software Engineering Workflows
 
 Proof of concept for a Master's thesis in Computer Engineering (University of
 Salerno).
@@ -10,6 +10,13 @@ use of it can be verified before a protected resource is touched. The
 delegation mechanism is built on **Delegation Credentials whose permissions are
 encoded in a cryptographic accumulator**. A team of AI agents changing a Git
 repository is the realistic scenario used to show the mechanism at work.
+
+> **Name and history.** DeleMAS is the name of the framework in the thesis.
+> Until 3 December 2026 this project lived in
+> [DarkGh0st03/delegation](https://github.com/DarkGh0st03/delegation), which
+> keeps the full development history, branches, pull requests and CI runs that
+> the thesis cites; this repository starts from the same content as
+> `delegation@01591cf6`. The core Rust library keeps its crate name `delegation`.
 
 > **Status:** research prototype. It runs entirely on your machine with Docker
 > and is meant to be studied, run and verified, not deployed in production.
@@ -178,8 +185,8 @@ Design decisions are recorded in
 ### 1. Clone and configure
 
 ```bash
-git clone https://github.com/DarkGh0st03/delegation.git
-cd delegation
+git clone https://github.com/DarkGh0st03/DeleMAS.git
+cd DeleMAS
 cp .env.example .env
 ```
 
@@ -232,12 +239,12 @@ A step-by-step guide in Italian, with troubleshooting, is in
 
 1. **Import a repository** from your GitHub account. To try the demo
    projects, fork one of them into your account first:
-   - [iam-console-poc](https://github.com/DarkGh0st03/iam-console-poc), a small
+   - [delemas-demo-iam-console](https://github.com/DarkGh0st03/delemas-demo-iam-console), a small
      identity-management web app (backend, frontend, end-to-end tests);
-   - [campus-library](https://github.com/DarkGh0st03/campus-library), a web app
+   - [delemas-demo-campus-library](https://github.com/DarkGh0st03/delemas-demo-campus-library), a web app
      with data, documentation and a Dockerfile, which involves all six
      specialists;
-   - [unit-convert](https://github.com/DarkGh0st03/unit-convert), a library
+   - [delemas-demo-unit-convert](https://github.com/DarkGh0st03/delemas-demo-unit-convert), a library
      without a user interface.
 2. **Configure the policy and the test profile** ("Configura policy"):
    protected branches, paths the agents may not modify, Draft PR allowed, and
