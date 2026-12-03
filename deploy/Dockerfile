@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 #
-# Images for the local Delegation deployment (see compose.yaml).
+# Images for the local DeleMAS deployment (see compose.yaml).
 #
 #   chain : Foundry (anvil/forge/cast) from the official release archive,
 #           verified by SHA-256, plus the compiled trust contracts.

@@ -9,7 +9,7 @@ import {DelegationEvidenceHandler} from "../src/delegation-evidence-handler.ts";
 
 async function fixture(t:import("node:test").TestContext,
  callback:(value:Record<string,unknown>)=>unknown){
- const dir=mkdtempSync(join(tmpdir(),"delegation-r206-"));
+ const dir=mkdtempSync(join(tmpdir(),"delemas-r206-"));
  const path=join(dir,"native.sock");
  const calls:Record<string,unknown>[]=[];
  const server=createServer({allowHalfOpen:true},socket=>{

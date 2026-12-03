@@ -9,11 +9,11 @@ Engineer-signed permission scope, native Rust for Engineer core, wallets and
 Gateway verifier, dynamic ADK Planner and Orchestrator, A2A specialist agents
 and private per-role wallets for Child DCs and VPs.
 
-## ADR-001 — Keep the PoC integration in the delegation repository
+## ADR-001 — Keep the PoC integration in the DeleMAS repository
 
 **Status:** Accepted
 
-The Rust authorization framework and the runtime integration share one Git history. Protected applications are separate repositories, imported into the local Gitea from the Engineer's GitHub account; none is part of this repository.
+The Rust authorization framework and the runtime integration share one repository (until 3 December 2026 `DarkGh0st03/delegation`, which keeps the earlier history; see the root README). Protected applications are separate repositories, imported into the local Gitea from the Engineer's GitHub account; none is part of this repository.
 
 Integration code lives under `poc/`; the Rust bridge lives under `services/` (`delemas-adapter` library, `delemas-engineer-node` and `delemas-core-node` Node-API addons).
 
@@ -27,7 +27,7 @@ The implementation was built bottom-up: authorization, policy and protected prov
 
 **Status:** Accepted
 
-Gateway, A2A runtime and Agents are TypeScript/Node.js. The existing delegation framework remains Rust and is exposed through a narrow internal Delegation Adapter.
+Gateway, A2A runtime and Agents are TypeScript/Node.js. The existing core framework stays in Rust (crate `delegation`) and is exposed through the narrow internal DeleMAS Adapter (`delemas-adapter`).
 
 Cryptographic logic is not duplicated in TypeScript.
 

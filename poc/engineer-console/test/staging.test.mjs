@@ -75,7 +75,7 @@ function fakeWorld({buildExit = 0, readyFor = () => true} = {}) {
     if (cmd === "commit") { images.add(args.at(-1)); return ok("sha256:img"); }
     if (cmd === "run") {
       const name = args[args.indexOf("--name") + 1];
-      const sha = args.find(a => a.startsWith("org.delegation.staging.sha=")).split("=")[1];
+      const sha = args.find(a => a.startsWith("org.delemas.staging.sha=")).split("=")[1];
       containers.set(name, {running: true, sha, image: args.at(-1)}); return ok("cid");
     }
     if (cmd === "logs") return ok("Error: listen EADDRINUSE");

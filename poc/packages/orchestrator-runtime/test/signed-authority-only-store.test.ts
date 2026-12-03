@@ -40,7 +40,7 @@ function receipt(session_id="session-authority"){
  });
 }
 async function fixture(run){
- const dir=await mkdtemp(join(tmpdir(),"delegation-authority-only-"));
+ const dir=await mkdtemp(join(tmpdir(),"delemas-authority-only-"));
  await chmod(dir,0o700);
  const store=(nowMs=Date.parse("2026-11-05T07:15:00Z"),trustedKeys=TRUSTED)=>
   new SignedAuthorityOnlyFileStore({

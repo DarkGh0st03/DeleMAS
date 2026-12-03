@@ -1,4 +1,4 @@
-# Delegation — local deployment (stage 1).
+# DeleMAS — local deployment (stage 1).
 #
 #   cp .env.example .env      # then set ENGINEER_PASSWORD
 #   docker compose up -d --build

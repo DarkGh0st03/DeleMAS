@@ -30,7 +30,7 @@ CORE_RUST_CHAIN_ID=31337
 CORE_RUST_DID_REGISTRY_ADDRESS=<deployed public contract address>
 CORE_RUST_ENTERPRISE_REGISTRY_ADDRESS=<deployed public contract address>
 CORE_RUST_ISSUER_REGISTRY_ADDRESS=<deployed public contract address>
-CORE_RUST_PUBLIC_ARTIFACT_DIR=/var/lib/delegation/public-verification
+CORE_RUST_PUBLIC_ARTIFACT_DIR=/var/lib/delemas/public-verification
 CORE_RUST_DID_RESOLVER_SCRIPT=blockchain/did-client/resolve-did-json.mjs
 ```
 

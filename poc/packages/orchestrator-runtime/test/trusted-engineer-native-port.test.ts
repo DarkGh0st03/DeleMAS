@@ -23,7 +23,7 @@ const issue={
 
 async function fixture(t:import("node:test").TestContext,
  effect:(request:any)=>unknown){
- const dir=mkdtempSync(join(tmpdir(),"delegation-r171-native-"));
+ const dir=mkdtempSync(join(tmpdir(),"delemas-r171-native-"));
  const path=join(dir,"engineer.sock");
  const received:unknown[]=[];
  const server=createServer({allowHalfOpen:true},socket=>{

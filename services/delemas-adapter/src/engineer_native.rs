@@ -410,7 +410,7 @@ mod tests {
     #[test]
     fn native_socket_never_removes_preexisting_path() {
         let directory =
-            std::env::temp_dir().join(format!("delegation-r170-{}", std::process::id()));
+            std::env::temp_dir().join(format!("delemas-r170-{}", std::process::id()));
         fs::create_dir_all(&directory).unwrap();
         let path = directory.join("existing.sock");
         fs::write(&path, b"sentinel").unwrap();
@@ -423,7 +423,7 @@ mod tests {
     #[test]
     fn native_socket_is_owner_only_and_is_removed_on_drop() {
         let dir =
-            std::env::temp_dir().join(format!("delegation-r170-bound-{}", std::process::id()));
+            std::env::temp_dir().join(format!("delemas-r170-bound-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("engineer.sock");
         let service = NativeEngineerSocket::bind(path.to_str().unwrap()).unwrap();

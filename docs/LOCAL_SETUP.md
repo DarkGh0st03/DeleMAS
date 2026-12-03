@@ -54,7 +54,14 @@ Il progetto Compose si chiama ora `delemas`: immagini, container, reti e volumi
 hanno il prefisso `delemas-` invece di `delegation-`. Al primo avvio i volumi
 nuovi sono vuoti. Per conservare repository Gitea, chiavi, configurazione,
 sessioni e profili dell'app di prova, copia i dati dai volumi vecchi **una
-sola volta**, prima di avviare DeleMAS:
+sola volta**, prima di avviare DeleMAS. Il primo comando ferma le anteprime
+di staging create dalla versione precedente: il deployer di DeleMAS riconosce
+solo i container `delemas-staging-*` e `delemas-preview-*` e ricrea le
+anteprime al primo ciclo di riconciliazione.
+
+```bash
+docker ps -aq --filter name=^delegation-staging- --filter name=^delegation-preview- | xargs -r docker rm -f
+```
 
 ```bash
 docker compose -p delegation down

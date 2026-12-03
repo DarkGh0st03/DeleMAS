@@ -35,7 +35,7 @@ const PERMISSION_ID = /^permission-[1-9][0-9]{0,2}$/u;
 // an app restart the chain is new and every earlier Root is gone with it.
 const LIVE_PHASES = new Set(["planning", "awaiting_review", "approving", "executing", "stopping"]);
 const AUTHORITY = "gitea.local";
-const STATUS_LIST = "https://status.delegation.local/engineer/revocation";
+const STATUS_LIST = "https://status.delemas.local/engineer/revocation";
 const isoSeconds = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/u, "Z");
 
 async function freePort() {

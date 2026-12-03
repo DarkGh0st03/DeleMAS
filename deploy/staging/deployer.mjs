@@ -27,7 +27,7 @@ export const IMAGE_REPOSITORY = "delemas-staging/";
 /** Preview of an open Draft PR: its own container, image namespace and ports. */
 export const PREVIEW_PREFIX = "delemas-preview-";
 export const PREVIEW_IMAGE_REPOSITORY = "delemas-preview/";
-const LABEL = "org.delegation.staging";
+const LABEL = "org.delemas.staging";
 const MAX_LOG = 4000;
 
 /** Run a command; resolves {code, stdout, stderr} (output tails capped). */

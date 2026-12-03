@@ -160,7 +160,7 @@ pub fn start_engineer_core() -> Result<()> {
     let (tx, rx) = mpsc::channel::<OwnerCommand>();
     let (ready_tx, ready_rx) = mpsc::channel();
     thread::Builder::new()
-        .name("delegation-trusted-rust-issuer".to_owned())
+        .name("delemas-trusted-rust-issuer".to_owned())
         .spawn(move || run_owned_runtime(config, socket_path, rx, ready_tx))
         .map_err(|_| denied())?;
     match ready_rx.recv_timeout(OWNER_START_TIMEOUT) {
@@ -195,7 +195,7 @@ pub fn start_role_wallet() -> Result<()> {
     let (tx, rx) = mpsc::channel::<OwnerCommand>();
     let (ready_tx, ready_rx) = mpsc::channel();
     thread::Builder::new()
-        .name("delegation-role-wallet".to_owned())
+        .name("delemas-role-wallet".to_owned())
         .spawn(move || run_owned_runtime(config, socket_path, rx, ready_tx))
         .map_err(|_| denied())?;
     match ready_rx.recv_timeout(OWNER_START_TIMEOUT) {
