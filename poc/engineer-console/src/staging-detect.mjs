@@ -57,7 +57,7 @@ function detectNodeWorkspaces(root, workspaces, files) {
   const evidence = ["package.json", ...workspaces.map(w => w.path)];
   if (!ui) return undefined;
   const preview = `npm run preview -w ${id(ui)} -- --host 0.0.0.0 --port 4173 --strictPort`;
-  return web(server ? "Monorepo npm: interfaccia Vite e server API" : "Monorepo npm: interfaccia Vite", {
+  return web(server ? "npm monorepo: Vite interface and API server" : "npm monorepo: Vite interface", {
     image: NODE_IMAGE, build: `${install} && npm run build -w ${id(ui)}`,
     start: server ? `npm run start -w ${id(server)} & exec ${preview}` : `exec ${preview}`, port: 4173}, evidence);
 }
@@ -72,10 +72,10 @@ function detectNode(pkg, files) {
   const evidence = ["package.json"];
 
   if (has(deps, "next"))
-    return web("Applicazione Next.js", {image: NODE_IMAGE, build: `${install} && npx next build`,
+    return web("Next.js application", {image: NODE_IMAGE, build: `${install} && npx next build`,
       start: "npx next start -H 0.0.0.0 -p 3000", port: 3000}, evidence);
   if (has(deps, "@sveltejs/kit", "nuxt", "@remix-run/serve", "astro") && scripts.build && scripts.start)
-    return web("Applicazione web con server di rendering", {image: NODE_IMAGE, build,
+    return web("Web application with a rendering server", {image: NODE_IMAGE, build,
       start: "HOST=0.0.0.0 PORT=3000 npm start", port: 3000}, evidence);
 
   const ui = has(deps, "react", "react-dom", "vue", "svelte", "@angular/core", "solid-js", "preact", "lit");
@@ -85,29 +85,29 @@ function detectNode(pkg, files) {
 
   // A server that also serves a user interface (static files or a built UI).
   if (server && scripts.start && (ui || html || [...files].some(f => /^public\/.+\.html$/u.test(f))))
-    return web("Server Node.js con interfaccia web", {image: NODE_IMAGE, build,
+    return web("Node.js server with a web interface", {image: NODE_IMAGE, build,
       start: "HOST=0.0.0.0 PORT=3000 npm start", port: 3000}, evidence);
   // A front-end built with Vite: serve the build with vite preview.
   if (vite && (ui || html))
-    return web("Interfaccia web costruita con Vite", {image: NODE_IMAGE,
+    return web("Web interface built with Vite", {image: NODE_IMAGE,
       build: `${install} && ${scripts.build ? "npm run build" : "npx vite build"}`,
       start: "npx vite preview --host 0.0.0.0 --port 4173 --strictPort", port: 4173}, evidence);
   // A start script plus HTML pages (e.g. Node's own http server + public/).
   const publicHtml = [...files].some(f => /^(public|static|www)\/.+\.html$/u.test(f));
   if (scripts.start && (html || publicHtml))
-    return web("Applicazione Node.js con pagine web", {image: NODE_IMAGE, build,
+    return web("Node.js application with web pages", {image: NODE_IMAGE, build,
       start: "HOST=0.0.0.0 PORT=3000 npm start", port: 3000}, evidence);
   if (ui && scripts.start)
-    return web("Interfaccia web (script start)", {image: NODE_IMAGE, build,
+    return web("Web interface (start script)", {image: NODE_IMAGE, build,
       start: "HOST=0.0.0.0 PORT=3000 npm start", port: 3000}, evidence);
   if (server && scripts.start)
-    return none("Servizio HTTP senza interfaccia grafica (solo API)", evidence,
+    return none("HTTP service without a graphical interface (API only)", evidence,
       {image: NODE_IMAGE, build, start: "HOST=0.0.0.0 PORT=3000 npm start", port: 3000, enabled: false});
   if (html && !scripts.start)
-    return web("Sito statico (index.html)", {image: NODE_IMAGE, build: "true",
+    return web("Static site (index.html)", {image: NODE_IMAGE, build: "true",
       start: "npx --yes http-server@14.1.1 . -a 0.0.0.0 -p 8080", port: 8080}, ["index.html"]);
-  return none(pkg.bin ? "Programma a riga di comando: nessuna interfaccia grafica"
-    : "Libreria o progetto senza server web: nessuna interfaccia grafica", evidence);
+  return none(pkg.bin ? "Command-line program: no graphical interface"
+    : "Library or project without a web server: no graphical interface", evidence);
 }
 
 /** Python project (requirements.txt or pyproject.toml). */
@@ -120,24 +120,24 @@ function detectPython(manifest, files, manifestPath) {
   const module = entry ? entry.slice(0, -3) : "app";
   const templates = [...files].some(f => /(^|\/)(templates|static)\//u.test(f));
   if (/\bdjango\b/u.test(text) && files.has("manage.py"))
-    return web("Applicazione Django", {image: PYTHON_IMAGE, build: install,
+    return web("Django application", {image: PYTHON_IMAGE, build: install,
       start: "python manage.py runserver 0.0.0.0:8000", port: 8000}, evidence);
   if (/\bstreamlit\b/u.test(text) && entry)
-    return web("Applicazione Streamlit", {image: PYTHON_IMAGE, build: install,
+    return web("Streamlit application", {image: PYTHON_IMAGE, build: install,
       start: `streamlit run ${entry} --server.address 0.0.0.0 --server.port 8000`, port: 8000}, evidence);
   if (/\bflask\b/u.test(text)) {
     const profile = {image: PYTHON_IMAGE, build: install,
       start: `python -m flask --app ${module} run --host 0.0.0.0 --port 8000`, port: 8000};
-    return templates ? web("Applicazione Flask con pagine web", profile, evidence)
-      : none("Servizio Flask senza pagine web (solo API)", evidence, {...profile, enabled: false});
+    return templates ? web("Flask application with web pages", profile, evidence)
+      : none("Flask service without web pages (API only)", evidence, {...profile, enabled: false});
   }
   if (/\bfastapi\b/u.test(text)) {
     const profile = {image: PYTHON_IMAGE, build: install,
       start: `python -m uvicorn ${module}:app --host 0.0.0.0 --port 8000`, port: 8000};
-    return templates ? web("Applicazione FastAPI con pagine web", profile, evidence)
-      : none("Servizio FastAPI senza pagine web (solo API)", evidence, {...profile, enabled: false});
+    return templates ? web("FastAPI application with web pages", profile, evidence)
+      : none("FastAPI service without web pages (API only)", evidence, {...profile, enabled: false});
   }
-  return none("Progetto Python senza server web: nessuna interfaccia grafica", evidence);
+  return none("Python project without a web server: no graphical interface", evidence);
 }
 
 /**
@@ -164,15 +164,15 @@ export async function detectStaging({files, read}) {
       }
       return detectNode(pkg, paths);
     }
-    return none("package.json non leggibile", ["package.json"]);
+    return none("package.json not readable", ["package.json"]);
   }
   for (const manifest of ["requirements.txt", "pyproject.toml"]) {
     if (paths.has(manifest)) return detectPython(await readText(manifest) ?? "", paths, manifest);
   }
   if (paths.has("index.html"))
-    return web("Sito statico (index.html)", {image: PYTHON_IMAGE, build: "true",
+    return web("Static site (index.html)", {image: PYTHON_IMAGE, build: "true",
       start: "python -m http.server 8000 --bind 0.0.0.0", port: 8000}, ["index.html"]);
   if (paths.has("Dockerfile"))
-    return none("Progetto con Dockerfile: configura a mano come avviarlo", ["Dockerfile"]);
-  return none("Nessun progetto web riconosciuto: nessuna interfaccia grafica", []);
+    return none("Project with a Dockerfile: configure manually how to start it", ["Dockerfile"]);
+  return none("No recognized web project: no graphical interface", []);
 }

@@ -15,7 +15,7 @@ export class GitHubSource {
 
   constructor({owner, token, fetchFn = fetch}) {
     if (owner !== undefined && owner !== "" && !OWNER.test(owner))
-      throw Error("GITHUB_OWNER non valido");
+      throw Error("Invalid GITHUB_OWNER");
     this.#owner = owner || "";
     this.#token = token || "";
     this.#fetch = fetchFn;
@@ -30,7 +30,7 @@ export class GitHubSource {
 
   /** The owner's repositories (most recently updated first), metadata only. */
   async listRepositories() {
-    if (!this.configured) throw Error("GITHUB_OWNER non configurato nel file .env");
+    if (!this.configured) throw Error("GITHUB_OWNER is not set in the .env file");
     // With a token, /user/repos also returns the owner's private repositories.
     const url = this.#token
       ? "https://api.github.com/user/repos?affiliation=owner&sort=updated&per_page=100"
@@ -38,15 +38,15 @@ export class GitHubSource {
     let response;
     try {
       response = await this.#fetch(url, {
-        headers: {accept: "application/vnd.github+json", "user-agent": "sigillo-console",
+        headers: {accept: "application/vnd.github+json", "user-agent": "delemas-console",
           ...(this.#token ? {authorization: "Bearer " + this.#token} : {})},
         redirect: "error", signal: AbortSignal.timeout(20_000)
       });
     } catch (error) {
-      throw Error("GitHub non raggiungibile dal container: " + (error?.cause?.code ?? error?.message));
+      throw Error("GitHub is unreachable from the container: " + (error?.cause?.code ?? error?.message));
     }
     if (!response.ok) throw Error(`GitHub ha risposto HTTP ${response.status}` +
-      (response.status === 401 ? ": GITHUB_TOKEN non valido" : ""));
+      (response.status === 401 ? ": invalid GITHUB_TOKEN" : ""));
     const body = await response.json();
     return (Array.isArray(body) ? body : [])
       .filter(r => r?.owner?.login?.toLowerCase() === this.#owner.toLowerCase() &&
@@ -58,10 +58,10 @@ export class GitHubSource {
   /** Clone URL of one of the owner's repositories, after checking it exists. */
   async cloneUrlFor(name) {
     if (typeof name !== "string" || !REPO.test(name) || name.endsWith(".git"))
-      throw Error("Nome di repository GitHub non valido");
+      throw Error("Invalid GitHub repository name");
     const repos = await this.listRepositories();
     if (!repos.some(r => r.name === name))
-      throw Error(`La repository ${name} non è tra quelle di ${this.#owner} su GitHub`);
+      throw Error(`Repository ${name} is not among ${this.#owner}'s GitHub repositories`);
     return `https://github.com/${this.#owner}/${name}.git`;
   }
 }

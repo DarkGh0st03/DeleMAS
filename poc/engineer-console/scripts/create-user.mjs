@@ -34,14 +34,14 @@ function askHidden(question) {
 }
 
 const username = validateUsername(process.argv[2] ?? "engineer");
-const first = await askHidden(`Password per "${username}" (min 8 caratteri): `);
+const first = await askHidden(`Password for "${username}" (at least 8 characters): `);
 const second = await askHidden("Ripeti la password: ");
 if (first !== second) {
-  process.stderr.write("Le password non coincidono.\n");
+  process.stderr.write("The passwords do not match.\n");
   process.exit(1);
 }
 const path = join(CONSOLE_DIR, "users.json");
 const users = readUserFile(path);
 users[username] = {...hashPassword(first), created_at: new Date().toISOString()};
 writeUserFile(path, users);
-process.stdout.write(`Utente "${username}" salvato in ${path}\n`);
+process.stdout.write(`User "${username}" saved in ${path}\n`);

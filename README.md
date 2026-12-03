@@ -11,12 +11,21 @@ delegation mechanism is built on **Delegation Credentials whose permissions are
 encoded in a cryptographic accumulator**. A team of AI agents changing a Git
 repository is the realistic scenario used to show the mechanism at work.
 
-> **Name and history.** DeleMAS is the name of the framework in the thesis.
-> Until 3 December 2026 this project lived in
-> [DarkGh0st03/delegation](https://github.com/DarkGh0st03/delegation), which
-> keeps the full development history, branches, pull requests and CI runs that
-> the thesis cites; this repository starts from the same content as
-> `delegation@01591cf6`. The core Rust library keeps its crate name `delegation`.
+> **Name, history and provenance.** DeleMAS is the name of the framework in
+> the thesis. Until 3 December 2026 the project was developed in the repository
+> `DarkGh0st03/delegation`, which is now a **private archive**: it keeps the
+> full development history, the experimental branches, pull requests and CI
+> runs, and is not accessible to external readers. This repository starts from
+> the same content as that archive at commit `01591cf6` (here `72959e1c`).
+>
+> The core Rust library in `src/` (crate `delegation`) was not written from
+> scratch for this thesis: it originates from a pre-existing research
+> implementation of accumulator-based Delegation Credentials, imported into the
+> archive as a single commit on 25 August 2026, and was then adapted and
+> extended for the thesis (structured permission model, hierarchical scopes,
+> public verification artifacts). The Rust services in `services/`, the
+> multi-agent proof of concept in `poc/` and the trust-layer client in
+> `blockchain/did-client/` were developed for the thesis.
 
 > **Status:** research prototype. It runs entirely on your machine with Docker
 > and is meant to be studied, run and verified, not deployed in production.
@@ -138,7 +147,7 @@ Everything runs locally with Docker Compose:
 
 | Service | Role | Address |
 | --- | --- | --- |
-| `app` | Engineer console (**Sigillo**); for each session it starts the Gateway, the Orchestrator, the specialist agents and their wallets | http://127.0.0.1:8700 |
+| `app` | DeleMAS Engineer console; for each session it starts the Gateway, the Orchestrator, the specialist agents and their wallets | http://127.0.0.1:8700 |
 | `gitea` | Git server holding the repositories the agents work on | http://127.0.0.1:3000 |
 | `opa` | Open Policy Agent, per-repository policy | http://127.0.0.1:8181 |
 | `anvil` | Local EVM chain for the trust layer (DIDs, registries) | http://127.0.0.1:8545 |
@@ -246,14 +255,14 @@ A step-by-step guide in Italian, with troubleshooting, is in
      specialists;
    - [delemas-demo-unit-convert](https://github.com/DarkGh0st03/delemas-demo-unit-convert), a library
      without a user interface.
-2. **Configure the policy and the test profile** ("Configura policy"):
+2. **Configure the policy and the test profile** ("Configure policy"):
    protected branches, paths the agents may not modify, Draft PR allowed, and
    the test profile (Docker image, ordered test phases, test folders). A
    repository can declare its own profile in `.github/test-profile.json`;
    otherwise an npm template (`npm ci`, `npm test`) is proposed.
 3. **Publish the app** (optional). The console detects whether the repository
    has a web interface and proposes how to build and start it. After every
-   merge the staging service deploys the new `main`, opened with "Apri l'app".
+   merge the staging service deploys the new `main`, opened with "Open app".
 4. **Write the requirement** and send it. Follow the session live: Planning,
    approval dialog, Tasks and Gateway decisions, test runs, Draft PR.
 5. **Review** the Draft PR in Gitea and its running preview, then decide
@@ -294,7 +303,7 @@ The same tests run in CI on every push (`.github/workflows/tests.yml`).
 | `src/` | Rust delegation core: Delegation Credentials, accumulators, presentations, verification, status lists, trust resolution |
 | `services/` | Native Rust modules for the Engineer (issuance, revocation), the Gateway (verification) and the role wallets |
 | `blockchain/` | Trust-layer contracts (DID registry, enterprise trust registry, issuer registry) |
-| `poc/engineer-console/` | Sigillo console: web UI, sessions, policy and test profile, staging |
+| `poc/engineer-console/` | DeleMAS Engineer console: web UI, sessions, policy and test profile, staging |
 | `poc/apps/orchestrator/` | Planning, signed review and the assembly of an execution |
 | `poc/packages/orchestrator-runtime/` | Orchestrator Task decisions |
 | `poc/packages/agent-runtime/` | Specialist agents (Google ADK, A2A) |

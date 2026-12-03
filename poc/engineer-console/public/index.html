@@ -1,75 +1,90 @@
 <!doctype html>
-<html lang="it">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sigillo · Ardesia Labs</title>
+  <title>DeleMAS · Engineer Console</title>
+  <meta name="description" content="DeleMAS: verifiable delegated authorization for multi-agent software engineering.">
+  <link rel="preload" href="/fonts/ibm-plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/ibm-plex-sans-500.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <!-- Reusable logo: a seal (the Engineer's signature) around a delegation tree. -->
+  <!-- DeleMAS glyph: the Engineer's authority (root) delegated to agents
+       (children) inside the signed scope (frame). Line icons: 24px grid, 1.7 stroke. -->
   <svg class="sprite" aria-hidden="true">
     <defs>
-      <linearGradient id="g-brand" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#22d3ee"/>
-      </linearGradient>
-      <symbol id="logo" viewBox="0 0 48 48">
-        <path d="M24 3l17 7v12c0 11-7.4 19.6-17 23C14.4 41.6 7 33 7 22V10z" fill="url(#g-brand)"/>
-        <path d="M24 8.5l12.5 5.2V22c0 8.3-5.3 15-12.5 18-7.2-3-12.5-9.7-12.5-18v-8.3z" fill="#0b1020" opacity=".28"/>
-        <circle cx="24" cy="16" r="3.4" fill="#fff"/>
-        <circle cx="16.5" cy="29" r="2.8" fill="#fff"/><circle cx="24" cy="31" r="2.8" fill="#fff"/><circle cx="31.5" cy="29" r="2.8" fill="#fff"/>
-        <path d="M24 19.4v8.8M22.2 18.9l-4.6 7.6M25.8 18.9l4.6 7.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
+      <symbol id="glyph" viewBox="0 0 32 32">
+        <rect x="1.5" y="1.5" width="29" height="29" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/>
+        <path d="M16 11.5v4.5M8.5 16h15M8.5 16v4.5M16 16v4.5M23.5 16v4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="16" cy="8.5" r="3.2" fill="#33d1e8"/>
+        <rect x="6" y="20.5" width="5" height="5" rx="1.2" fill="currentColor"/>
+        <rect x="13.5" y="20.5" width="5" height="5" rx="1.2" fill="currentColor"/>
+        <rect x="21" y="20.5" width="5" height="5" rx="1.2" fill="currentColor"/>
       </symbol>
-      <symbol id="i-gear" viewBox="0 0 24 24"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.5h4l.4-2.5c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></symbol>
-      <symbol id="i-trash" viewBox="0 0 24 24"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4zm-3 6h12l-1 12H7zm4 2v8h2v-8zm4 0v8h2v-8z"/></symbol>
-      <symbol id="i-send" viewBox="0 0 24 24"><path fill="currentColor" d="M3.4 20.4l17.4-7.5a1 1 0 0 0 0-1.8L3.4 3.6a1 1 0 0 0-1.4 1.1L4 11l9 1-9 1-2 6.3a1 1 0 0 0 1.4 1.1z"/></symbol>
-      <symbol id="i-shield" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2l8 3.5V11c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5.5z"/></symbol>
-      <symbol id="i-key" viewBox="0 0 24 24"><path fill="currentColor" d="M14 3a7 7 0 0 0-6.6 9.3L2 17.7V22h4.3l1-1v-2h2v-2h2l1.4-1.4A7 7 0 1 0 14 3zm2.5 6a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></symbol>
-      <symbol id="i-branch" viewBox="0 0 24 24"><path fill="currentColor" d="M7 3a3 3 0 0 0-1 5.8v6.4A3 3 0 1 0 8 15.2V13c0-1.1.9-2 2-2h4a4 4 0 0 0 4-4v-.2A3 3 0 1 0 16 6.8V7a2 2 0 0 1-2 2h-4c-.7 0-1.4.2-2 .5V8.8A3 3 0 0 0 7 3z"/></symbol>
-      <symbol id="i-pr" viewBox="0 0 24 24"><path fill="currentColor" d="M6 3a3 3 0 0 0-1 5.8v6.4A3 3 0 1 0 7 15.2V8.8A3 3 0 0 0 6 3zm12 12.2V9a4 4 0 0 0-4-4h-1.6l1.3-1.3-1.4-1.4L8.6 6l3.7 3.7 1.4-1.4L12.4 7H14a2 2 0 0 1 2 2v6.2a3 3 0 1 0 2 0z"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 12a2 2 0 0 0 2 1.8h7a2 2 0 0 0 2-1.8l1-12M9 7V4.8A.8.8 0 0 1 9.8 4h4.4a.8.8 0 0 1 .8.8V7"/></g></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></g></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2 2 4-4"/></g></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L19 4M16 7l2.5 2.5M14 9l2 2"/></g></symbol>
+      <symbol id="i-branch" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5.5" r="2.2"/><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="7.5" r="2.2"/><path d="M6 7.7v8.6M18 9.7c0 4-5 3.3-10.5 7"/></g></symbol>
+      <symbol id="i-pr" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5.5" r="2.2"/><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="18.5" r="2.2"/><path d="M6 7.7v8.6M18 16.3V9a3 3 0 0 0-3-3h-4M13 3.5L10.5 6 13 8.5"/></g></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     </defs>
   </svg>
 
-  <!-- ============ Login ============ -->
+  <!-- ============ Entry: sign in ============ -->
   <div id="login-view" class="login" hidden>
-    <section class="login-brand">
-      <div class="brand-mark"><svg class="logo-xl"><use href="#logo"/></svg>
-        <div><strong>Sigillo</strong><span>by Ardesia Labs</span></div></div>
-      <h1>Autorità delegata e verificabile per i tuoi agenti di sviluppo.</h1>
-      <p>Descrivi il requisito, firma solo i permessi che vuoi concedere e guarda gli agenti
-        lavorare: ogni operazione è verificata, ogni credenziale è revocabile, il merge resta tuo.</p>
+    <section class="login-brand" aria-labelledby="login-claim">
+      <div>
+        <span class="wordmark"><svg class="glyph" aria-hidden="true"><use href="#glyph"/></svg>
+          <span class="name">Dele<b>MAS</b></span></span>
+        <div class="tagline">Delegated authorization · Multi-agent systems</div>
+      </div>
+      <h1 id="login-claim">Verifiable, delegated authority for software engineering agents.</h1>
+      <p>Describe a requirement, sign only the permissions you want to grant and follow the agents as they work:
+        every operation is verified, every credential can be revoked, and the merge stays with you.</p>
+      <ol class="chain" aria-label="Delegation path">
+        <li class="human"><span>Engineer</span></li>
+        <li><span>Orchestrator</span></li>
+        <li><span>Specialist agents</span></li>
+        <li><span>Gateway</span></li>
+      </ol>
       <ul class="feature-list">
-        <li><svg><use href="#i-key"/></svg><span><b>Firma dell'Engineer</b> sui soli permessi approvati</span></li>
-        <li><svg><use href="#i-shield"/></svg><span><b>Gateway</b> con verifica crittografica e policy OPA</span></li>
-        <li><svg><use href="#i-pr"/></svg><span><b>Draft PR</b> solo dopo test superati</span></li>
+        <li><svg aria-hidden="true"><use href="#i-key"/></svg><span><b>Engineer signature</b> on the approved permissions only</span></li>
+        <li><svg aria-hidden="true"><use href="#i-shield"/></svg><span><b>Gateway</b> with cryptographic verification and OPA policies</span></li>
+        <li><svg aria-hidden="true"><use href="#i-pr"/></svg><span><b>Draft PR</b> only after the tests pass</span></li>
       </ul>
     </section>
     <section class="login-panel">
       <form id="login-form" class="login-card">
-        <svg class="logo-md"><use href="#logo"/></svg>
-        <h2>Accedi</h2>
-        <p class="muted">Console del Software Engineer</p>
+        <span class="eyebrow">Engineer console</span>
+        <h2>Sign in</h2>
+        <p class="muted">Use the Software Engineer account of this installation.</p>
         <label class="field"><span>Username</span>
           <input name="username" autocomplete="username" required></label>
         <label class="field"><span>Password</span>
           <input name="password" type="password" autocomplete="current-password" required></label>
-        <button type="submit" class="btn primary block">Entra</button>
-        <p class="msg error" id="login-error"></p>
+        <button type="submit" class="btn primary block">Sign in</button>
+        <p class="msg error" id="login-error" role="alert"></p>
       </form>
-      <p class="login-foot">© Ardesia Labs · ambiente locale</p>
+      <p class="login-foot">DeleMAS · local environment</p>
     </section>
   </div>
 
   <!-- ============ Application ============ -->
   <div id="app-view" hidden>
     <header class="topbar">
-      <a href="#/" class="brand"><svg class="logo-sm"><use href="#logo"/></svg>
-        <strong>Sigillo</strong><span class="brand-sub">Ardesia Labs</span></a>
+      <a href="#/" class="wordmark" aria-label="DeleMAS home"><svg class="glyph" aria-hidden="true"><use href="#glyph"/></svg>
+        <span class="name">Dele<b>MAS</b></span></a>
+      <span class="brand-sub">Engineer console</span>
       <div class="topbar-right">
-        <button id="open-settings" class="icon-btn" type="button" title="Impostazioni e stato dell'ambiente">
-          <svg><use href="#i-gear"/></svg><span id="env-dot" class="dot"></span></button>
-        <span class="user-chip"><span class="avatar" id="avatar">E</span><span id="whoami"></span></span>
-        <button id="logout" class="btn ghost-dark" type="button">Esci</button>
+        <button id="open-settings" class="icon-btn" type="button" title="Settings and environment status"
+          aria-label="Settings and environment status">
+          <svg aria-hidden="true"><use href="#i-gear"/></svg><span id="env-dot" class="dot"></span></button>
+        <span class="user-chip"><span class="avatar" id="avatar" aria-hidden="true">E</span><span id="whoami"></span></span>
+        <button id="logout" class="btn ghost-dark small" type="button">Sign out</button>
       </div>
     </header>
 
@@ -77,55 +92,58 @@
       <!-- ---------- Home ---------- -->
       <section id="home-view" hidden>
         <div class="hero">
-          <h1>Cosa vuoi realizzare oggi<span id="hello-name"></span>?</h1>
-          <p>Scegli la repository, controlla la policy e descrivi il requisito. Il resto lo segui in diretta.</p>
+          <span class="eyebrow">New session</span>
+          <h1>What would you like to build today<span id="hello-name"></span>?</h1>
+          <p>Choose a repository, check its policy and describe the requirement. You can follow the rest live.</p>
         </div>
 
         <div class="home-grid">
           <article class="card">
             <div class="card-head">
-              <div><h2>Repository</h2><p class="muted small" id="repo-org"></p></div>
+              <div><span class="eyebrow" id="repo-org"></span><h2>Repositories</h2></div>
             </div>
             <form id="import-form" class="import-row">
-              <select id="github-repo" name="github_repo" required>
-                <option value="">Caricamento delle tue repository GitHub…</option>
+              <select id="github-repo" name="github_repo" required aria-label="GitHub repository to import">
+                <option value="">Loading your GitHub repositories…</option>
               </select>
-              <button type="submit" class="btn secondary" id="import-btn">Importa da GitHub</button>
+              <button type="submit" class="btn secondary" id="import-btn">Import from GitHub</button>
             </form>
-            <p class="msg" id="import-msg"></p>
+            <p class="msg" id="import-msg" role="status"></p>
             <div class="table-wrap">
               <table class="table selectable">
-                <thead><tr><th>Repository</th><th>Branch</th><th>Policy</th><th>App (main)</th><th></th><th></th></tr></thead>
+                <thead><tr><th>Repository</th><th>Branch</th><th>Policy</th><th>App (main)</th>
+                  <th><span class="visually-hidden">Selection</span></th><th><span class="visually-hidden">Delete</span></th></tr></thead>
                 <tbody id="repo-rows"></tbody>
               </table>
             </div>
           </article>
 
           <article class="card">
-            <div class="card-head"><h2>Sessioni recenti</h2></div>
+            <div class="card-head"><div><span class="eyebrow">History</span><h2>Recent sessions</h2></div></div>
             <ul id="session-list" class="session-list"></ul>
           </article>
         </div>
 
         <form id="composer" class="composer">
           <div class="composer-context">
-            <span class="chip" id="ctx-repo"><svg><use href="#i-branch"/></svg><span>Seleziona una repository</span></span>
+            <span class="chip" id="ctx-repo"><svg aria-hidden="true"><use href="#i-branch"/></svg><span>Select a repository</span></span>
             <button type="button" class="chip action" id="ctx-policy" disabled>
-              <svg><use href="#i-shield"/></svg><span>Configura policy</span></button>
+              <svg aria-hidden="true"><use href="#i-shield"/></svg><span>Configure policy</span></button>
           </div>
-          <textarea id="prompt" rows="3" maxlength="4000"
-            placeholder="Descrivi in linguaggio naturale il requisito da implementare"></textarea>
+          <textarea id="prompt" rows="3" maxlength="4000" aria-label="Requirement"
+            placeholder="Describe the requirement to implement, in natural language"></textarea>
           <div class="composer-bar">
-            <span class="muted small" id="composer-hint">Ctrl + Invio per avviare</span>
-            <button class="send" type="submit" id="send" title="Avvia il Planning"><svg><use href="#i-send"/></svg></button>
+            <span class="muted small composer-hint" id="composer-hint">Press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to start</span>
+            <button class="send" type="submit" id="send" title="Start Planning" aria-label="Start Planning">
+              <span class="send-label">Start Planning</span><svg aria-hidden="true"><use href="#i-send"/></svg></button>
           </div>
-          <p class="msg" id="composer-msg"></p>
+          <p class="msg" id="composer-msg" role="status"></p>
         </form>
       </section>
 
       <!-- ---------- Session (live) ---------- -->
       <section id="session-view" hidden>
-        <a href="#/" class="back">← Home</a>
+        <a href="#/" class="back"><svg width="16" height="16" aria-hidden="true"><use href="#i-back"/></svg>Home</a>
         <div class="card session-head">
           <div class="session-title">
             <span class="badge" id="sv-status"></span>
@@ -133,42 +151,42 @@
             <p class="meta" id="sv-meta"></p>
           </div>
           <div class="session-actions">
-            <button id="sv-review" class="btn primary" type="button" hidden>Rivedi i permessi</button>
-            <button id="sv-stop" class="btn danger" type="button" hidden>Interrompi e revoca</button>
+            <button id="sv-review" class="btn primary" type="button" hidden>Review permissions</button>
+            <button id="sv-stop" class="btn danger" type="button" hidden>Stop and revoke</button>
           </div>
         </div>
 
-        <ol class="stepper" id="sv-steps"></ol>
-        <div id="sv-banner" class="banner" hidden></div>
+        <ol class="stepper" id="sv-steps" aria-label="Session progress"></ol>
+        <div id="sv-banner" class="banner" role="status" hidden></div>
 
         <div class="session-grid">
           <article class="card feed-card">
             <div class="card-head">
-              <h2>Attività in tempo reale</h2>
-              <label class="follow"><input type="checkbox" id="sv-follow" checked> segui</label>
+              <div><span class="eyebrow">Live</span><h2>Activity</h2></div>
+              <label class="follow"><input type="checkbox" id="sv-follow" checked> Follow latest</label>
             </div>
-            <ol id="sv-feed" class="feed"></ol>
+            <ol id="sv-feed" class="feed" aria-label="Session activity" tabindex="0"></ol>
           </article>
           <aside class="side">
             <article class="card pr-card" id="sv-pr" hidden></article>
             <article class="card">
-              <h2>Riepilogo</h2>
+              <span class="eyebrow">Session</span><h2>Summary</h2>
               <dl class="stats" id="sv-stats"></dl>
             </article>
           </aside>
         </div>
 
         <details class="card details" id="sv-gemini-box" hidden>
-          <summary>Chiamate a Gemini <span class="muted small">(solo diagnostica: nessun prompt, nessuna chiave)</span></summary>
+          <summary>Gemini calls <span class="muted small">(diagnostics only: no prompts, no keys)</span></summary>
           <div class="table-wrap">
-            <table class="table compact"><thead><tr><th>Ora</th><th>Fase / ruolo</th><th>Esito</th><th>Durata</th><th>Token</th><th>Fine</th><th>Strumenti</th><th>Estratto / errore</th></tr></thead>
+            <table class="table compact"><thead><tr><th>Time</th><th>Phase / role</th><th>Outcome</th><th>Duration</th><th>Tokens</th><th>Finish</th><th>Tools</th><th>Excerpt / error</th></tr></thead>
               <tbody id="sv-gemini"></tbody></table>
           </div>
         </details>
         <details class="card details">
-          <summary>Decisioni del Gateway <span class="muted small">(verifica Rust della VP + OPA)</span></summary>
+          <summary>Gateway decisions <span class="muted small">(Rust verification of the VP + OPA)</span></summary>
           <div class="table-wrap">
-            <table class="table compact"><thead><tr><th>Ora</th><th>Ruolo</th><th>Operazione</th><th>Risorsa</th><th>Esito</th><th>Motivo</th></tr></thead>
+            <table class="table compact"><thead><tr><th>Time</th><th>Role</th><th>Operation</th><th>Resource</th><th>Outcome</th><th>Reason</th></tr></thead>
               <tbody id="sv-gateway"></tbody></table>
           </div>
         </details>
@@ -177,98 +195,98 @@
   </div>
 
   <!-- ============ Settings (environment) ============ -->
-  <dialog id="settings-dialog" class="modal">
-    <div class="modal-head"><h2>Impostazioni · stato dell'ambiente</h2>
-      <button type="button" class="icon-btn light" data-close>✕</button></div>
-    <p class="muted">Prima di avviare una sessione tutti i componenti devono essere pronti.</p>
+  <dialog id="settings-dialog" class="modal" aria-labelledby="settings-title">
+    <div class="modal-head"><h2 id="settings-title">Settings · environment status</h2>
+      <button type="button" class="icon-btn light" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p class="muted">Every component must be ready before a session can start.</p>
     <ul class="checks" id="env-rows"></ul>
-    <div class="modal-foot"><button type="button" class="btn secondary" id="env-refresh">Ricontrolla</button></div>
+    <div class="modal-foot"><button type="button" class="btn secondary" id="env-refresh">Check again</button></div>
   </dialog>
 
   <!-- ============ Policy ============ -->
-  <dialog id="policy-dialog" class="modal">
+  <dialog id="policy-dialog" class="modal" aria-labelledby="policy-title">
     <form id="policy-form">
-      <div class="modal-head"><h2>Policy · <span id="policy-repo"></span></h2>
-        <button type="button" class="icon-btn light" data-close>✕</button></div>
-      <p class="muted">Regole che OPA applica, tramite il Gateway, a ogni operazione degli agenti su questa repository.
-        Sorgente attuale: <strong id="policy-source"></strong>.</p>
-      <label class="field"><span>Branch protetti <em>(uno per riga; deve includere il principale)</em></span>
-        <textarea name="protected_branches" rows="3"></textarea></label>
-      <label class="field"><span>Percorsi che gli agenti non possono modificare <em>(uno per riga, es. <code>.github/</code>; la lettura resta consentita)</em></span>
-        <textarea name="forbidden_path_prefixes" rows="4"></textarea></label>
-      <label class="field"><span>Branch di lavoro degli agenti</span>
-        <input name="work_branch_prefix" readonly></label>
+      <div class="modal-head"><h2 id="policy-title">Policy · <span id="policy-repo"></span></h2>
+        <button type="button" class="icon-btn light" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+      <p class="muted">Rules that OPA enforces, through the Gateway, on every agent operation in this repository.
+        Current source: <strong id="policy-source"></strong>.</p>
+      <label class="field"><span>Protected branches <em>(one per line; must include the default branch)</em></span>
+        <textarea name="protected_branches" rows="3" class="mono-input"></textarea></label>
+      <label class="field"><span>Paths the agents cannot modify <em>(one per line, e.g. <code>.github/</code>; reading stays allowed)</em></span>
+        <textarea name="forbidden_path_prefixes" rows="4" class="mono-input"></textarea></label>
+      <label class="field"><span>Agents' work branch</span>
+        <input name="work_branch_prefix" readonly class="mono-input"></label>
       <label class="switch"><input type="checkbox" name="allow_pull_request"><span></span>
-        Consenti la creazione di una Draft PR</label>
-      <label class="field"><span>Profilo dei test <em>(JSON: immagine Docker del Runner, fasi in ordine con il loro
-        comando, cartelle e suffissi dei file di test. La sua impronta entra in ciò che firmi)</em></span>
+        Allow the creation of a Draft PR</label>
+      <label class="field"><span>Test profile <em>(JSON: the Runner's Docker image, the ordered phases with their
+        commands, and the test folders and file suffixes. Its fingerprint is part of what you sign)</em></span>
         <textarea name="project_profile" rows="10" spellcheck="false" class="mono"></textarea></label>
-      <p class="note">Gli agenti non possono mai fare merge: il merge resta una tua decisione.</p>
-      <p class="msg" id="policy-msg"></p>
+      <p class="note">Agents can never merge: the merge is always your decision.</p>
+      <p class="msg" id="policy-msg" role="status"></p>
       <div class="modal-foot">
-        <button type="button" class="btn ghost" id="policy-reset">Ripristina</button>
-        <button type="submit" class="btn primary">Salva e applica</button>
+        <button type="button" class="btn ghost" id="policy-reset">Reset</button>
+        <button type="submit" class="btn primary">Save and apply</button>
       </div>
     </form>
     <form id="staging-form" class="staging-form">
-      <h3>App di prova (staging)</h3>
-      <p class="muted">Dopo ogni merge su <strong>main</strong> il servizio di staging costruisce quel commit e lo
-        pubblica su un indirizzo locale: il pulsante <em>Apri l'app</em> nella home. Non fa parte dei permessi degli
-        agenti: viene eseguito solo codice che hai approvato con il merge.</p>
-      <label class="switch"><input type="checkbox" name="enabled"><span></span> Pubblica main di questa repository</label>
-      <label class="field"><span>Immagine Docker <em>(versione esplicita)</em></span>
+      <h3>Staging app</h3>
+      <p class="muted">After every merge into <strong>main</strong> the staging service builds that commit and
+        publishes it at a local address, reachable from the <em>Open app</em> button on the home page. It is not part of
+        the agents' permissions: only code you approved by merging is run.</p>
+      <label class="switch"><input type="checkbox" name="enabled"><span></span> Publish main of this repository</label>
+      <label class="field"><span>Docker image <em>(explicit version)</em></span>
         <input name="image" placeholder="node:22.15.0-bookworm" spellcheck="false"></label>
-      <label class="field"><span>Comando di build <em>(installa e compila; eseguito una volta per versione)</em></span>
+      <label class="field"><span>Build command <em>(installs and compiles; runs once per version)</em></span>
         <textarea name="build" rows="2" spellcheck="false"></textarea></label>
-      <label class="field"><span>Comando di avvio <em>(deve restare in esecuzione e servire l'app)</em></span>
+      <label class="field"><span>Start command <em>(must keep running and serve the app)</em></span>
         <textarea name="start" rows="3" spellcheck="false"></textarea></label>
-      <label class="field"><span>Porta dell'app nel container</span>
+      <label class="field"><span>App port inside the container</span>
         <input name="port" type="number" min="1" max="65535"></label>
       <p class="note" id="staging-state"></p>
-      <p class="msg" id="staging-msg"></p>
+      <p class="msg" id="staging-msg" role="status"></p>
       <div class="modal-foot">
-        <button type="button" class="btn ghost" id="staging-detect">Analizza di nuovo</button>
-        <button type="submit" class="btn primary">Salva app di prova</button>
+        <button type="button" class="btn ghost" id="staging-detect">Analyze again</button>
+        <button type="submit" class="btn primary">Save staging app</button>
       </div>
     </form>
   </dialog>
 
   <!-- ============ Permission review ============ -->
-  <dialog id="review-dialog" class="modal wide">
-    <div class="modal-head"><h2>Vuoi approvare questi permessi?</h2>
-      <button type="button" class="icon-btn light" id="rv-close">✕</button></div>
-    <p class="muted"><strong id="rv-repo"></strong> · branch di lavoro <code id="rv-branch"></code></p>
+  <dialog id="review-dialog" class="modal wide" aria-labelledby="review-title">
+    <div class="modal-head"><h2 id="review-title">Approve these permissions?</h2>
+      <button type="button" class="icon-btn light" id="rv-close" aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p class="muted"><strong id="rv-repo"></strong> · work branch <code id="rv-branch"></code></p>
     <p class="note" id="rv-simulated" hidden></p>
     <div class="profile-review" id="rv-profile" hidden>
       <p id="rv-profile-title"></p>
       <ul id="rv-profile-changes"></ul>
-      <details class="plain"><summary>Profilo dei test che stai firmando</summary><ol id="rv-profile-phases"></ol></details>
+      <details class="plain"><summary>Test profile you are signing</summary><ol id="rv-profile-phases"></ol></details>
     </div>
     <p class="expiry" id="rv-expiry"></p>
-    <details class="plain"><summary>Ipotesi e incertezze del Planner</summary>
+    <details class="plain"><summary>Planner assumptions and uncertainties</summary>
       <div class="two-col">
-        <div><h3>Ipotesi</h3><ul id="rv-assumptions"></ul></div>
-        <div><h3>Incertezze</h3><ul id="rv-uncertainties"></ul></div>
+        <div><h3>Assumptions</h3><ul id="rv-assumptions"></ul></div>
+        <div><h3>Uncertainties</h3><ul id="rv-uncertainties"></ul></div>
       </div>
     </details>
     <div class="review-tools">
-      <span id="rv-count" class="strong"></span>
-      <span class="muted small">Puoi solo togliere permessi, mai aggiungerne.</span>
+      <span id="rv-count" class="strong" role="status"></span>
+      <span class="muted small">You can only remove permissions, never add them.</span>
       <span class="grow"></span>
-      <button type="button" class="btn ghost small" id="rv-all">Tutti</button>
-      <button type="button" class="btn ghost small" id="rv-none">Nessuno</button>
+      <button type="button" class="btn ghost small" id="rv-all">Select all</button>
+      <button type="button" class="btn ghost small" id="rv-none">Select none</button>
     </div>
     <div class="table-wrap tall">
-      <table class="table"><thead><tr><th></th><th>Operazione</th><th>Risorsa</th></tr></thead>
+      <table class="table"><thead><tr><th><span class="visually-hidden">Granted</span></th><th>Operation</th><th>Resource</th></tr></thead>
         <tbody id="rv-rows"></tbody></table>
     </div>
-    <p class="msg warn" id="rv-warnings"></p>
-    <label class="field"><span>Password dell'Engineer <em>(conferma la firma Ed25519 dei permessi selezionati)</em></span>
+    <p class="msg warn" id="rv-warnings" role="alert"></p>
+    <label class="field"><span>Engineer password <em>(confirms the Ed25519 signature of the selected permissions)</em></span>
       <input type="password" id="rv-password" autocomplete="current-password"></label>
-    <p class="msg error" id="rv-msg"></p>
+    <p class="msg error" id="rv-msg" role="alert"></p>
     <div class="modal-foot">
-      <button type="button" class="btn ghost danger-text" id="rv-reject">Rifiuta la proposta</button>
-      <button type="button" class="btn primary" id="rv-approve">Approva e firma</button>
+      <button type="button" class="btn ghost danger-text" id="rv-reject">Reject the proposal</button>
+      <button type="button" class="btn primary" id="rv-approve">Approve and sign</button>
     </div>
   </dialog>
 

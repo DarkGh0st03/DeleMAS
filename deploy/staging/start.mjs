@@ -11,7 +11,7 @@ import {StagingDeployer} from "./deployer.mjs";
 const local = parseEnvFile(readFileSync("/config/local.env", "utf8"));
 const gitea = parseEnvFile(readFileSync("/config/gitea.env", "utf8"));
 if (!gitea.GITEA_DEPLOYER_TOKEN) {
-  console.error("Staging: GITEA_DEPLOYER_TOKEN mancante in /config (gitea-bootstrap non completato)");
+  console.error("Staging: GITEA_DEPLOYER_TOKEN missing in /config (gitea-bootstrap did not complete)");
   process.exit(1);
 }
 const env = process.env;

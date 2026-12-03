@@ -22,7 +22,7 @@ export const PUBLIC_ARTIFACT_DIR = "/tmp/delemas-public";
 
 const need = (source, key) => {
   const value = source[key];
-  if (typeof value !== "string" || !value) throw Error("Configurazione mancante: " + key);
+  if (typeof value !== "string" || !value) throw Error("Configuration missing: " + key);
   return value;
 };
 
@@ -86,7 +86,7 @@ export function nativeEnvironment({local, trust, anvilUrl, chainId = 31337}) {
  * governance key, no Engineer key, no other role's key or token.
  */
 export function walletEnvironment({local, trust, anvilUrl, chainId = 31337, role}) {
-  if (!WALLET_ROLES.includes(role)) throw Error("Ruolo del wallet non valido: " + role);
+  if (!WALLET_ROLES.includes(role)) throw Error("Invalid wallet role: " + role);
   return {
     ...publicEnvironment({local, trust, anvilUrl, chainId}),
     ADAPTER_SIGNING_ROLE: role.toLowerCase(),
@@ -103,8 +103,8 @@ export function walletEnvironment({local, trust, anvilUrl, chainId = 31337, role
  */
 export async function startTrustedCore(config) {
   const status = {
-    engineer: {ok: false, detail: "non avviato"},
-    verifier: {ok: false, detail: "non avviato"},
+    engineer: {ok: false, detail: "not started"},
+    verifier: {ok: false, detail: "not started"},
     credentials: undefined, verifierInstance: undefined
   };
   let env, local, trust;
@@ -136,18 +136,18 @@ export async function startTrustedCore(config) {
       {socketPath: env.DELEMAS_WALLET_SOCKET_ORCHESTRATOR,
        token: need(local, "ADAPTER_CALLER_ORCHESTRATOR")});
     status.engineer = {ok: true,
-      detail: `avviato; Engineer e un wallet per ciascuno dei ${WALLET_ROLES.length} ruoli registrati sulla blockchain`};
+      detail: `running; the Engineer and one wallet for each of the ${WALLET_ROLES.length} roles are registered on the blockchain`};
   } catch (error) {
-    status.engineer = {ok: false, detail: "avvio fallito: " + (error?.message ?? error) +
-      ". Se Anvil non è stato riavviato insieme all'app, usa: docker compose down && docker compose up -d"};
+    status.engineer = {ok: false, detail: "start failed: " + (error?.message ?? error) +
+      ". If Anvil was not restarted together with the app, use: docker compose down && docker compose up -d"};
     return status;
   }
   try {
     const {loadDirectCoreRustVerifier} = await import("../../apps/gateway/src/direct-core-loader.ts");
     status.verifierInstance = loadDirectCoreRustVerifier({allowGiteaScopeCoverage: true});
-    status.verifier = {ok: true, detail: "pronto (catena, registri e artefatti pubblici verificati)"};
+    status.verifier = {ok: true, detail: "ready (chain, registries and public artifacts verified)"};
   } catch (error) {
-    status.verifier = {ok: false, detail: "non pronto: " + (error?.message ?? error)};
+    status.verifier = {ok: false, detail: "not ready: " + (error?.message ?? error)};
   }
   return status;
 }
@@ -167,7 +167,7 @@ async function startRoleWallets({local, trust, config}) {
     });
     wallets.add(child);
     let output = "";
-    const timer = setTimeout(() => rejectStart(Error(`wallet ${role}: avvio oltre il tempo massimo`)), 150000);
+    const timer = setTimeout(() => rejectStart(Error(`wallet ${role}: start exceeded the time limit`)), 150000);
     const done = (fn, value) => { clearTimeout(timer); fn(value); };
     child.stdout.on("data", chunk => {
       output += chunk;
@@ -175,7 +175,7 @@ async function startRoleWallets({local, trust, config}) {
     });
     child.stderr.on("data", chunk => { output += chunk; });
     child.on("exit", code => done(rejectStart,
-      Error(`wallet ${role} terminato (codice ${code}): ${output.trim().slice(-300)}`)));
+      Error(`wallet ${role} exited (code ${code}): ${output.trim().slice(-300)}`)));
   })));
 }
 
@@ -192,7 +192,7 @@ function deliverRootsToOrchestratorWallet(engineerPort, wallet) {
       const stored = await invokeNativeCrypto({...wallet, timeoutMs: 60000},
         "store_credential", {credential: issued});
       if (stored?.credential_id !== issued?.id)
-        throw Error("La Root non è stata consegnata al wallet dell'Orchestrator");
+        throw Error("The Root was not delivered to the Orchestrator wallet");
       return issued;
     },
     revokeRoot: credentialId => engineerPort.revokeRoot(credentialId)

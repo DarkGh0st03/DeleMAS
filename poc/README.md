@@ -5,7 +5,7 @@ Everything that runs in the `app`, `runner` and `staging` containers (see
 
 | Folder | Role |
 | --- | --- |
-| `engineer-console/` | Sigillo, the Engineer console: web UI, sessions (Planning → signed review → execution), Gemini models and budgets, repository import, staging profiles |
+| `engineer-console/` | The DeleMAS Engineer console: web UI, sessions (Planning → signed review → execution), Gemini models and budgets, repository import, staging profiles |
 | `apps/gateway/` | Policy Enforcement Point: every agent operation is prepared, verified (Rust VP + OPA) and executed on Gitea or the Runner |
 | `apps/orchestrator/` | Trusted Engineer host: Review Host (Planning, signed approval, operational Root) and the operational deployment of one session |
 | `apps/test-runner-controller/` | Runner: runs the Engineer-signed project test profile on an exact commit in a throw-away Docker container |

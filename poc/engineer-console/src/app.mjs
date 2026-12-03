@@ -22,7 +22,11 @@ const STATIC = Object.freeze({
   "/": ["index.html", "text/html; charset=utf-8"],
   "/index.html": ["index.html", "text/html; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
-  "/style.css": ["style.css", "text/css; charset=utf-8"]
+  "/style.css": ["style.css", "text/css; charset=utf-8"],
+  // Bundled IBM Plex fonts (SIL OFL 1.1, see public/fonts/OFL-LICENSE.txt).
+  ...Object.fromEntries(["ibm-plex-sans-400", "ibm-plex-sans-500", "ibm-plex-sans-600",
+    "ibm-plex-mono-400", "ibm-plex-mono-500"].map(name =>
+    [`/fonts/${name}.woff2`, [`fonts/${name}.woff2`, "font/woff2"]]))
 });
 const SECURITY_HEADERS = Object.freeze({
   "content-security-policy":
@@ -183,7 +187,7 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
         const body = await readJson(req);
         // Only the Engineer's own GitHub account (GITHUB_OWNER) is a source.
         if (!github?.configured)
-          throw new HttpError(409, "Import disabilitato: imposta GITHUB_OWNER nel file .env");
+          throw new HttpError(409, "Import disabled: set GITHUB_OWNER in the .env file");
         let cloneUrl;
         try { cloneUrl = await github.cloneUrlFor(body.github_repo); }
         catch (error) { throw new HttpError(400, error.message); }
@@ -195,16 +199,16 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
           return send(res, 201, {repository});
         } catch (error) {
           if (error.status === 409)
-            throw new HttpError(409, "Esiste già una repository con questo nome in Gitea");
+            throw new HttpError(409, "A repository with this name already exists in Gitea");
           if (error.status === 422)
-            throw new HttpError(422, "Gitea ha rifiutato l'import: se la repository GitHub è privata, " +
-              "imposta nel file .env un GITHUB_TOKEN di sola lettura e riavvia la console");
+            throw new HttpError(422, "Gitea refused the import: if the GitHub repository is private, " +
+              "set a read-only GITHUB_TOKEN in the .env file and restart the console");
           throw new HttpError(400, error.message);
         }
       }
       const stagingMatch = /^\/api\/repos\/([^/]+)\/staging(\/detect)?$/u.exec(path);
       if (stagingMatch && (method === "GET" || method === "PUT" || (method === "POST" && stagingMatch[2]))) {
-        if (!staging) throw new HttpError(503, "Lo staging è disponibile solo nell'avvio con Docker");
+        if (!staging) throw new HttpError(503, "Staging is only available when running with Docker");
         const {repository} = await repoWithPolicy(decodeURIComponent(stagingMatch[1]));
         if (method === "PUT") {
           try { staging.save(repository.name, await readJson(req)); }
@@ -212,7 +216,7 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
         }
         if (method === "POST") {
           try { await detectRepository(repository.name, {force: true}); }
-          catch (error) { throw new HttpError(502, "Analisi della repository non riuscita: " + error.message); }
+          catch (error) { throw new HttpError(502, "Repository analysis failed: " + error.message); }
         }
         const {profile, source} = staging.profile(repository.name);
         return send(res, 200, {repository: {owner: repository.owner, name: repository.name},
@@ -227,7 +231,7 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
           try { validateRepoName(name); } catch (error) { throw new HttpError(400, error.message); }
           const busy = (sessions?.list(200) ?? []).some(s => s.repository?.name === name &&
             ["planning", "awaiting_review", "approving", "executing", "stopping"].includes(s.phase));
-          if (busy) throw new HttpError(409, "Una sessione attiva usa questa repository: interrompila prima");
+          if (busy) throw new HttpError(409, "An active session is using this repository: stop it first");
           try { await gitea.deleteRepository(name); }
           catch (error) { throw new HttpError(error.status === 404 ? 404 : 502, error.message); }
           store.deletePolicy(gitea.org, name);
@@ -252,14 +256,14 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
       }
       const planningMatch = /^\/api\/requests\/([a-f0-9-]{36})\/planning$/u.exec(path);
       if (planningMatch && method === "POST") {
-        if (!sessions) throw new HttpError(503, "Le sessioni sono disponibili solo nell'avvio con Docker");
+        if (!sessions) throw new HttpError(503, "Sessions are only available when running with Docker");
         const request = store.getRequest(planningMatch[1]);
-        if (!request) throw new HttpError(404, "Richiesta non trovata");
+        if (!request) throw new HttpError(404, "Request not found");
         const body = await readJson(req);
         // The console runs Gemini sessions; the free scripted mode
         // remain only for automated tests and the offline sandbox.
         if (body.mode !== "gemini" && projectEnv("FREE_MODES") !== "1")
-          throw new HttpError(400, "Modalità non disponibile: la console usa solo Gemini");
+          throw new HttpError(400, "Mode not available: the console only uses Gemini");
         try {
           const session = sessions.start({request, mode: body.mode,
             geminiConsent: body.gemini_consent === true, username,
@@ -272,7 +276,7 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
       const sessionMatch = /^\/api\/sessions\/(s-[a-f0-9]{12})$/u.exec(path);
       if (sessionMatch && method === "GET") {
         const session = sessions?.get(sessionMatch[1]);
-        if (!session) throw new HttpError(404, "Sessione non trovata");
+        if (!session) throw new HttpError(404, "Session not found");
         // Draft PR preview (staging service), only for this session's PR.
         const prNumber = session.pull_request?.number;
         const preview = prNumber && staging ? staging.previewStatus(session.repository.name, prNumber) : undefined;
@@ -280,13 +284,13 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
       }
       const actionMatch = /^\/api\/sessions\/(s-[a-f0-9]{12})\/(approve|stop)$/u.exec(path);
       if (actionMatch && method === "POST") {
-        if (!sessions) throw new HttpError(503, "Le sessioni sono disponibili solo nell'avvio con Docker");
+        if (!sessions) throw new HttpError(503, "Sessions are only available when running with Docker");
         const body = await readJson(req);
         if (actionMatch[2] === "approve") {
           // Same lockout as login: a stolen browser session cannot guess
           // the password through the signing endpoint.
           if (!auth.verifyPassword(username, body.password))
-            throw new HttpError(403, "Password non corretta (o troppi tentativi: riprova tra poco)");
+            throw new HttpError(403, "Incorrect password (or too many attempts: try again shortly)");
           try {
             return send(res, 200, {session: await sessions.approve({id: actionMatch[1],
               password: body.password, permissionIds: body.permission_ids})});

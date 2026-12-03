@@ -38,8 +38,8 @@ export function childValiditySeconds(notAfter,nowMs=Date.now()){
  if(typeof notAfter!=="string"||!Number.isFinite(end))deny();
  const left=Math.floor((end-nowMs)/1000)-CLOCK_MARGIN_SECONDS;
  if(left<MIN_CHILD_SECONDS)
-  throw Error("La Root operativa sta per scadere: nessun nuovo Task può essere delegato. "+
-   "Avvia una nuova sessione (la durata dell'approvazione firmata è limitata).");
+  throw Error("The operational Root is about to expire: no new Task can be delegated. "+
+   "Start a new session (the lifetime of the signed approval is limited).");
  return Math.min(CHILD_VALIDITY_SECONDS,left);
 }
 function exact(value,keys){

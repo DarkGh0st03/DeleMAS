@@ -42,22 +42,22 @@ export const scrub = text => String(text ?? "").replace(KEY_PATTERN, "[CHIAVE-OS
 
 /** Free, read-only check of key and model (no tokens, no generation). */
 export async function preflightGemini({apiKey, model, fetchFn = fetch}) {
-  if (!apiKey) throw Error("GEMINI_API_KEY non configurata nel file .env");
+  if (!apiKey) throw Error("GEMINI_API_KEY is not set in the .env file");
   if (model !== VALIDATED_GEMINI_MODEL)
-    throw Error(`Modello "${model}" non supportato: il percorso a pagamento è validato solo con ` +
+    throw Error(`Model "${model}" is not supported: the paid path is validated only with ` +
       `${VALIDATED_GEMINI_MODEL}. Correggi GEMINI_MODEL nel file .env`);
   let response;
   try {
     response = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${model}`, {
       headers: {"x-goog-api-key": apiKey}, signal: AbortSignal.timeout(15000)});
   } catch (error) {
-    throw Error("Google Gemini non raggiungibile dal container: " + scrub(error?.cause?.code ?? error?.message));
+    throw Error("Google Gemini is unreachable from the container: " + scrub(error?.cause?.code ?? error?.message));
   }
   if (response.ok) return {model};
   const body = scrub(await response.text().catch(() => ""));
   if (response.status === 400 || response.status === 401 || response.status === 403)
-    throw Error(`La chiave Gemini è stata rifiutata da Google (HTTP ${response.status}): ${body}`);
-  if (response.status === 404) throw Error(`Il modello "${model}" non esiste per questa chiave (HTTP 404)`);
+    throw Error(`Google rejected the Gemini key (HTTP ${response.status}): ${body}`);
+  if (response.status === 404) throw Error(`Model "${model}" does not exist for this key (HTTP 404)`);
   throw Error(`Controllo Gemini fallito (HTTP ${response.status}): ${body}`);
 }
 

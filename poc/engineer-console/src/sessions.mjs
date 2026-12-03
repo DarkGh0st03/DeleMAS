@@ -51,34 +51,34 @@ export function friendlyExecutionError(error) {
   const text = String(error?.message ?? error);
   const budget = /after the repair budget of (\d+) verified Test failures was used/u.exec(text);
   if (budget)
-    return `i test non passano ancora dopo ${budget[1]} tentativi di riparazione, il limite della ` +
-      "sessione. La Root è stata revocata e nessuna Draft PR è stata creata. Nella Cronologia trovi " +
-      "gli errori dell'ultima esecuzione dei test";
+    return `the tests still fail after ${budget[1]} repair attempts, the session limit. ` +
+      "The Root has been revoked and no Draft PR was created. The activity log shows the errors " +
+      "of the last test run";
   if (/not independently actionable/u.test(text))
-    return "i test sono falliti per un problema dell'ambiente di test (ad esempio l'installazione " +
-      "delle dipendenze senza rete), non per il codice. L'esecuzione si è fermata in sicurezza e la " +
-      "Root è stata revocata. Dettagli: docker compose logs runner";
+    return "the tests failed because of a problem in the test environment (for example installing " +
+      "dependencies without network access), not because of the code. The execution stopped safely and " +
+      "the Root has been revoked. Details: docker compose logs runner";
   if (/Protected A2A task ended without completion/u.test(text))
-    return "un agente ha terminato il suo Task senza completarlo (ad esempio ha risposto con un testo " +
-      "invece di modificare il file). La Root è stata revocata. Vedi la tabella \"Chiamate a Gemini\": " +
-      "l'ultima chiamata del ruolo indicato mostra cosa ha risposto il modello";
+    return "an agent ended its Task without completing it (for example it answered with text " +
+      "instead of modifying the file). The Root has been revoked. See the \"Gemini calls\" table: " +
+      "the last call of that role shows what the model answered";
   if (/private Gemini request budget NO-GO/u.test(text))
-    return "il limite di sicurezza su Gemini ha scartato una chiamata (budget esaurito, risposta " +
-      "troncata o bloccata, oppure errore di Google). La Root è stata revocata. Vedi la tabella " +
-      "\"Chiamate a Gemini\" della sessione";
+    return "the Gemini safety limit discarded a call (budget exhausted, truncated or blocked " +
+      "response, or a Google error). The Root has been revoked. See the session's " +
+      "\"Gemini calls\" table";
   if (/PR forbidden without latest independently completed Test/u.test(text))
-    return "i test non sono stati completati con successo, quindi la Draft PR non è stata " +
-      "creata e la Root è stata revocata";
+    return "the tests did not complete successfully, so the Draft PR was not created " +
+      "and the Root has been revoked";
   if (/runner-?fail|runnerFailureReceipts/iu.test(text) && /ENOENT/u.test(text))
-    return "il Runner non ha restituito un esito verificabile (servizio non raggiungibile o errore " +
-      "interno). L'esecuzione si è fermata in sicurezza e la Root è stata revocata. Dettagli: " +
+    return "the Runner did not return a verifiable result (service unreachable or internal " +
+      "error). The execution stopped safely and the Root has been revoked. Details: " +
       "docker compose logs runner";
   return text;
 }
 
 /** Only non-secret status fields of the canonical workflow result. */
 /**
- * Cronologia lines for the failed tests of a Runner FAIL: file, test name and
+ * Activity-log lines for the failed tests of a Runner FAIL: file, test name and
  * the first lines of the error message (already cleaned and bounded by the
  * Runner and the Gateway). Shown to the Engineer as data, never executed.
  */
@@ -86,9 +86,9 @@ export function failedTestLines(result) {
   const failures = Array.isArray(result?.test_failures) ? result.test_failures.slice(0, 8) : [];
   const compiler = Array.isArray(result?.typecheck_errors) ? result.typecheck_errors.slice(0, 8) : [];
   return [
-    ...compiler.map(e => "Errore di compilazione: " + String(e.file) + ":" + Number(e.line) + " " +
+    ...compiler.map(e => "Compilation error: " + String(e.file) + ":" + Number(e.line) + " " +
       String(e.code) + " — " + String(e.message).slice(0, 300)),
-    ...failures.map(f => "Test fallito: " + String(f.file) + " › " + String(f.test) + " — " +
+    ...failures.map(f => "Test failed: " + String(f.file) + " › " + String(f.test) + " — " +
       String(f.message).split("\n").slice(0, 3).join(" · ").slice(0, 400))];
 }
 
@@ -131,8 +131,8 @@ export class EngineerSessions {
     // Started by an earlier process: its Roots died with that chain.
     if (!this.#owned.has(id) && LIVE_PHASES.has(session.phase)) {
       session.phase = "interrupted";
-      session.error = session.error ?? "La console è stata riavviata: la sessione non è più attiva " +
-        "(la blockchain locale riparte da zero a ogni avvio). Avvia un nuovo Planning.";
+      session.error = session.error ?? "The console was restarted: the session is no longer active " +
+        "(the local blockchain starts from scratch at every start). Start a new Planning.";
     }
     return session;
   }
@@ -147,10 +147,10 @@ export class EngineerSessions {
 
   #requireLive(id, phases) {
     const session = this.get(id);
-    if (!session) throw Error("Sessione non trovata");
+    if (!session) throw Error("Session not found");
     const live = this.#live.get(id);
     if (!live || !phases.includes(session.phase))
-      throw Error(`Operazione non permessa nella fase "${session.phase}"`);
+      throw Error(`Operation not allowed in phase "${session.phase}"`);
     return {session, live};
   }
 
@@ -168,21 +168,21 @@ export class EngineerSessions {
     if (!Array.isArray(permissionIds) || !permissionIds.length ||
         permissionIds.length > 128 || permissionIds.some(x => !PERMISSION_ID.test(x)) ||
         new Set(permissionIds).size !== permissionIds.length)
-      throw Error("Seleziona almeno un permesso valido");
+      throw Error("Select at least one valid permission");
     const known = new Set(session.proposal.permissions.map(p => p.id));
-    if (permissionIds.some(x => !known.has(x))) throw Error("Permesso non presente nella proposta");
-    if (typeof password !== "string" || !password) throw Error("Password richiesta");
+    if (permissionIds.some(x => !known.has(x))) throw Error("Permission not in the proposal");
+    if (typeof password !== "string" || !password) throw Error("Password required");
     if (session.proposal.expires_at && Date.parse(session.proposal.expires_at) <= Date.now() + 5000)
-      throw Error("La proposta è scaduta (si può firmare per " + PROPOSAL_REVIEW_MS / 60000 +
-        " minuti dopo il Planning): premi \"Rifiuta\" e avvia un nuovo Planning");
+      throw Error("The proposal has expired (it can be signed for " + PROPOSAL_REVIEW_MS / 60000 +
+        " minutes after Planning): press \"Reject the proposal\" and start a new Planning");
 
     session.phase = "approving"; this.#save(session);
     try {
       const signed = await this.#signViaApprovalServer(live.host.server, password, permissionIds);
       session.approval = {at: new Date().toISOString(), permission_ids: [...permissionIds],
         proposal_digest: signed.proposal_digest, permission_count: signed.permission_count};
-      this.#log(session, `Firma Ed25519 dell'Engineer registrata su ${signed.permission_count} ` +
-        `permessi di ${session.proposal.permissions.length}`);
+      this.#log(session, `Engineer Ed25519 signature recorded for ${signed.permission_count} ` +
+        `of ${session.proposal.permissions.length} permissions`);
       if (session.project_profile && session.project_profile_sha256)
         this.#store.saveApprovedProfile?.(session.repository.owner, session.repository.name,
           session.project_profile, session.project_profile_sha256);
@@ -193,17 +193,17 @@ export class EngineerSessions {
     }
     session.phase = "executing"; this.#save(session);
     if (live.sessionRef) live.sessionRef.current = session;
-    this.#log(session, "Avvio dell'esecuzione: la Root operativa sarà emessa con i soli permessi firmati");
+    this.#log(session, "Starting execution: the operational Root will carry only the signed permissions");
     this.#runExecution(session, live).catch(error => {
       if (live.stopRequested) return; // the Engineer's stop records the outcome
       session.phase = "failed";
       // The canonical launcher's last error can hide the first cause (e.g.
       // "PR forbidden" after a failed test): show the recorded cause too.
       const cause = [...session.log].reverse()
-        .find(l => /^(Gateway: |Il Runner non ha|Esito del Runner)/u.test(l.text))?.text;
-      session.error = "Esecuzione interrotta: " + friendlyExecutionError(error) +
-        (cause ? " — Causa: " + cause : "");
-      this.#log(session, "Errore: " + session.error);
+        .find(l => /^(Gateway: |The Runner did not|Runner result)/u.test(l.text))?.text;
+      session.error = "Execution stopped: " + friendlyExecutionError(error) +
+        (cause ? " — Cause: " + cause : "");
+      this.#log(session, "Error: " + session.error);
       this.#shutdown(session.id).catch(() => {});
     });
     return session;
@@ -221,7 +221,7 @@ export class EngineerSessions {
     const approvedIds = new Set(session.approval.permission_ids);
     const approved = session.proposal.permissions.filter(p => approvedIds.has(p.id));
     if (!approved.some(p => p.operation === "create_branch"))
-      throw Error("Il permesso create_branch non è stato approvato: senza branch di lavoro non si può eseguire");
+      throw Error("The create_branch permission was not approved: without a work branch nothing can run");
     const scripted = FREE_MODES.has(session.mode);
     // Phase W: on by default; DELEMAS_BATCH_WRITES=0 restores the single-write
     // baseline (as DELEMAS_BATCH_READS=0 does for the Phase R reads).
@@ -229,7 +229,7 @@ export class EngineerSessions {
     const plan = simulatedExecutionPlan(approved, session.id, testSourceProfileOf(session.project_profile),
       {batchWrites: batchWrites && scripted});
     if (scripted && !plan.tasks.length)
-      throw Error("Nessun file approvato con lettura e modifica: niente da eseguire");
+      throw Error("No file approved for both reading and modification: nothing to run");
 
     // Owner-private files (0600 in 0700 directories), as the canonical
     // assembler requires for every secret it reads.
@@ -243,7 +243,7 @@ export class EngineerSessions {
       mkdirSync(join(execDir, d), {recursive: true, mode: 0o700}); chmodSync(join(execDir, d), 0o700);
     }
     const secret = (name, value) => {
-      if (!value) throw Error("Configurazione privata incompleta: " + name);
+      if (!value) throw Error("Incomplete private configuration: " + name);
       const file = join(execDir, "secrets", name);
       writeFileSync(file, value, {mode: 0o600}); chmodSync(file, 0o600);
       return file;
@@ -316,14 +316,14 @@ export class EngineerSessions {
         ...(projectEnv("BATCH_READS") === "0" ? {} : {enableBatchReads: true}),
         ...(batchWrites ? {enableBatchWrites: true} : {}),
         // The owner refuses a title with surrounding blanks: trim after cutting.
-        draftTitle: ((scripted ? "[SIMULATA] " : "") +
+        draftTitle: ((scripted ? "[SIMULATED] " : "") +
           session.requirement.replace(/\s+/gu, " ").slice(0, 120)).trim(),
-        draftBody: `Sessione ${session.id}, requisito approvato dall'Engineer.\n\n` +
+        draftBody: `Session ${session.id}, requirement approved by the Engineer.\n\n` +
           `${session.requirement.length > 3000 ? session.requirement.slice(0, 3000).trim() + "…" : session.requirement}\n\n` +
           (scripted
-          ? "Esecuzione SIMULATA senza IA: ogni file autorizzato riceve solo un commento marcato; il requisito NON è implementato.\n"
-          : "Modifiche generate dagli agenti entro i permessi firmati dall'Engineer.\n") +
-          "Gli agenti non possono fare merge: la decisione resta umana."
+          ? "SIMULATED execution without AI: every authorized file only receives a marked comment; the requirement is NOT implemented.\n"
+          : "Changes generated by the agents within the permissions signed by the Engineer.\n") +
+          "Agents cannot merge: the decision remains human."
       },
       // Placeholders only: every model is replaced below, per role.
       loadModelFactory: async () => () => new ScriptedRootTaskModel({})
@@ -334,16 +334,16 @@ export class EngineerSessions {
     const runner = operational.nativeEffects.runnerClient;
     const runTests = runner.run.bind(runner);
     runner.run = async (request, signal) => {
-      this.#log(session, "Test avviati nel Runner sul commit " + String(request?.commit_sha).slice(0, 12));
+      this.#log(session, "Tests started in the Runner on commit " + String(request?.commit_sha).slice(0, 12));
       try {
         const result = await runTests(request, signal);
         const failed = (result.phases ?? []).find(p => p.status === "fail")?.phase;
-        this.#log(session, "Esito del Runner: " + result.status.toUpperCase() +
-          (failed ? " (prima fase fallita: " + failed + ")" : ""));
+        this.#log(session, "Runner result: " + result.status.toUpperCase() +
+          (failed ? " (first failed phase: " + failed + ")" : ""));
         for (const line of failedTestLines(result)) this.#log(session, line);
         return result;
       } catch (error) {
-        this.#log(session, "Il Runner non ha dato un esito: " + String(error?.message ?? error).slice(0, 300));
+        this.#log(session, "The Runner did not return a result: " + String(error?.message ?? error).slice(0, 300));
         throw error;
       }
     };
@@ -364,9 +364,9 @@ export class EngineerSessions {
     // The Runner may execute only the test phases the Engineer signed.
     if (receipt.authorization?.project_profile_sha256 !== session.project_profile_sha256 ||
         projectProfileDigest(session.project_profile) !== session.project_profile_sha256)
-      throw Error("Il profilo di test non corrisponde a quello firmato dall'Engineer: ripeti il Planning");
+      throw Error("The test profile does not match the one signed by the Engineer: repeat the Planning");
     const validity = Math.floor((Date.parse(receipt.expires_at) - Date.now()) / 1000) - 120;
-    if (!(validity >= 300)) throw Error("Approvazione firmata troppo vicina alla scadenza: ripeti il Planning");
+    if (!(validity >= 300)) throw Error("The signed approval is too close to its expiry: repeat the Planning");
     operational.rootReservation.validitySeconds = Math.min(validity, 7200);
 
     if (scripted) {
@@ -389,7 +389,7 @@ export class EngineerSessions {
           instruction: "Crea la Draft PR sul commit testato; non fare mai merge"});
       else delete operational.workflow.draftPullRequest;
     } else {
-      if (!live.gemini) throw Error("Modelli Gemini della sessione non disponibili");
+      if (!live.gemini) throw Error("The session's Gemini models are not available");
       const m = live.gemini.execution(), w = operational.localWorkers.workers;
       for (const role of SPECIALIST_ROLES)
         w[role].adk = {...w[role].adk, model: m[role], ...GEMINI_WORKER_SETTINGS[role]};
@@ -414,8 +414,8 @@ export class EngineerSessions {
       trustedAgentRegistry: live.trustedAgentRegistry};
     const provision = await createProtectedCanonicalOperationalProvision(authority, operational);
     live.handoff = live.host.createReviewedCanonicalHandoff({provision});
-    this.#log(session, scripted ? "Agenti SIMULATI (nessuna IA): " + plan.tasks.length + " Task pianificati"
-      : "Agenti con Gemini: l'Orchestrator sceglie i Task entro i permessi firmati");
+    this.#log(session, scripted ? "SIMULATED agents (no AI): " + plan.tasks.length + " Tasks planned"
+      : "Gemini agents: the Orchestrator selects Tasks within the signed permissions");
     let result;
     try { result = await live.handoff.runApprovedCanonical(); }
     finally {
@@ -425,7 +425,7 @@ export class EngineerSessions {
     session.result = summarizeResult(result);
     if (live.gemini) {
       const g = live.gemini.summary();
-      this.#log(session, `Gemini: ${g.calls_started} chiamate, ${g.reported_tokens ?? g.reported_total_tokens ?? "?"} token riportati nella sessione`);
+      this.#log(session, `Gemini: ${g.calls_started} calls, ${g.reported_tokens ?? g.reported_total_tokens ?? "?"} tokens reported in the session`);
     }
     if (result?.pr_created) {
       session.pull_request = await this.#gitea.pullRequestFor(session.repository.name, session.work_branch)
@@ -436,26 +436,26 @@ export class EngineerSessions {
         try {
           this.#staging.requestPreview(session.repository.name, {pr_number: session.pull_request.number,
             branch: session.work_branch, session_id: session.id});
-          this.#log(session, "Anteprima della Draft PR richiesta allo staging");
+          this.#log(session, "Draft PR preview requested from the staging service");
         } catch { /* the PR exists anyway; the preview is a convenience */ }
       }
     }
     session.phase = "completed";
     this.#log(session, result?.pr_created
-      ? "Completata: Draft PR creata. Il merge resta una decisione umana."
-      : "Completata senza Draft PR: " + (session.result.reason ?? session.result.status));
+      ? "Completed: Draft PR created. The merge remains a human decision."
+      : "Completed without a Draft PR: " + (session.result.reason ?? session.result.status));
     // Retire the operational Root now: nothing else may run under it.
     await this.#shutdown(session.id);
-    this.#log(session, "Root operativa revocata a fine esecuzione");
+    this.#log(session, "Operational Root revoked at the end of execution");
   }
 
   #recordModelCall(session, entry) {
     session.model_calls ??= [];
     if (session.model_calls.length < 400) session.model_calls.push({at: new Date().toISOString(), ...entry});
     if (!entry.ok) session.log.push({at: new Date().toISOString(),
-      text: `Gemini (${entry.phase}${entry.layer === "budget" ? ", limite di sicurezza" : ""}): ${entry.error}`});
+      text: `Gemini (${entry.phase}${entry.layer === "budget" ? ", safety limit" : ""}): ${entry.error}`});
     else if (entry.finish && entry.finish !== "STOP") session.log.push({at: new Date().toISOString(),
-      text: `Gemini (${entry.phase}): risposta terminata con ${entry.finish} (verrà scartata)`});
+      text: `Gemini (${entry.phase}): response ended with ${entry.finish} (it will be discarded)`});
     this.#save(session);
   }
 
@@ -477,9 +477,9 @@ export class EngineerSessions {
                 commit_sha: event.provider_commit_sha ?? null} : {})} : {})});
     // Tests that ran and failed are an outcome, not a Gateway error.
     if (event.reason === "tests_failed") session.log.push({at: new Date().toISOString(),
-      text: `Gateway: ${event.tool} di ${event.agent_role} autorizzato, test non superati (FAIL verificato del Runner)`});
+      text: `Gateway: ${event.tool} by ${event.agent_role} authorized, tests did not pass (verified Runner FAIL)`});
     else if (detail) session.log.push({at: new Date().toISOString(),
-      text: `Gateway: ${event.tool} di ${event.agent_role} non riuscito: ${detail}`});
+      text: `Gateway: ${event.tool} by ${event.agent_role} failed: ${detail}`});
   }
 
   async #signViaApprovalServer(server, password, permissionIds) {
@@ -498,19 +498,19 @@ export class EngineerSessions {
       return {response, data};
     };
     const login = await call("POST", "/api/login", {password});
-    if (login.response.status === 401) throw Error("Password non corretta");
-    if (!login.response.ok) throw Error(login.data.error ?? "Accesso alla firma non riuscito");
+    if (login.response.status === 401) throw Error("Incorrect password");
+    if (!login.response.ok) throw Error(login.data.error ?? "Could not open the signing session");
     const cookie = String(login.response.headers.get("set-cookie") ?? "").split(";")[0];
     const review = await call("GET", "/api/authorization", undefined, {cookie});
-    if (!review.response.ok) throw Error(review.data.error ?? "Proposta non più valida");
+    if (!review.response.ok) throw Error(review.data.error ?? "The proposal is no longer valid");
     const digest = review.data.proposal_digest;
     const approved = await call("POST", "/api/approve", {proposal_digest: digest,
       approved_permission_ids: permissionIds, confirmation: "APPROVE " + digest},
       {cookie, "x-csrf-token": review.data.csrf_token});
     if (approved.response.status !== 201)
       throw Error(approved.response.status === 500
-        ? "Il server di approvazione ha rifiutato la firma (proposta scaduta o non più valida): rifai il Planning"
-        : approved.data.error ?? "Firma non riuscita");
+        ? "The approval server refused the signature (the proposal expired or is no longer valid): repeat the Planning"
+        : approved.data.error ?? "Signing failed");
     return approved.data;
   }
 
@@ -524,12 +524,12 @@ export class EngineerSessions {
       await this.#shutdown(id);
       session.phase = "stopped";
       this.#log(session, previous !== "awaiting_review"
-        ? "Sessione chiusa: Root operativa revocata, agenti fermati"
-        : "Proposta rifiutata: Root preliminare revocata, nessuna Root operativa emessa");
+        ? "Session closed: operational Root revoked, agents stopped"
+        : "Proposal rejected: preliminary Root revoked, no operational Root issued");
     } catch (error) {
       session.phase = "failed";
-      session.error = "Revoca non confermata, serve una verifica manuale: " + (error?.message ?? error);
-      this.#log(session, "Errore: " + session.error);
+      session.error = "Revocation not confirmed, a manual check is needed: " + (error?.message ?? error);
+      this.#log(session, "Error: " + session.error);
       throw Error(session.error);
     }
     return session;
@@ -553,12 +553,12 @@ export class EngineerSessions {
   /** Start Planning for a saved requirement. Returns immediately. */
   start({request, mode, geminiConsent, username, userRecord}) {
     if (!this.#core.engineer?.ok || !this.#core.verifierInstance || !this.#core.credentials)
-      throw Error("Il core Rust dell'Engineer o il verificatore del Gateway non sono pronti");
-    if (!FREE_MODES.has(mode) && mode !== "gemini") throw Error("Modalità di Planning non valida");
+      throw Error("The Engineer Rust core or the Gateway verifier is not ready");
+    if (!FREE_MODES.has(mode) && mode !== "gemini") throw Error("Invalid Planning mode");
     if (mode === "gemini") {
-      if (!process.env.GEMINI_API_KEY) throw Error("GEMINI_API_KEY non configurata nel file .env");
+      if (!process.env.GEMINI_API_KEY) throw Error("GEMINI_API_KEY is not set in the .env file");
       if (geminiConsent !== true)
-        throw Error("Per usare Gemini serve il consenso esplicito ai costi");
+        throw Error("Using Gemini requires explicit consent to its costs");
     }
     const id = "s-" + randomBytes(6).toString("hex");
     mkdirSync(this.#path(id), {recursive: true, mode: 0o700});
@@ -573,7 +573,7 @@ export class EngineerSessions {
     this.#runPlanning(session, userRecord).catch(error => {
       session.phase = "failed";
       session.error = error?.message ?? String(error);
-      this.#log(session, "Errore: " + session.error);
+      this.#log(session, "Error: " + session.error);
     });
     return session;
   }
@@ -581,9 +581,9 @@ export class EngineerSessions {
   async #runPlanning(session, userRecord) {
     // 0. Paid mode: free, read-only check of key and model before anything starts.
     if (session.mode === "gemini") {
-      this.#log(session, `Controllo gratuito di chiave e modello Gemini (${geminiModelName()})...`);
+      this.#log(session, `Free check of the Gemini key and model (${geminiModelName()})...`);
       await preflightGemini({apiKey: process.env.GEMINI_API_KEY, model: geminiModelName()});
-      this.#log(session, "Chiave e modello Gemini accettati da Google");
+      this.#log(session, "Gemini key and model accepted by Google");
     }
     const {owner, name} = session.repository;
     const repo = await this.#gitea.repositoryDetail(name);
@@ -591,7 +591,7 @@ export class EngineerSessions {
     // branch starts from its pinned commit and the Draft PR targets it.
     session.base_branch = repo.default_branch;
     if (repo.head_sha !== session.base_sha)
-      throw Error(`Il branch ${repo.default_branch} è cambiato dopo il salvataggio della richiesta: crea una nuova richiesta`);
+      throw Error(`Branch ${repo.default_branch} changed after the request was saved: create a new request`);
 
     // 1. Repository policy (saved or default) must be enforced by OPA.
     const stored = this.#store.loadPolicy(owner, name);
@@ -599,8 +599,8 @@ export class EngineerSessions {
     if (stored) {
       const {saved_at: _s, ...raw} = stored;
       try { policy = validatePolicy(raw, repo); } catch (error) {
-        throw Error("La policy salvata per questa repository non è più valida (" +
-          error.message + "): correggila e salvala di nuovo dalla pagina Policy");
+        throw Error("The saved policy of this repository is no longer valid (" +
+          error.message + "): fix it and save it again from the Policy dialog");
       }
     } else {
       // The default (with the test profile the repository declares at the
@@ -611,13 +611,13 @@ export class EngineerSessions {
       this.#store.savePolicy(policy);
     }
     await this.#opa.publish(this.#store.listPolicies());
-    this.#log(session, "Policy della repository applicata da OPA");
+    this.#log(session, "Repository policy enforced by OPA");
     // The project profile (Runner image, test phases, test folders) is pinned
     // to the session: its digest enters the proposal the Engineer signs.
     session.project_profile = policy.project_profile;
     session.project_profile_sha256 = projectProfileDigest(policy.project_profile);
-    this.#log(session, `Profilo di test della repository: ${policy.project_profile.phases.length} fasi ` +
-      `(${policy.project_profile.phases.map(p => p.name).join(", ")}), impronta ` +
+    this.#log(session, `Repository test profile: ${policy.project_profile.phases.length} phases ` +
+      `(${policy.project_profile.phases.map(p => p.name).join(", ")}), fingerprint ` +
       session.project_profile_sha256.slice(0, 12));
     // Compare with the profile the Engineer last signed for this repository:
     // a changed profile (e.g. after a merge to .github/test-profile.json)
@@ -625,14 +625,14 @@ export class EngineerSessions {
     const approved = this.#store.loadApprovedProfile?.(owner, name);
     if (!approved) {
       session.profile_review = {status: "first"};
-      this.#log(session, "Primo profilo di test per questa repository: controllalo prima di firmare");
+      this.#log(session, "First test profile for this repository: check it before signing");
     } else if (approved.sha256 === session.project_profile_sha256) {
       session.profile_review = {status: "unchanged"};
     } else {
       session.profile_review = {status: "changed", previous_sha256: approved.sha256,
         changes: profileChanges(approved.profile, policy.project_profile)};
-      this.#log(session, "Attenzione: il profilo di test è cambiato rispetto all'ultima approvazione (" +
-        session.profile_review.changes.length + " differenze)");
+      this.#log(session, "Warning: the test profile has changed since the last approval (" +
+        session.profile_review.changes.length + " differences)");
     }
 
     // 2. Trusted owner snapshot of every path at the pinned commit.
@@ -645,7 +645,7 @@ export class EngineerSessions {
       hierarchical_preliminary_read: true,
       directories: tree.directories, files: tree.files
     };
-    this.#log(session, `Snapshot di ${tree.files.length} file e ${tree.directories.length} cartelle alla commit ${session.base_sha.slice(0, 12)}`);
+    this.#log(session, `Snapshot of ${tree.files.length} files and ${tree.directories.length} directories at commit ${session.base_sha.slice(0, 12)}`);
 
     // 3. Real Gateway for this repository (in-process HTTP on loopback).
     const local = readEnvFile(join(this.#config.configDir, "local.env"));
@@ -678,7 +678,7 @@ export class EngineerSessions {
     const gatewayServer = createGatewayHttpServer(runtime);
     await new Promise(resolve => gatewayServer.listen(0, "127.0.0.1", resolve));
     const gatewayBaseUrl = `http://127.0.0.1:${gatewayServer.address().port}`;
-    this.#log(session, "Gateway avviato (verifica Rust + OPA + Gitea)");
+    this.#log(session, "Gateway started (Rust verification + OPA + Gitea)");
 
     // 4. Keys and durable stores of this session (private directories).
     const dirs = {};
@@ -725,14 +725,14 @@ export class EngineerSessions {
         model: geminiModelName(), workBranch: session.work_branch,
         record: entry => this.#recordModelCall(sessionRef.current, entry)});
       model = gemini.planning();
-      this.#log(session, `Planner: Gemini (${geminiModelName()}), con limiti di chiamate e token per sessione`);
+      this.#log(session, `Planner: Gemini (${geminiModelName()}), with per-session call and token limits`);
     } else {
       model = new ScriptedPlannerModel({snapshotFiles: tree.files, snapshotDirectories: tree.directories,
         requirement: session.requirement, baseBranch: session.base_branch,
         // Benchmark-only override (Phase R E2E with up to 15 signed reads per Task).
         fileLimit: /^(1[0-5]|[1-9])$/u.test(projectEnv("SCRIPTED_PLAN_FILES") ?? "")
           ? Number(projectEnv("SCRIPTED_PLAN_FILES")) : 12});
-      this.#log(session, "Planner: SIMULATO (nessuna IA, nessun costo)");
+      this.#log(session, "Planner: SIMULATED (no AI, no cost)");
     }
 
     const roleDid = role => local[`ROLE_DID_${role}`];
@@ -746,7 +746,7 @@ export class EngineerSessions {
         statusListIndex: statusIndex(), statusListCredential: STATUS_LIST}
     };
     session.operational_status_index = statusIndex();
-    this.#log(session, "Emissione della Root preliminare di sola lettura...");
+    this.#log(session, "Issuing the read-only preliminary Root...");
 
     const operationalSessionStore = new TrustedOperationalSessionStore(dirs["op-sessions"]);
     // Every specialist of the shared registry (the Orchestrator chooses
@@ -807,10 +807,10 @@ export class EngineerSessions {
     this.#live.set(session.id, {host, gatewayServer, gatewayBaseUrl, revisions, checkpointStore,
       snapshot, dirs, preliminaryRoot, operationalSessionStore, trustedAgentRegistry, gemini, sessionRef,
       engineerKeyFile, engineerPublicPem});
-    this.#log(session, `Proposta pronta: ${session.proposal.permissions.length} permessi da rivedere`);
+    this.#log(session, `Proposal ready: ${session.proposal.permissions.length} permissions to review`);
     if (gemini) {
       const g = gemini.summary();
-      this.#log(session, `Gemini nel Planning: ${g.calls_started} chiamate, ${g.reported_total_tokens} token riportati`);
+      this.#log(session, `Gemini during Planning: ${g.calls_started} calls, ${g.reported_total_tokens} tokens reported`);
     }
   }
 }

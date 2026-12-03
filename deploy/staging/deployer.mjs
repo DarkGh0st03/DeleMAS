@@ -91,7 +91,7 @@ export class StagingDeployer {
   async #docker_(args, options) {
     const result = await this.#docker(args, options);
     if (result.code !== 0) {
-      const error = Error(`docker ${args[0]} non riuscito: ${tail(result.stderr || result.stdout).slice(-600)}`);
+      const error = Error(`docker ${args[0]} failed: ${tail(result.stderr || result.stdout).slice(-600)}`);
       error.output = tail((result.stdout ?? "") + "\n" + (result.stderr ?? ""));
       throw error;
     }
@@ -101,7 +101,7 @@ export class StagingDeployer {
   async #gitea_(path, {binary = false} = {}) {
     // Gitea not reachable (e.g. still starting): a temporary condition,
     // retried at the next pass; it never marks a running app as failed.
-    const unreachable = detail => Object.assign(Error("Gitea non raggiungibile (" + detail +
+    const unreachable = detail => Object.assign(Error("Gitea unreachable (" + detail +
       "): nuovo tentativo tra pochi secondi"), {transient: true});
     let response;
     try {
@@ -109,7 +109,7 @@ export class StagingDeployer {
         headers: {authorization: "token " + this.#gitea.token, accept: binary ? "*/*" : "application/json"},
         redirect: "error", signal: AbortSignal.timeout(binary ? 300_000 : 20_000)
       });
-    } catch (error) { throw unreachable(error?.message ?? "errore di rete"); }
+    } catch (error) { throw unreachable(error?.message ?? "network error"); }
     if (response.status === 404) return undefined;
     if (response.status >= 500) throw unreachable("HTTP " + response.status);
     if (!response.ok) throw Error(`Gitea ${path} -> HTTP ${response.status}`);
@@ -131,7 +131,7 @@ export class StagingDeployer {
     if (Number.isInteger(entry?.host_port)) return entry.host_port;
     const used = new Set(Object.values(this.#status.repositories).map(e => e.host_port));
     for (let p = this.#ports[0]; p <= this.#ports[1]; p++) if (!used.has(p)) return p;
-    throw Error("Nessuna porta libera per lo staging");
+    throw Error("No free port for staging");
   }
 
   async #containerState(name, container = CONTAINER_PREFIX + name) {
@@ -195,12 +195,12 @@ export class StagingDeployer {
       try {
         if (!profile?.enabled) {
           this.#setPreview(name, {state: "unavailable", pr_number: request.pr_number,
-            message: "Attiva l'app di prova della repository per avere l'anteprima"});
+            message: "Enable the repository's staging app to get the preview"});
           continue;
         }
         await this.#reconcilePreview(name, request, profile);
       } catch (error) {
-        this.#log(`[${name}] anteprima: ${error.message}`);
+        this.#log(`[${name}] preview: ${error.message}`);
         this.#setPreview(name, error.transient ? {state: "waiting", message: error.message}
           : {state: "failed", message: error.message, log: error.output ?? null});
       }
@@ -214,7 +214,7 @@ export class StagingDeployer {
     const pr = await this.#gitea_(`${base}/pulls/${request.pr_number}`);
     // Only the requested, still open PR of the session's own branch.
     if (!pr || pr.state !== "open" || pr.merged || pr.head?.ref !== request.branch) {
-      this.#log(`[${name}] anteprima della PR #${request.pr_number} rimossa (PR chiusa o unita)`);
+      this.#log(`[${name}] preview of PR #${request.pr_number} removed (PR closed or merged)`);
       await this.#removePreview(name);
       this.#store.removePreviewRequest(name);
       return;
@@ -227,14 +227,14 @@ export class StagingDeployer {
     const state = await this.#containerState(name, container);
     const live = entry.live_sha === sha && entry.profile_sha256 === digest;
     if (live && state.running && state.sha === sha) {
-      if (entry.state !== "running") this.#setPreview(name, {state: "running", message: "Anteprima di " + short + " attiva"});
+      if (entry.state !== "running") this.#setPreview(name, {state: "running", message: "Preview of " + short + " is live"});
       return;
     }
     // Never loop on a commit that already failed with this profile.
     if (entry.failed_sha === sha && entry.failed_profile_sha256 === digest) return;
     const image = PREVIEW_IMAGE_REPOSITORY + name.toLowerCase() + ":" + sha.slice(0, 12);
     this.#setPreview(name, {state: "building", pr_number: request.pr_number, branch: request.branch,
-      target_sha: sha, log: null, message: "Build dell'anteprima della PR #" + request.pr_number + " (" + short + ")"});
+      target_sha: sha, log: null, message: "Building the preview of PR #" + request.pr_number + " (" + short + ")"});
     try {
       if (!await this.#imageExists(image))
         await this.#buildImage(name, sha, profile, image, PREVIEW_PREFIX + "build-" + name.toLowerCase());
@@ -249,11 +249,11 @@ export class StagingDeployer {
       this.#setPreview(name, {host_port: hostPort, url: `http://127.0.0.1:${hostPort}/`, state: "starting"});
       if (await this.#ready(name, profile, container)) {
         this.#setPreview(name, {state: "running", live_sha: sha, profile_sha256: digest,
-          failed_sha: null, failed_profile_sha256: null, message: "Anteprima di " + short + " attiva"});
+          failed_sha: null, failed_profile_sha256: null, message: "Preview of " + short + " is live"});
         await this.#pruneImages(name, [image], PREVIEW_IMAGE_REPOSITORY);
       } else {
         this.#setPreview(name, {state: "failed", failed_sha: sha, failed_profile_sha256: digest,
-          message: "L'anteprima non risponde su HTTP", log: await this.#logs(name, container)});
+          message: "The preview does not respond over HTTP", log: await this.#logs(name, container)});
       }
     } catch (error) {
       if (error.transient) throw error;
@@ -267,7 +267,7 @@ export class StagingDeployer {
     if (Number.isInteger(entry?.host_port)) return entry.host_port;
     const used = new Set(Object.values(this.#status.previews).map(e => e.host_port));
     for (let p = this.#previewPorts[0]; p <= this.#previewPorts[1]; p++) if (!used.has(p)) return p;
-    throw Error("Nessuna porta libera per le anteprime");
+    throw Error("No free port for previews");
   }
 
   async #removePreview(name) {
@@ -280,8 +280,8 @@ export class StagingDeployer {
     const sha = await this.#mainSha(name);
     const entry = this.#status.repositories[name] ?? {};
     if (!sha) {
-      if (entry.state !== "waiting" || entry.message !== "Repository non trovata in Gitea")
-        this.#set(name, {state: "waiting", message: "Repository non trovata in Gitea"});
+      if (entry.state !== "waiting" || entry.message !== "Repository not found in Gitea")
+        this.#set(name, {state: "waiting", message: "Repository not found in Gitea"});
       return;
     }
     const digest = stagingProfileDigest(profile);
@@ -289,7 +289,7 @@ export class StagingDeployer {
     const upToDate = entry.live_sha === sha && entry.profile_sha256 === digest;
     if (upToDate && container.running && container.sha === sha) {
       // The current main runs: clear any stale failure or delay message.
-      const active = "Versione " + sha.slice(0, 7) + " attiva";
+      const active = "Version " + sha.slice(0, 7) + " is live";
       if (entry.state !== "running" || entry.message !== active || entry.failed_sha === sha)
         this.#set(name, {state: "running", message: active, log: null,
           ...(entry.failed_sha === sha ? {failed_sha: null, failed_profile_sha256: null} : {})});
@@ -305,7 +305,7 @@ export class StagingDeployer {
         // main, the recorded failure no longer applies).
         if (await this.#ready(name, profile))
           this.#set(name, {state: "running", log: null,
-            message: "Versione " + String(entry.live_sha).slice(0, 7) + " attiva",
+            message: "Version " + String(entry.live_sha).slice(0, 7) + " is live",
             ...(entry.live_sha === sha ? {failed_sha: null, failed_profile_sha256: null} : {})});
       }
       return;
@@ -313,11 +313,11 @@ export class StagingDeployer {
     // Same version, container gone (stack restarted): start the built image.
     const image = IMAGE_REPOSITORY + name.toLowerCase() + ":" + sha.slice(0, 12);
     if (upToDate && await this.#imageExists(image)) {
-      this.#set(name, {state: "starting", target_sha: sha, message: "Avvio della versione " + sha.slice(0, 7)});
+      this.#set(name, {state: "starting", target_sha: sha, message: "Starting version " + sha.slice(0, 7)});
       await this.#run(name, image, sha, profile);
       if (await this.#ready(name, profile))
-        this.#set(name, {state: "running", message: "Versione " + sha.slice(0, 7) + " attiva"});
-      else this.#set(name, {state: "failed", message: "L'app non risponde", log: await this.#logs(name)});
+        this.#set(name, {state: "running", message: "Version " + sha.slice(0, 7) + " is live"});
+      else this.#set(name, {state: "failed", message: "The app does not respond", log: await this.#logs(name)});
       return;
     }
     await this.#deploy(name, sha, profile, digest, image);
@@ -331,12 +331,12 @@ export class StagingDeployer {
       // 1. Exact commit from Gitea (archive of that commit).
       const archive = await this.#gitea_(`/repos/${encodeURIComponent(this.#gitea.org)}/` +
         `${encodeURIComponent(name)}/archive/${sha}.tar.gz`, {binary: true});
-      if (!archive) throw Error("Archivio del commit non disponibile");
+      if (!archive) throw Error("Commit archive not available");
       const src = join(work, "src"); mkdirSync(src);
       writeFileSync(join(work, "source.tar.gz"), archive);
       const untar = await runCommand("tar", ["-xzf", join(work, "source.tar.gz"), "-C", src,
         "--strip-components=1", "--no-same-owner"]);
-      if (untar.code !== 0) throw Error("Archivio non valido: " + tail(untar.stderr).slice(-300));
+      if (untar.code !== 0) throw Error("Invalid archive: " + tail(untar.stderr).slice(-300));
 
       // 2. Build in a throw-away container, then freeze it as an image.
       await this.#docker(["rm", "-f", builder]);
@@ -352,7 +352,7 @@ export class StagingDeployer {
       const build = await this.#docker(["start", "-a", builder], {timeoutMs: this.#buildTimeoutMs});
       if (build.code !== 0) {
         const error = Error(build.timed_out ? "Build interrotta: tempo massimo superato"
-          : "Build non riuscita (codice " + build.code + ")");
+          : "Build failed (code " + build.code + ")");
         error.output = tail(build.stdout + "\n" + build.stderr);
         throw error;
       }
@@ -371,29 +371,29 @@ export class StagingDeployer {
   async #deploy(name, sha, profile, digest, image) {
     const short = sha.slice(0, 7);
     const entry = this.#set(name, {state: "building", target_sha: sha, log: null,
-      message: "Build della versione " + short + " (main aggiornato)"});
+      message: "Building version " + short + " (main updated)"});
     this.#log(`[${name}] build ${short}`);
     try {
       await this.#buildImage(name, sha, profile, image, CONTAINER_PREFIX + "build-" + name.toLowerCase());
 
       // 3. Roll out, 4. readiness; roll back on failure.
-      this.#set(name, {state: "starting", message: "Avvio della versione " + short});
+      this.#set(name, {state: "starting", message: "Starting version " + short});
       const previous = {image: entry.live_image, sha: entry.live_sha};
       await this.#run(name, image, sha, profile);
       if (await this.#ready(name, profile)) {
         const at = this.#now().toISOString();
         this.#set(name, {state: "running", live_sha: sha, live_image: image, profile_sha256: digest,
           deployed_at: at, failed_sha: null, failed_profile_sha256: null, log: null,
-          message: "Versione " + short + " attiva"});
-        this.#log(`[${name}] ${short} attiva su ${this.#status.repositories[name].url}`);
+          message: "Version " + short + " is live"});
+        this.#log(`[${name}] ${short} live on ${this.#status.repositories[name].url}`);
         if (previous.image && previous.image !== image) await this.#pruneImages(name, [image, previous.image]);
         return;
       }
       const logs = await this.#logs(name);
-      let message = "La versione " + short + " non risponde su HTTP";
+      let message = "Version " + short + " does not respond over HTTP";
       if (previous.image && await this.#imageExists(previous.image)) {
         await this.#run(name, previous.image, previous.sha, profile);
-        message += ": ripristinata la versione " + previous.sha.slice(0, 7);
+        message += ": restored version " + previous.sha.slice(0, 7);
       }
       this.#set(name, {state: "failed", failed_sha: sha, failed_profile_sha256: digest,
         failed_at: this.#now().toISOString(), message, log: logs, ...(previous.image ? {} : {live_sha: null})});
@@ -411,7 +411,7 @@ export class StagingDeployer {
       // The running version (if any) is untouched by a failed build.
       const live = this.#status.repositories[name];
       if (live.live_sha) this.#status.repositories[name].message =
-        error.message + ": resta attiva la versione " + live.live_sha.slice(0, 7);
+        error.message + ": version " + live.live_sha.slice(0, 7) + " stays live";
       this.#save();
     }
   }
@@ -461,7 +461,7 @@ export class StagingDeployer {
     await this.#docker(["rm", "-f", CONTAINER_PREFIX + name]);
     await this.#pruneImages(name, []);
     delete this.#status.repositories[name];
-    this.#log(`[${name}] staging rimosso`);
+    this.#log(`[${name}] staging removed`);
   }
 
   /** Stack shutdown: stop the app containers (the staging network goes away

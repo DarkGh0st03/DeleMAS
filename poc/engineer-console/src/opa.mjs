@@ -34,7 +34,7 @@ export class OpaPolicyPublisher {
       body: JSON.stringify(opaDocument(policies)), signal: AbortSignal.timeout(5000)
     });
     if (response.status !== 204 && response.status !== 200)
-      throw Error("OPA ha rifiutato la pubblicazione della policy (HTTP " + response.status + ")");
+      throw Error("OPA refused to publish the policy (HTTP " + response.status + ")");
   }
 
   /** True if OPA currently holds exactly the expected document. */

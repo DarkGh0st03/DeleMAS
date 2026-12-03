@@ -18,8 +18,8 @@ test("GitHub source lists only the owner's repositories and never exposes the to
   assert.match(seen[0][0], /\/user\/repos\?affiliation=owner/u);
   assert.equal(seen[0][1], "Bearer ghp_SERVER_SIDE_ONLY");
   assert.equal(await source.cloneUrlFor("secret-lib"), "https://github.com/DarkGh0st03/secret-lib.git");
-  await assert.rejects(source.cloneUrlFor("forked-other"), /non è tra quelle/u);
-  await assert.rejects(source.cloneUrlFor("../x"), /non valido/u);
+  await assert.rejects(source.cloneUrlFor("forked-other"), /is not among/u);
+  await assert.rejects(source.cloneUrlFor("../x"), /[Ii]nvalid/u);
   assert.deepEqual(source.cloneCredentials, {username: "DarkGh0st03", password: "ghp_SERVER_SIDE_ONLY"});
 });
 test("without a token the public listing of the owner is used", async () => {
@@ -28,5 +28,5 @@ test("without a token the public listing of the owner is used", async () => {
   await source.listRepositories();
   assert.match(url, /\/users\/DarkGh0st03\/repos/u);
   assert.equal(source.cloneCredentials, undefined);
-  assert.throws(() => new GitHubSource({owner: "bad/owner"}), /non valido/u);
+  assert.throws(() => new GitHubSource({owner: "bad/owner"}), /[Ii]nvalid/u);
 });

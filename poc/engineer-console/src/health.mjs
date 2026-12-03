@@ -38,63 +38,63 @@ async function rpc(fetchFn, url, method, params = []) {
 export async function checkEnvironment(config, {fetchFn = fetch, fileExists = existsSync,
   loadAddon = loadAddonInChild, trustedCore, policySync} = {}) {
   const checks = [];
-  const restart = config.composeMode ? "riavvia lo stack: docker compose up -d"
+  const restart = config.composeMode ? "restart the stack: docker compose up -d"
     : "bash poc/scripts/phase1-up.sh";
-  const rebuild = config.composeMode ? "ricostruisci l'immagine: docker compose build"
+  const rebuild = config.composeMode ? "rebuild the image: docker compose build"
     : "bash poc/scripts/local-prepare.sh";
   const add = (id, label, result, hint) =>
     checks.push({id, label, ok: !!result.ok, detail: result.detail ?? "", hint: result.ok ? "" : hint});
 
-  add("setup", "Configurazione locale privata",
+  add("setup", "Private local configuration",
     {ok: config.infraEnvPresent},
-    "Configurazione mancante: " + restart);
+    "Configuration missing: " + restart);
 
-  add("gitea", "Gitea (repository locali)", await timed(async () => {
+  add("gitea", "Gitea (local repositories)", await timed(async () => {
     const r = await fetchFn(config.giteaUrl + "/api/healthz", {signal: AbortSignal.timeout(3000)});
     return {ok: r.ok, detail: "HTTP " + r.status};
-  }), "Gitea non risponde: " + restart);
+  }), "Gitea is not responding: " + restart);
 
-  add("opa", "OPA (motore delle policy)", await timed(async () => {
+  add("opa", "OPA (policy engine)", await timed(async () => {
     const r = await fetchFn(config.opaUrl + "/health", {signal: AbortSignal.timeout(3000)});
     return {ok: r.ok, detail: "HTTP " + r.status};
-  }), "OPA non risponde: " + restart);
+  }), "OPA is not responding: " + restart);
 
-  add("anvil", "Anvil (blockchain locale)", await timed(async () => {
+  add("anvil", "Anvil (local blockchain)", await timed(async () => {
     const id = parseInt(await rpc(fetchFn, config.anvilUrl, "eth_chainId"), 16);
     return {ok: id === config.chainId, detail: "chain id " + id};
-  }), "Anvil non risponde: " + restart);
+  }), "Anvil is not responding: " + restart);
 
-  add("contracts", "Registri on-chain (DID, Trust, Issuer)", await timed(async () => {
+  add("contracts", "On-chain registries (DID, Trust, Issuer)", await timed(async () => {
     const addresses = [config.didRegistryAddress, config.trustRegistryAddress,
       config.issuerRegistryAddress];
     if (addresses.some(a => !/^0x[0-9a-fA-F]{40}$/u.test(a)))
-      return {ok: false, detail: "indirizzi mancanti in poc/infra/runtime/trust.env"};
+      return {ok: false, detail: "addresses missing in poc/infra/runtime/trust.env"};
     for (const address of addresses) {
       const code = await rpc(fetchFn, config.anvilUrl, "eth_getCode", [address, "latest"]);
       if (typeof code !== "string" || code === "0x")
-        return {ok: false, detail: "nessun contratto a " + address};
+        return {ok: false, detail: "no contract at " + address};
     }
-    return {ok: true, detail: "3 contratti presenti"};
-  }), "Contratti assenti (Anvil riavviato?): " + restart);
+    return {ok: true, detail: "3 contracts deployed"};
+  }), "Contracts missing (was Anvil restarted?): " + restart);
 
   const addon = async path => fileExists(path) ? loadAddon(path)
-    : {ok: false, detail: "file assente"};
-  add("native-gateway", "Modulo Rust del Gateway (verifica)",
-    await addon(config.nativeGatewayAddon), "Modulo non utilizzabile: " + rebuild);
+    : {ok: false, detail: "file missing"};
+  add("native-gateway", "Gateway Rust module (verification)",
+    await addon(config.nativeGatewayAddon), "Module not usable: " + rebuild);
 
-  add("native-engineer", "Modulo Rust dell'Engineer (emissione)",
-    await addon(config.nativeEngineerAddon), "Modulo non utilizzabile: " + rebuild);
+  add("native-engineer", "Engineer Rust module (issuance)",
+    await addon(config.nativeEngineerAddon), "Module not usable: " + rebuild);
 
   if (policySync) {
-    add("opa-policies", "Policy delle repository applicate da OPA",
-      await timed(policySync), "OPA non ha le policy salvate: " + restart);
+    add("opa-policies", "Repository policies enforced by OPA",
+      await timed(policySync), "OPA does not have the saved policies: " + restart);
   }
 
   if (trustedCore) {
-    add("engineer-core", "Core Rust dell'Engineer (identità on-chain)", trustedCore.engineer,
-      "Il core non è partito: guarda docker compose logs app");
-    add("gateway-verifier", "Verificatore del Gateway", trustedCore.verifier,
-      "Il verificatore non è pronto: guarda docker compose logs app");
+    add("engineer-core", "Engineer Rust core (on-chain identity)", trustedCore.engineer,
+      "The core did not start: see docker compose logs app");
+    add("gateway-verifier", "Gateway verifier", trustedCore.verifier,
+      "The verifier is not ready: see docker compose logs app");
   }
 
   return {ready: checks.every(c => c.ok), checks};

@@ -13,7 +13,7 @@ and private per-role wallets for Child DCs and VPs.
 
 **Status:** Accepted
 
-The Rust authorization framework and the runtime integration share one repository (until 3 December 2026 `DarkGh0st03/delegation`, which keeps the earlier history; see the root README). Protected applications are separate repositories, imported into the local Gitea from the Engineer's GitHub account; none is part of this repository.
+The Rust authorization framework and the runtime integration share one repository (until 3 December 2026 `DarkGh0st03/delegation`, now a private archive of the earlier history; see the root README). Protected applications are separate repositories, imported into the local Gitea from the Engineer's GitHub account; none is part of this repository.
 
 Integration code lives under `poc/`; the Rust bridge lives under `services/` (`delemas-adapter` library, `delemas-engineer-node` and `delemas-core-node` Node-API addons).
 

@@ -1,4 +1,4 @@
-// Sigillo (Ardesia Labs) — Engineer console front-end.
+// DeleMAS — Engineer console front-end.
 // All dynamic text is inserted with textContent (never innerHTML), so
 // repository data, model output and errors cannot inject markup or scripts.
 "use strict";
@@ -42,6 +42,8 @@ const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
   set(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ } }
 };
+// Preferences saved before the DeleMAS rename used the "sigillo." prefix.
+const pref = (name) => store.get("delemas." + name) ?? store.get("sigillo." + name);
 
 // =====================================================================
 // Login
@@ -111,7 +113,7 @@ async function loadHealth() {
       const li = el("li", check.ok ? "ok" : "fail");
       li.appendChild(el("span", "c-ico"));
       const body = el("div");
-      body.appendChild(el("div", "c-label", check.label + (check.ok ? "" : " · non pronto")));
+      body.appendChild(el("div", "c-label", check.label + (check.ok ? "" : " · not ready")));
       body.appendChild(el("div", "c-detail",
         check.ok ? check.detail : (check.detail ? check.detail + " — " : "") + (check.hint || "")));
       li.appendChild(body); rows.appendChild(li);
@@ -136,17 +138,17 @@ $("env-refresh").addEventListener("click", loadHealth);
 // =====================================================================
 async function loadHome() {
   await Promise.all([loadRepos(), loadSessionList(), loadGithubRepos()]);
-  const remembered = store.get("sigillo.repo");
+  const remembered = pref("repo");
   if (!selectedRepo && remembered) await selectRepo(remembered, true);
   renderContext();
 }
 
-// ---- Staging: "Apri l'app" (deployed main of each repository) ----
+// ---- Staging: "Open app" (deployed main of each repository) ----
 const appCells = new Map();      // repository name -> table cell
 const stagingUrls = new Map();   // repository name -> live app URL
 let stagingTimer = null;
-const STAGE_TEXT = {building: "Build della nuova versione…", starting: "Avvio della nuova versione…",
-  waiting: "In attesa del primo deploy…", failed: "Deploy non riuscito"};
+const STAGE_TEXT = {building: "Building the new version…", starting: "Starting the new version…",
+  waiting: "Waiting for the first deployment…", failed: "Deployment failed"};
 
 function renderAppCell(td, repo, available) {
   td.replaceChildren();
@@ -154,31 +156,31 @@ function renderAppCell(td, repo, available) {
   if (!available || !st) { td.appendChild(el("span", "muted small", "—")); return; }
   if (!st.configured && st.detection?.interface === "none") {
     // Automatic detection found no graphical interface (library, CLI, API).
-    const na = el("span", "app-meta na", "Interfaccia non disponibile");
-    na.title = st.detection.reason + " — puoi comunque configurarla da Configura.";
+    const na = el("span", "app-meta na", "No user interface");
+    na.title = st.detection.reason + " — you can still set it up from Configure.";
     td.appendChild(na); return;
   }
   if (!st.configured && st.detection?.interface === "web" && st.detection.proposal) {
     // Detected web interface: a proposal the Engineer confirms with one click.
-    const b = el("button", "btn secondary small", "Pubblica l'app");
-    b.type = "button"; b.title = "Rilevata: " + st.detection.reason + ". Pubblica main su un indirizzo locale.";
+    const b = el("button", "btn secondary small", "Publish app");
+    b.type = "button"; b.title = "Detected: " + st.detection.reason + ". Publishes main at a local address.";
     b.addEventListener("click", async (event) => {
       event.stopPropagation(); b.disabled = true;
       try {
         const name = encodeURIComponent(repo.name);
         const data = await api("GET", "/api/repos/" + name + "/staging");
-        if (!data.detection?.proposal) throw new Error("Nessuna proposta disponibile");
+        if (!data.detection?.proposal) throw new Error("No proposal available");
         await api("PUT", "/api/repos/" + name + "/staging", {...data.detection.proposal, enabled: true});
         await loadRepos();
       } catch (error) { b.disabled = false; message("import-msg", error.message, "error"); }
     });
     td.appendChild(b);
-    td.appendChild(el("span", "app-meta", "Interfaccia web rilevata"));
+    td.appendChild(el("span", "app-meta", "Web interface detected"));
     return;
   }
   if (!st.configured || !st.enabled) {
-    const b = el("button", "btn ghost small", st.configured ? "Disattivata" : "Configura app");
-    b.type = "button"; b.title = "Come costruire e avviare l'app di questa repository";
+    const b = el("button", "btn ghost small", st.configured ? "Disabled" : "Set up app");
+    b.type = "button"; b.title = "How to build and start this repository's app";
     b.addEventListener("click", async (event) => {
       event.stopPropagation(); await selectRepo(repo.name); openPolicy("staging");
     });
@@ -188,17 +190,17 @@ function renderAppCell(td, repo, available) {
   const live = status?.live_sha && status?.url;
   if (live) stagingUrls.set(repo.name, status.url); else stagingUrls.delete(repo.name);
   if (live) {
-    const a = el("a", "btn secondary small open-app", "Apri l'app ↗");
+    const a = el("a", "btn secondary small open-app", "Open app ↗");
     a.href = status.url; a.target = "_blank"; a.rel = "noopener noreferrer";
-    a.title = "Versione di main " + status.live_sha.slice(0, 7) + " su " + status.url;
+    a.title = "main at " + status.live_sha.slice(0, 7) + " on " + status.url;
     a.addEventListener("click", (event) => event.stopPropagation());
     td.appendChild(a);
   }
   let note, kind = "muted";
-  if (status && status.deployer_alive === false) { note = "servizio staging fermo"; kind = "deny"; }
+  if (status && status.deployer_alive === false) { note = "staging service stopped"; kind = "deny"; }
   else if (!status) note = STAGE_TEXT.waiting;
   else if (status.state === "running" && live) note = "main @ " + status.live_sha.slice(0, 7);
-  else if (status.state === "failed") { note = live ? "ultimo deploy non riuscito" : STAGE_TEXT.failed; kind = "deny"; }
+  else if (status.state === "failed") { note = live ? "last deployment failed" : STAGE_TEXT.failed; kind = "deny"; }
   else { note = STAGE_TEXT[status.state] || status.state; kind = "busy"; }
   const meta = el("span", "app-meta " + kind, note);
   if (status?.message) meta.title = status.message + (status.log ? "\n\n" + status.log.slice(-1200) : "");
@@ -225,7 +227,7 @@ async function loadRepos() {
   const rows = $("repo-rows"); rows.replaceChildren(); appCells.clear();
   try {
     const data = await api("GET", "/api/repos");
-    $("repo-org").textContent = "Organizzazione Gitea: " + data.org;
+    $("repo-org").textContent = "Gitea organization · " + data.org;
     for (const repo of data.repositories) {
       const tr = el("tr");
       if (selectedRepo?.repository.name === repo.name) tr.classList.add("selected");
@@ -235,7 +237,8 @@ async function loadRepos() {
       tr.appendChild(name);
       const branch = el("td"); branch.appendChild(el("span", "pill", repo.default_branch)); tr.appendChild(branch);
       const policy = el("td");
-      const button = el("button", "btn ghost small", "Configura");
+      const button = el("button", "btn ghost small", "Configure");
+      button.setAttribute("aria-label", "Configure the policy of " + repo.name);
       button.type = "button";
       button.addEventListener("click", async (event) => {
         event.stopPropagation();
@@ -245,10 +248,11 @@ async function loadRepos() {
       const app = el("td", "app-cell"); appCells.set(repo.name, app);
       renderAppCell(app, repo, data.staging_available); tr.appendChild(app);
       const pick = el("td"); pick.appendChild(el("span", "pill brand",
-        selectedRepo?.repository.name === repo.name ? "Selezionata" : "Seleziona"));
+        selectedRepo?.repository.name === repo.name ? "Selected" : "Select"));
       tr.appendChild(pick);
       const del = el("td"), trash = el("button", "icon-del");
-      trash.type = "button"; trash.title = "Elimina " + repo.name + " da Gitea";
+      trash.type = "button"; trash.title = "Delete " + repo.name + " from Gitea";
+      trash.setAttribute("aria-label", trash.title);
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       const use = document.createElementNS("http://www.w3.org/2000/svg", "use"); use.setAttribute("href", "#i-trash");
       svg.appendChild(use); trash.appendChild(svg);
@@ -258,7 +262,7 @@ async function loadRepos() {
       rows.appendChild(tr);
     }
     if (!data.repositories.length) {
-      const tr = el("tr"); const td = el("td", "muted", "Nessuna repository: importane una da GitHub.");
+      const tr = el("tr"); const td = el("td", "muted", "No repositories yet: import one from GitHub.");
       td.colSpan = 6; tr.appendChild(td); rows.appendChild(tr);
     }
     if (!stagingTimer) stagingTimer = setTimeout(refreshStaging, 5000);
@@ -271,7 +275,7 @@ async function loadRepos() {
 async function selectRepo(name, quiet) {
   try {
     selectedRepo = await api("GET", "/api/repos/" + encodeURIComponent(name));
-    store.set("sigillo.repo", name);
+    store.set("delemas.repo", name);
     if (!quiet) await loadRepos();
     renderContext();
   } catch (error) { if (!quiet) message("import-msg", error.message, "error"); }
@@ -284,24 +288,24 @@ function renderContext() {
     label.textContent = r.owner + "/" + r.name + " · " + r.default_branch +
       (r.head_sha ? " @ " + r.head_sha.slice(0, 8) : "");
     chip.classList.add("active");
-    $("ctx-policy").querySelector("span").textContent = "Policy " +
-      (selectedRepo.policy_source === "saved" ? "salvata" : selectedRepo.policy_source === "repository" ? "con profilo test della repository" : "predefinita") + " · configura";
+    $("ctx-policy").querySelector("span").textContent =
+      (selectedRepo.policy_source === "saved" ? "Saved policy" : selectedRepo.policy_source === "repository" ? "Default policy with the repository test profile" : "Default policy") + " · configure";
   } else {
-    label.textContent = "Seleziona una repository";
+    label.textContent = "Select a repository";
     chip.classList.remove("active");
-    $("ctx-policy").querySelector("span").textContent = "Configura policy";
+    $("ctx-policy").querySelector("span").textContent = "Configure policy";
   }
   $("ctx-policy").disabled = !selectedRepo;
   updateSend();
 }
 
 async function deleteRepo(name) {
-  if (!confirm("Eliminare " + name + " da Gitea? Si cancellano branch, Pull Request e storia della copia " +
-    "locale (la repository su GitHub non viene toccata). Le sessioni passate restano nell'archivio.")) return;
+  if (!confirm("Delete " + name + " from Gitea? This removes the branches, pull requests and history of the local " +
+    "copy (the GitHub repository is not touched). Past sessions remain in the archive.")) return;
   try {
     await api("DELETE", "/api/repos/" + encodeURIComponent(name));
-    if (selectedRepo?.repository.name === name) { selectedRepo = null; store.set("sigillo.repo", ""); }
-    message("import-msg", name + " eliminata.", "ok");
+    if (selectedRepo?.repository.name === name) { selectedRepo = null; store.set("delemas.repo", ""); store.set("sigillo.repo", ""); }
+    message("import-msg", name + " deleted.", "ok");
     await Promise.all([loadRepos(), loadGithubRepos()]); renderContext();
   } catch (error) { message("import-msg", error.message, "error"); }
 }
@@ -312,21 +316,21 @@ async function loadGithubRepos() {
     const [gh, local] = await Promise.all([api("GET", "/api/github/repos"),
       api("GET", "/api/repos").catch(() => ({repositories: []}))]);
     if (!gh.configured) {
-      select.appendChild(new Option("Import disattivato: imposta GITHUB_OWNER nel file .env", ""));
+      select.appendChild(new Option("Import disabled: set GITHUB_OWNER in the .env file", ""));
       select.disabled = true; $("import-btn").disabled = true; return;
     }
     if (gh.error) throw Error(gh.error);
     const imported = new Set(local.repositories.map(r => r.name));
-    select.appendChild(new Option("Scegli una repository di " + gh.owner + " su GitHub", ""));
+    select.appendChild(new Option("Choose a GitHub repository of " + gh.owner, ""));
     for (const r of gh.repositories) {
-      const option = new Option(r.name + (r.private ? " (privata)" : "") +
-        (imported.has(r.name) ? " — già importata" : ""), r.name);
+      const option = new Option(r.name + (r.private ? " (private)" : "") +
+        (imported.has(r.name) ? " — already imported" : ""), r.name);
       option.disabled = imported.has(r.name);
       select.appendChild(option);
     }
     select.disabled = false; $("import-btn").disabled = false;
   } catch (error) {
-    select.appendChild(new Option("GitHub non disponibile: " + error.message, ""));
+    select.appendChild(new Option("GitHub unavailable: " + error.message, ""));
     select.disabled = true; $("import-btn").disabled = true;
   }
 }
@@ -335,12 +339,12 @@ $("import-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const name = $("github-repo").value;
   if (!name) return;
-  message("import-msg", "Import di " + name + " da GitHub in Gitea (può richiedere un minuto)…");
+  message("import-msg", "Importing " + name + " from GitHub into Gitea (this can take a minute)…");
   $("import-btn").disabled = true;
   try {
     const data = await api("POST", "/api/repos/import", {github_repo: name});
-    message("import-msg", "Importata: " + data.repository.owner + "/" + data.repository.name +
-      ". Il branch principale è protetto (nessun push diretto).", "ok");
+    message("import-msg", "Imported " + data.repository.owner + "/" + data.repository.name +
+      ". The default branch is protected (no direct pushes).", "ok");
     await selectRepo(data.repository.name);
     await loadGithubRepos();
   } catch (error) { message("import-msg", error.message, "error"); $("import-btn").disabled = false; }
@@ -348,15 +352,15 @@ $("import-form").addEventListener("submit", async (event) => {
 
 // ---------- sessions list ----------
 const PHASES = {
-  planning: "Planning in corso",
-  awaiting_review: "In attesa della tua approvazione",
-  approving: "Firma in corso",
-  executing: "Esecuzione in corso",
-  completed: "Completata",
-  stopping: "Revoca in corso",
-  stopped: "Terminata",
-  failed: "Errore",
-  interrupted: "Interrotta (console riavviata)"
+  planning: "Planning",
+  awaiting_review: "Awaiting your approval",
+  approving: "Signing",
+  executing: "Executing",
+  completed: "Completed",
+  stopping: "Revoking",
+  stopped: "Stopped",
+  failed: "Failed",
+  interrupted: "Interrupted (console restarted)"
 };
 const BUSY = new Set(["planning", "approving", "executing", "stopping"]);
 const phaseClass = (p) => p === "completed" ? "ok" : p === "failed" ? "fail" :
@@ -375,7 +379,7 @@ async function loadSessionList() {
     li.addEventListener("click", () => { location.hash = "#/session/" + s.id; });
     list.appendChild(li);
   }
-  if (!data.sessions.length) list.appendChild(el("li", "empty", "Ancora nessuna sessione: scrivi il primo requisito qui sotto."));
+  if (!data.sessions.length) list.appendChild(el("li", "empty", "No sessions yet: write your first requirement below."));
   if (data.sessions.some(s => BUSY.has(s.phase)) && !$("home-view").hidden)
     homeTimer = setTimeout(loadSessionList, 4000);
 }
@@ -384,11 +388,13 @@ async function loadSessionList() {
 // Sessions use Gemini. Sending the prompt is the Engineer's explicit start of
 // a paid session, bounded by the per-session call and token limits. (The free
 // simulated modes exist only for automated tests and the offline sandbox.)
-const sessionMode = () => store.get("sigillo.devMode") || "gemini";
+const sessionMode = () => pref("devMode") || "gemini";
 function updateComposerAvailability() {
   const ready = me.gemini || sessionMode() !== "gemini";
-  $("composer-hint").textContent = ready ? "Ctrl + Invio per avviare"
-    : "Gemini non configurato: imposta GEMINI_API_KEY nel file .env";
+  const hint = $("composer-hint");
+  if (ready) {
+    hint.replaceChildren("Press ", el("kbd", "", "Ctrl"), " + ", el("kbd", "", "Enter"), " to start");
+  } else hint.textContent = "Gemini is not configured: set GEMINI_API_KEY in the .env file";
   updateSend();
 }
 function updateSend() {
@@ -408,7 +414,7 @@ $("composer").addEventListener("submit", async (event) => {
   event.preventDefault();
   if ($("send").disabled) return;
   $("send").disabled = true;
-  message("composer-msg", "Avvio del Planning…");
+  message("composer-msg", "Starting Planning…");
   try {
     const {request} = await api("POST", "/api/requests",
       {repository: selectedRepo.repository.name, requirement: $("prompt").value});
@@ -427,13 +433,13 @@ function openPolicy(section) {
   loadStagingForm(section === "staging");
   const p = selectedRepo.policy, f = $("policy-form").elements, r = selectedRepo.repository;
   $("policy-repo").textContent = r.owner + "/" + r.name;
-  $("policy-source").textContent = {default: "predefinita", saved: "salvata",
-    repository: "predefinita, con il profilo dei test della repository (.github/test-profile.json)",
-    "default (repository test profile not valid)": "predefinita (il profilo dei test della repository non è valido)"}[selectedRepo.policy_source] ??
-    "predefinita (quella salvata non era più valida)";
+  $("policy-source").textContent = {default: "default", saved: "saved",
+    repository: "default, with the repository test profile (.github/test-profile.json)",
+    "default (repository test profile not valid)": "default (the repository test profile is not valid)"}[selectedRepo.policy_source] ??
+    "default (the saved policy was no longer valid)";
   f.protected_branches.value = p.protected_branches.join("\n");
   f.forbidden_path_prefixes.value = p.forbidden_path_prefixes.join("\n");
-  f.work_branch_prefix.value = p.work_branch_prefix + "<sessione>";
+  f.work_branch_prefix.value = p.work_branch_prefix + "<session>";
   f.allow_pull_request.checked = p.allow_pull_request;
   f.project_profile.value = JSON.stringify(p.project_profile, null, 2);
   message("policy-msg", "");
@@ -444,7 +450,7 @@ $("policy-form").addEventListener("submit", async (event) => {
   const f = event.target.elements, r = selectedRepo.repository, p = selectedRepo.policy;
   let profile;
   try { profile = JSON.parse(f.project_profile.value); }
-  catch { message("policy-msg", "Profilo dei test: JSON non valido.", "error"); return; }
+  catch { message("policy-msg", "Test profile: invalid JSON.", "error"); return; }
   try {
     selectedRepo = await api("PUT", "/api/repos/" + encodeURIComponent(r.name) + "/policy", {
       version: 2, repository: {owner: r.owner, name: r.name}, base_branch: p.base_branch ?? r.default_branch,
@@ -457,9 +463,9 @@ $("policy-form").addEventListener("submit", async (event) => {
       agents_may_merge: false
     });
     openPolicy(); renderContext();
-    if (selectedRepo.opa_published) message("policy-msg", "Policy salvata e applicata da OPA.", "ok");
-    else message("policy-msg", "Policy salvata ma NON applicata: " +
-      (selectedRepo.opa_error || "OPA non raggiungibile") + ". Controlla le Impostazioni.", "error");
+    if (selectedRepo.opa_published) message("policy-msg", "Policy saved and enforced by OPA.", "ok");
+    else message("policy-msg", "Policy saved but NOT enforced: " +
+      (selectedRepo.opa_error || "OPA unreachable") + ". Check Settings.", "error");
   } catch (error) { message("policy-msg", error.message, "error"); }
 });
 // Staging profile (same dialog, separate form: not part of the OPA policy)
@@ -475,13 +481,13 @@ async function loadStagingForm(focus) {
     f.enabled.checked = !!data.profile?.enabled; f.image.value = p.image; f.build.value = p.build;
     f.start.value = p.start; f.port.value = p.port;
     const st = data.status;
-    const detected = data.profile ? "" : !d ? "Non configurata." :
-      d.interface === "web" ? "Proposta rilevata automaticamente (" + d.reason + "): controllala, attiva l'interruttore e salva."
-      : "Interfaccia non disponibile: " + d.reason + "." + (d.proposal ? " Proposta precompilata, disattivata." : "") +
-        " Puoi comunque configurarla a mano.";
-    $("staging-state").textContent = !st ? (data.profile ? "Nessun deploy ancora registrato." : detected) :
-      (st.live_sha ? "Attiva: main @ " + st.live_sha.slice(0, 7) + " su " + st.url + ". " : "") +
-      (st.message || "") + (st.state === "failed" ? " Correggi i comandi o premi «Salva app di prova» per riprovare." : "");
+    const detected = data.profile ? "" : !d ? "Not configured." :
+      d.interface === "web" ? "Automatically detected proposal (" + d.reason + "): check it, turn on the switch and save."
+      : "No user interface: " + d.reason + "." + (d.proposal ? " Prefilled proposal, disabled." : "") +
+        " You can still configure it manually.";
+    $("staging-state").textContent = !st ? (data.profile ? "No deployment recorded yet." : detected) :
+      (st.live_sha ? "Live: main @ " + st.live_sha.slice(0, 7) + " on " + st.url + ". " : "") +
+      (st.message || "") + (st.state === "failed" ? " Fix the commands or press \u201cSave staging app\u201d to try again." : "");
     if (focus) form.scrollIntoView({block: "start"});
   } catch { form.hidden = true; }
 }
@@ -489,7 +495,7 @@ $("staging-detect").addEventListener("click", async () => {
   try {
     await api("POST", "/api/repos/" + encodeURIComponent(selectedRepo.repository.name) + "/staging/detect");
     await loadStagingForm(false);
-    message("staging-msg", "Repository analizzata di nuovo.", "ok");
+    message("staging-msg", "Repository analyzed again.", "ok");
     loadRepos();
   } catch (error) { message("staging-msg", error.message, "error"); }
 });
@@ -501,29 +507,29 @@ $("staging-form").addEventListener("submit", async (event) => {
       version: 1, enabled: f.enabled.checked, image: f.image.value.trim(), build: f.build.value.trim(),
       start: f.start.value.trim(), port: Number(f.port.value)});
     await loadStagingForm(false);
-    message("staging-msg", f.enabled.checked ? "Salvato: il servizio di staging pubblica main entro pochi secondi " +
-      "(la prima build può richiedere qualche minuto)." : "Salvato: app di prova disattivata.", "ok");
+    message("staging-msg", f.enabled.checked ? "Saved: the staging service publishes main within a few seconds " +
+      "(the first build can take a few minutes)." : "Saved: staging app disabled.", "ok");
     loadRepos();
   } catch (error) { message("staging-msg", error.message, "error"); }
 });
 $("policy-reset").addEventListener("click", async () => {
   if (selectedRepo) await selectRepo(selectedRepo.repository.name, true);
-  openPolicy(); message("policy-msg", "Valori ricaricati (non ancora salvati).");
+  openPolicy(); message("policy-msg", "Values reloaded (not saved yet).");
 });
 
 // =====================================================================
 // Session view: live activity, steps, approval pop-up, Draft PR
 // =====================================================================
 const MODES = {gemini: "Gemini",
-  scripted: "Simulato (nessuna IA)"};
-const STEPS = ["Planning", "Approvazione", "Esecuzione", "Test", "Draft PR"];
+  scripted: "Simulated (no AI)"};
+const STEPS = ["Planning", "Approval", "Execution", "Tests", "Draft PR"];
 
 /** "gitea://gitea.local/o/r/branches/feature%2Fx/files/a/b.ts" -> {branch, path} */
 function describeResource(uri) {
   const m = /^gitea:\/\/[^/]+\/[^/]+\/[^/]+(?:\/branches\/([^/]+)(?:\/files\/(.+))?)?$/u.exec(uri || "");
   if (!m) return {branch: "", path: uri || ""};
   return {branch: m[1] ? decodeURIComponent(m[1]) : "",
-    path: m[2] ? m[2].split("/").map(decodeURIComponent).join("/") : (m[1] ? "intero branch" : "repository")};
+    path: m[2] ? m[2].split("/").map(decodeURIComponent).join("/") : (m[1] ? "whole branch" : "repository")};
 }
 
 async function loadSession() {
@@ -532,7 +538,7 @@ async function loadSession() {
   let s, preview;
   try { ({session: s, preview} = await api("GET", "/api/sessions/" + id)); }
   catch (error) {
-    $("sv-requirement").textContent = "Sessione non disponibile";
+    $("sv-requirement").textContent = "Session not available";
     $("sv-meta").textContent = error.message; return;
   }
   if (id !== currentSession) return;
@@ -566,7 +572,7 @@ function renderHeader(s) {
 
 function reachedStep(s) {
   if (s.pull_request) return 4;
-  if (s.log.some(l => /Test avviati nel Runner/u.test(l.text))) return 3;
+  if (s.log.some(l => /Tests started in the Runner|Test avviati nel Runner/u.test(l.text))) return 3;
   if (s.approval) return 2;
   if (s.proposal || s.phase === "awaiting_review") return 1;
   return 0;
@@ -588,21 +594,23 @@ function renderSteps(s) {
 function renderBanner(s) {
   const banner = $("sv-banner");
   let text = "", kind = "";
-  if (s.phase === "failed") { text = s.error || "Esecuzione interrotta."; kind = "fail"; }
+  if (s.phase === "failed") { text = s.error || "Execution stopped."; kind = "fail"; }
   else if (s.phase === "completed") {
-    text = s.pull_request ? "Completata: la Draft PR è pronta per la tua revisione. Il merge resta una tua decisione."
-      : "Completata senza Draft PR" + (s.result?.reason ? ": " + s.result.reason : "."); kind = "ok";
-  } else if (s.phase === "awaiting_review") { text = "La proposta è pronta: approva o rifiuta i permessi richiesti."; kind = "wait"; }
-  else if (s.phase === "stopped") { text = "Sessione terminata: la Root è stata revocata."; kind = "wait"; }
-  else if (s.phase === "interrupted") { text = "La console è stata riavviata durante questa sessione."; kind = "wait"; }
+    text = s.pull_request ? "Completed: the Draft PR is ready for your review. The merge remains your decision."
+      : "Completed without a Draft PR" + (s.result?.reason ? ": " + s.result.reason : "."); kind = "ok";
+  } else if (s.phase === "awaiting_review") { text = "The proposal is ready: approve or reject the requested permissions."; kind = "wait"; }
+  else if (s.phase === "stopped") { text = "Session stopped: the Root has been revoked."; kind = "wait"; }
+  else if (s.phase === "interrupted") { text = "The console was restarted during this session."; kind = "wait"; }
   banner.hidden = !text; banner.textContent = text; banner.className = "banner " + kind;
 }
 
+// Session logs are written by the console backend; the Italian alternatives
+// keep sessions recorded before the English localization readable.
 function classifyLog(text) {
-  if (/^Errore|non riuscito|FAIL|Test fallito|Errore di compilazione|scartata|NO-GO/u.test(text)) return "fail";
-  if (/PASS|Completata|Draft PR creata|registrata su|accettati/u.test(text)) return "ok";
-  if (/MAX_TOKENS|limite di sicurezza/u.test(text)) return "warn";
-  if (/Proposta pronta|Avvio dell'esecuzione|Test avviati|Root operativa|Agenti con|Agenti senza|Planner:/u.test(text)) return "milestone";
+  if (/^Error|failed:|FAIL|Test failed|Compilation error|discarded|NO-GO|^Errore|non riuscito|Test fallito|Errore di compilazione|scartata/u.test(text)) return "fail";
+  if (/PASS|Completed|Draft PR created|signature recorded|accepted|Completata|Draft PR creata|registrata su|accettati/u.test(text)) return "ok";
+  if (/MAX_TOKENS|safety limit|limite di sicurezza/u.test(text)) return "warn";
+  if (/Proposal ready|Starting execution|Tests started|Operational Root|Gemini agents|SIMULATED agents|Planner:|Proposta pronta|Avvio dell'esecuzione|Test avviati|Root operativa|Agenti con|Agenti senza/u.test(text)) return "milestone";
   return "";
 }
 function feedEvents(s) {
@@ -622,7 +630,7 @@ function feedEvents(s) {
     const runnerFail = d.decision === "allow" && /tests_failed|provider_unavailable/u.test(d.reason || "");
     events.push({key: "g" + i, at: d.at, kind: d.decision !== "allow" ? "fail denied" : runnerFail ? "warn gw" : "gw",
       role: d.agent, op: d.tool, path: r.path,
-      verdict: d.decision !== "allow" ? "negata dal Gateway" : runnerFail ? "eseguita: test non superati" : "consentita"});
+      verdict: d.decision !== "allow" ? "denied by the Gateway" : runnerFail ? "executed: tests did not pass" : "allowed"});
   });
   return events.sort((a, b) => (a.at || "").localeCompare(b.at || ""));
 }
@@ -639,7 +647,7 @@ function renderFeed(s) {
     li.appendChild(el("span", "ico"));
     const txt = el("span", "txt");
     if (e.assignment) {
-      const who = el("span", "who", (e.retry ? "Orchestrator riassegna a " : "Orchestrator assegna un Task a "));
+      const who = el("span", "who", (e.retry ? "Orchestrator reassigns to " : "Orchestrator assigns a Task to "));
       txt.appendChild(who);
       txt.appendChild(el("span", "role " + e.assignment.agent, roleLabel(e.assignment.agent)));
       txt.appendChild(el("span", "instr", e.text));
@@ -685,11 +693,11 @@ function renderStats(s) {
   const tokens = calls.reduce((n, c) => n + (c.total_tokens || 0), 0);
   const first = s.log[0]?.at, last = s.log.at(-1)?.at;
   const minutes = first && last ? Math.max(0, Math.round((Date.parse(last) - Date.parse(first)) / 60000)) : 0;
-  stat(dl, "Consentite", allowed, "ok");
-  stat(dl, "Negate", denied, denied ? "fail" : "");
-  stat(dl, "Permessi firmati", s.approval ? s.approval.permission_count + "/" + s.proposal.permissions.length : "—");
-  stat(dl, "Durata", minutes + " min");
-  if (calls.length) { stat(dl, "Chiamate IA", calls.length); stat(dl, "Token", tokens.toLocaleString("it-IT")); }
+  stat(dl, "Allowed", allowed, "ok");
+  stat(dl, "Denied", denied, denied ? "fail" : "");
+  stat(dl, "Signed permissions", s.approval ? s.approval.permission_count + "/" + s.proposal.permissions.length : "—");
+  stat(dl, "Duration", minutes + " min");
+  if (calls.length) { stat(dl, "AI calls", calls.length); stat(dl, "Tokens", tokens.toLocaleString("en-US")); }
 }
 function renderPr(s, preview) {
   const card = $("sv-pr"); card.replaceChildren();
@@ -700,7 +708,7 @@ function renderPr(s, preview) {
   const use = document.createElementNS("http://www.w3.org/2000/svg", "use"); use.setAttribute("href", "#i-pr");
   svg.appendChild(use); h.appendChild(svg); h.append("Draft PR #" + pr.number); card.appendChild(h);
   card.appendChild(el("p", "", pr.title));
-  const a = el("a", "", "Apri in Gitea");
+  const a = el("a", "pr-open", "Open in Gitea ↗");
   // Gitea is published on the local machine only.
   try { a.href = "http://127.0.0.1:3000" + new URL(pr.url).pathname; } catch { a.href = "#"; }
   a.target = "_blank"; a.rel = "noopener"; card.appendChild(a);
@@ -708,25 +716,25 @@ function renderPr(s, preview) {
   if (preview) {
     const box = el("p", "pr-preview " + preview.state);
     if (preview.state === "running" && preview.url) {
-      const open = el("a", "btn-preview", "Anteprima della PR ↗");
+      const open = el("a", "btn-preview", "Preview the PR ↗");
       open.href = preview.url; open.target = "_blank"; open.rel = "noopener noreferrer";
       box.appendChild(open);
-      box.append(" Guarda il risultato prima di fare il merge" +
+      box.append(" See the result before merging" +
         (preview.live_sha ? " (commit " + preview.live_sha.slice(0, 7) + ")." : "."));
     } else {
-      box.textContent = {building: "Anteprima della PR in preparazione (build in corso)…",
-        starting: "Anteprima della PR in avvio…", waiting: preview.message || "Anteprima della PR in attesa…",
-        failed: "Anteprima non riuscita: " + (preview.message || "errore"),
-        unavailable: preview.message || "Anteprima non disponibile"}[preview.state] ?? "";
+      box.textContent = {building: "Preparing the PR preview (build in progress)…",
+        starting: "Starting the PR preview…", waiting: preview.message || "Waiting for the PR preview…",
+        failed: "Preview failed: " + (preview.message || "error"),
+        unavailable: preview.message || "Preview not available"}[preview.state] ?? "";
       if (preview.log) box.title = preview.log.slice(-1200);
     }
     card.appendChild(box);
   }
   // After the merge the staging service publishes the new main.
   const url = stagingUrls.get(s.repository.name);
-  const note = el("p", "pr-next", "Dopo il merge in Gitea l'app di prova si aggiorna da sola in pochi minuti. ");
+  const note = el("p", "pr-next", "After the merge in Gitea the staging app updates itself within a few minutes. ");
   if (url) {
-    const app = el("a", "", "Apri l'app ↗"); app.href = url; app.target = "_blank"; app.rel = "noopener noreferrer";
+    const app = el("a", "", "Open app ↗"); app.href = url; app.target = "_blank"; app.rel = "noopener noreferrer";
     note.appendChild(app);
   }
   card.appendChild(note);
@@ -742,7 +750,7 @@ function renderGemini(s) {
   appendRows($("sv-gemini"), calls, c => {
     const tr = el("tr");
     tr.appendChild(el("td", "", time(c.at))); tr.appendChild(el("td", "", PHASE_LABELS[c.phase] || c.phase));
-    tr.appendChild(el("td", c.ok ? "allow" : "deny", c.ok ? "ok" : (c.layer === "budget" ? "scartata (limite)" : "errore")));
+    tr.appendChild(el("td", c.ok ? "allow" : "deny", c.ok ? "ok" : (c.layer === "budget" ? "discarded (limit)" : "error")));
     tr.appendChild(el("td", "", (c.ms / 1000).toFixed(1) + " s"));
     tr.appendChild(el("td", "", c.total_tokens != null ? c.input_tokens + " + " + c.output_tokens + " = " + c.total_tokens : "—"));
     tr.appendChild(el("td", "", c.finish || "")); tr.appendChild(el("td", "", (c.tools || []).join(", ")));
@@ -755,9 +763,9 @@ function renderGateway(s) {
     const tr = el("tr"), r = describeResource(d.resource);
     tr.appendChild(el("td", "", time(d.at))); tr.appendChild(el("td", "", d.agent)); tr.appendChild(el("td", "", d.tool));
     tr.appendChild(el("td", "", (r.branch ? r.branch + ": " : "") + r.path));
-    tr.appendChild(el("td", d.decision === "allow" ? "allow" : "deny", d.decision === "allow" ? "consentita" : "negata"));
+    tr.appendChild(el("td", d.decision === "allow" ? "allow" : "deny", d.decision === "allow" ? "allowed" : "denied"));
     tr.appendChild(el("td", "", d.reason === "tests_failed"
-      ? "test eseguiti sul commit del branch, non superati (FAIL verificato del Runner)"
+      ? "tests run on the branch commit did not pass (verified Runner FAIL)"
       : (d.reason || "") + (d.detail ? " — " + d.detail : "")));
     return tr;
   });
@@ -765,7 +773,7 @@ function renderGateway(s) {
 
 $("sv-review").addEventListener("click", () => openReview(sessionData));
 $("sv-stop").addEventListener("click", async () => {
-  if (!confirm("Interrompere l'esecuzione? La Root viene revocata e gli agenti non potranno più operare.")) return;
+  if (!confirm("Stop the execution? The Root is revoked and the agents can no longer operate.")) return;
   try { await api("POST", "/api/sessions/" + currentSession + "/stop", {}); } catch (error) { alert(error.message); }
   await loadSession();
 });
@@ -774,17 +782,17 @@ $("sv-stop").addEventListener("click", async () => {
 // Approval pop-up
 // =====================================================================
 const WORKFLOW_GRANTS = [
-  ["create_branch", "senza create_branch l'esecuzione non può partire (manca il branch di lavoro)"],
-  ["run_tests", "senza run_tests i test non verranno eseguiti e la Draft PR non potrà essere creata"],
-  ["create_pull_request", "senza create_pull_request non verrà creata nessuna Draft PR"]
+  ["create_branch", "without create_branch the execution cannot start (there is no work branch)"],
+  ["run_tests", "without run_tests the tests will not run and the Draft PR cannot be created"],
+  ["create_pull_request", "without create_pull_request no Draft PR will be created"]
 ];
 function updateCount() {
   const boxes = [...document.querySelectorAll("#rv-rows input")];
   const chosen = boxes.filter(b => b.checked);
   const granted = new Set(chosen.map(b => b.dataset.operation));
-  const warnings = WORKFLOW_GRANTS.filter(([op]) => !granted.has(op)).map(([, text]) => "Attenzione: " + text + ".");
+  const warnings = WORKFLOW_GRANTS.filter(([op]) => !granted.has(op)).map(([, text]) => "Warning: " + text + ".");
   message("rv-warnings", warnings.join(" "), warnings.length ? "warn" : "");
-  $("rv-count").textContent = chosen.length + " di " + boxes.length + " permessi selezionati";
+  $("rv-count").textContent = chosen.length + " of " + boxes.length + " permissions selected";
   $("rv-approve").disabled = chosen.length === 0;
   for (const box of boxes) box.closest("tr").classList.toggle("denied", !box.checked);
 }
@@ -793,20 +801,21 @@ function openReview(s) {
   $("rv-repo").textContent = s.repository.owner + "/" + s.repository.name;
   $("rv-branch").textContent = s.work_branch;
   const until = s.proposal.expires_at ? new Date(s.proposal.expires_at) : null;
-  $("rv-expiry").textContent = until ? "Firmabile fino alle " + until.toLocaleTimeString("it-IT", {hour: "2-digit", minute: "2-digit"}) + " (mancano " +
-    Math.max(0, Math.round((until - Date.now()) / 60000)) + " minuti); dopo va rifatto il Planning." : "";
-  const note = s.mode === "scripted" ? "Proposta SIMULATA: nessun modello di IA è stato usato. Rivedi con attenzione ogni permesso." : "";
+  $("rv-expiry").textContent = until ? "Can be signed until " + until.toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"}) + " (" +
+    Math.max(0, Math.round((until - Date.now()) / 60000)) + " minutes left); after that, Planning must be repeated." : "";
+  const note = s.mode === "scripted" ? "SIMULATED proposal: no AI model was used. Review every permission carefully." : "";
   $("rv-simulated").hidden = !note; $("rv-simulated").textContent = note;
   renderProfileReview(s);
   for (const [id, items] of [["rv-assumptions", s.proposal.assumptions], ["rv-uncertainties", s.proposal.uncertainties]]) {
     const list = $(id); list.replaceChildren();
-    for (const t of items.length ? items : ["(nessuna)"]) list.appendChild(el("li", "", t));
+    for (const t of items.length ? items : ["(none)"]) list.appendChild(el("li", "", t));
   }
   const rows = $("rv-rows"); rows.replaceChildren();
   for (const p of s.proposal.permissions) {
     const tr = el("tr"), r = describeResource(p.resource);
     const td = el("td"), box = el("input");
     box.type = "checkbox"; box.checked = true; box.value = p.id; box.dataset.operation = p.operation;
+    box.setAttribute("aria-label", "Grant " + p.operation + " on " + r.path);
     box.addEventListener("change", updateCount);
     td.appendChild(box); tr.appendChild(td);
     const op = el("td"); op.appendChild(el("span", "op-badge " + p.operation, p.operation)); tr.appendChild(op);
@@ -826,15 +835,15 @@ function renderProfileReview(s) {
   if (box.hidden) return;
   box.className = "profile-review " + review.status;
   $("rv-profile-title").textContent = {
-    first: "Primo profilo dei test per questa repository: controlla come verranno eseguiti i test prima di firmare.",
-    changed: "Attenzione: il profilo dei test è CAMBIATO rispetto all'ultima volta che l'hai firmato. Controlla le differenze:",
-    unchanged: "Profilo dei test invariato rispetto all'ultima approvazione (impronta " + s.project_profile_sha256.slice(0, 12) + ")."
+    first: "First test profile for this repository: check how the tests will run before signing.",
+    changed: "Warning: the test profile has CHANGED since you last signed it. Check the differences:",
+    unchanged: "Test profile unchanged since the last approval (fingerprint " + s.project_profile_sha256.slice(0, 12) + ")."
   }[review.status] ?? "";
   const changes = $("rv-profile-changes"); changes.replaceChildren();
   for (const c of review.changes ?? []) changes.appendChild(el("li", "", c));
   const phases = $("rv-profile-phases"); phases.replaceChildren();
   for (const p of profile.phases) phases.appendChild(el("li", "", p.name + " — " + p.command));
-  phases.appendChild(el("li", "muted", "Immagine " + profile.image + " · file di test in " +
+  phases.appendChild(el("li", "muted", "Image " + profile.image + " · test files in " +
     profile.test_sources.roots.join(", ") + " (" + profile.test_sources.suffixes.join(", ") + ")"));
 }
 function setAll(value) { for (const box of document.querySelectorAll("#rv-rows input")) box.checked = value; updateCount(); }
@@ -844,8 +853,8 @@ $("rv-close").addEventListener("click", () => $("review-dialog").close());
 $("rv-approve").addEventListener("click", async () => {
   const ids = [...document.querySelectorAll("#rv-rows input")].filter(b => b.checked).map(b => b.value);
   const password = $("rv-password").value;
-  if (!password) { message("rv-msg", "Inserisci la password per firmare.", "error"); return; }
-  $("rv-approve").disabled = true; message("rv-msg", "Firma e attivazione della Root operativa…");
+  if (!password) { message("rv-msg", "Enter your password to sign.", "error"); return; }
+  $("rv-approve").disabled = true; message("rv-msg", "Signing and activating the operational Root…");
   try {
     await api("POST", "/api/sessions/" + currentSession + "/approve", {password, permission_ids: ids});
     $("review-dialog").close();
@@ -854,7 +863,7 @@ $("rv-approve").addEventListener("click", async () => {
   await loadSession();
 });
 $("rv-reject").addEventListener("click", async () => {
-  if (!confirm("Rifiutare la proposta? La Root preliminare viene revocata e la sessione termina.")) return;
+  if (!confirm("Reject the proposal? The preliminary Root is revoked and the session ends.")) return;
   try {
     await api("POST", "/api/sessions/" + currentSession + "/stop", {});
     $("review-dialog").close();

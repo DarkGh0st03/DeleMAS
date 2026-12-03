@@ -335,7 +335,7 @@ test("importing a repository name that already exists returns a clear 409", asyn
   const r = await call("POST", "/api/repos/import", {cookie,
     body: {github_repo: "greeter-lib"}});
   assert.equal(r.status, 409);
-  assert.match((await r.json()).error, /Esiste già/u);
+  assert.match((await r.json()).error, /already exists/u);
 });
 
 test("Gitea 422 on import becomes an actionable message", async (t) => {
@@ -383,7 +383,7 @@ test("each native process gets only its own secrets: Engineer core and one walle
   }
   assert.deepEqual(WALLET_ROLES, ["ORCHESTRATOR", "BACKEND", "FRONTEND", "DOCS", "DATA", "DEVOPS", "TEST"],
     "one wallet for the Orchestrator and for every specialist of the registry");
-  assert.throws(() => walletEnvironment({local, trust, anvilUrl: "x", role: "ENGINEER"}), /wallet non valido/u);
+  assert.throws(() => walletEnvironment({local, trust, anvilUrl: "x", role: "ENGINEER"}), /Invalid wallet role/u);
   const {ROLE_DID_TEST: _drop, ...incomplete} = local;
   assert.throws(() => nativeEnvironment({local: incomplete, trust, anvilUrl: "x"}), /ROLE_DID_TEST/u);
 });
@@ -530,9 +530,9 @@ test("simulated execution plans only from APPROVED permissions, one Task per rea
 test("execution errors from the canonical fail-closed stops are explained in plain words", async () => {
   const {friendlyExecutionError} = await import("../src/sessions.mjs");
   assert.match(friendlyExecutionError(Error("Native D1 failure preflight NO-GO: original Runner FAIL is not independently actionable")),
-    /ambiente di test/u);
+    /test environment/u);
   assert.match(friendlyExecutionError(Error("ENOENT: no such file or directory, open '/x/runnerFailureReceipts/a.runner-fail.json'")),
-    /esito verificabile/u);
+    /verifiable result/u);
   assert.equal(friendlyExecutionError(Error("other")), "other");
 });
 
@@ -571,15 +571,15 @@ test("Gemini preflight is free and explains key/model problems without leaking t
     {model: "gemini-3.8-flash"});
   await assert.rejects(preflightGemini({apiKey: key, model: "gemini-3.8-flash",
     fetchFn: reply(400, `{"error":"API key not valid ${key}"}`)}),
-    e => /rifiutata/u.test(e.message) && !e.message.includes(key));
-  await assert.rejects(preflightGemini({apiKey: key, model: "gemini-3.8-flash", fetchFn: reply(404, "")}), /non esiste/u);
+    e => /rejected/u.test(e.message) && !e.message.includes(key));
+  await assert.rejects(preflightGemini({apiKey: key, model: "gemini-3.8-flash", fetchFn: reply(404, "")}), /does not exist/u);
   // Only the validated model is accepted, before any network call.
   await assert.rejects(preflightGemini({apiKey: key, model: "gemini-9",
-    fetchFn: async () => { throw Error("must not be called"); }}), /non supportato/u);
+    fetchFn: async () => { throw Error("must not be called"); }}), /not supported/u);
   await assert.rejects(preflightGemini({apiKey: key, model: "gemini-3.8-flash",
     fetchFn: async () => { throw Object.assign(Error("fetch failed"), {cause: {code: "ENOTFOUND"}}); }}),
-    /non raggiungibile.*ENOTFOUND/u);
-  await assert.rejects(preflightGemini({apiKey: "", model: "gemini-3.8-flash"}), /non configurata/u);
+    /unreachable.*ENOTFOUND/u);
+  await assert.rejects(preflightGemini({apiKey: "", model: "gemini-3.8-flash"}), /not set/u);
 });
 
 test("paid models are budgeted and every call (or discard) is recorded for the Engineer", async () => {
@@ -697,16 +697,16 @@ test("policy v2 carries the project profile; v1 policies migrate to the default 
   assert.deepEqual(Object.keys(toOpaRepositoryConfig(migrated)).includes("project_profile"), false);
   assert.equal(toOpaRepositoryConfig(migrated).runner_profile, "poc-default");
   const bad = defaultPolicy(other); bad.project_profile.image = "node:latest";
-  assert.throws(() => validatePolicy(bad, other), /Profilo di test non valido/u);
+  assert.throws(() => validatePolicy(bad, other), /Invalid test profile/u);
 });
 
-test("Cronologia shows each failed test with its error message, bounded", async () => {
+test("the activity log shows each failed test with its error message, bounded", async () => {
   const {failedTestLines} = await import("../src/sessions.mjs");
   assert.deepEqual(failedTestLines({status: "pass"}), []);
   const lines = failedTestLines({status: "fail", test_failures: [
     {file: "tests/backend/user.routes.test.ts", test: "GET /api/users > filters by department",
      message: "AssertionError: expected 4 to be 2\n- Expected\n+ Received\n- 2\n+ 4"}]});
-  assert.deepEqual(lines, ["Test fallito: tests/backend/user.routes.test.ts › " +
+  assert.deepEqual(lines, ["Test failed: tests/backend/user.routes.test.ts › " +
     "GET /api/users > filters by department — AssertionError: expected 4 to be 2 · - Expected · + Received"]);
   const many = Array.from({length: 20}, (_, i) => ({file: "f.test.ts", test: "t" + i, message: "m".repeat(900)}));
   const bounded = failedTestLines({test_failures: many});
@@ -737,10 +737,10 @@ test("simulated Orchestrator: depends on the last COMPLETED Task and reads the f
 test("console explains an exhausted repair budget and shows compiler errors", async () => {
   const {friendlyExecutionError, failedTestLines} = await import("../src/sessions.mjs");
   assert.match(friendlyExecutionError(Error("Test run did not pass after the repair budget of 4 verified Test failures was used: x")),
-    /dopo 4 tentativi di riparazione/u);
+    /after 4 repair attempts/u);
   assert.deepEqual(failedTestLines({typecheck_errors: [{file: "apps/backend/src/a.ts", line: 3, code: "TS2339",
     message: "Property 'workEmail' does not exist on type 'UserSummary'."}]}),
-    ["Errore di compilazione: apps/backend/src/a.ts:3 TS2339 — Property 'workEmail' does not exist on type 'UserSummary'."]);
+    ["Compilation error: apps/backend/src/a.ts:3 TS2339 — Property 'workEmail' does not exist on type 'UserSummary'."]);
 });
 
 test("free mode: a requirement naming a new file proposes create_file in an existing folder", async () => {
@@ -825,10 +825,10 @@ test("the signing dialog compares the test profile with the last approved one", 
       {name: "lint", command: "npm run lint"}],
     test_sources: {roots: ["tests"], suffixes: [".test.ts"]}};
   const changes = profileChanges(before, after);
-  assert.ok(changes.some(c => c.startsWith("Immagine Docker")));
-  assert.ok(changes.some(c => c.startsWith("Fase aggiunta: lint")));
-  assert.ok(changes.some(c => c.startsWith("Fase modificata: tests")));
-  assert.ok(changes.some(c => c.startsWith("Cartelle dei test")));
+  assert.ok(changes.some(c => c.startsWith("Docker image")));
+  assert.ok(changes.some(c => c.startsWith("Phase added: lint")));
+  assert.ok(changes.some(c => c.startsWith("Phase changed: tests")));
+  assert.ok(changes.some(c => c.startsWith("Test folders")));
   assert.deepEqual(profileChanges(before, structuredClone(before)), []);
   const dir = mkdtempSync(join(tmpdir(), "console-store-"));
   try {

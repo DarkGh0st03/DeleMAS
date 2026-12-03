@@ -23,8 +23,8 @@ test("Child validity shrinks to end before the Root (session s-2c477b28eb09)",()
 });
 
 test("too little Root time left ends the session with a clear reason",()=>{
- assert.throws(()=>childValiditySeconds(at(80),NOW),/Root operativa sta per scadere/u);
- assert.throws(()=>childValiditySeconds(at(-5),NOW),/Root operativa sta per scadere/u);
+ assert.throws(()=>childValiditySeconds(at(80),NOW),/operational Root is about to expire/u);
+ assert.throws(()=>childValiditySeconds(at(-5),NOW),/operational Root is about to expire/u);
 });
 
 test("a missing or malformed expiry is refused",()=>{

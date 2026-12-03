@@ -26,7 +26,7 @@ test("staging profile: explicit image version, both commands, valid port", () =>
     {...PROFILE, image: "node:latest"}, {...PROFILE, image: "node"},
     {...PROFILE, build: " "}, {...PROFILE, start: ""}, {...PROFILE, port: 0}, {...PROFILE, port: 70000},
     {...PROFILE, enabled: "yes"}, {...PROFILE, extra: 1}, {...PROFILE, version: 2}
-  ]) assert.throws(() => validateStagingProfile(bad), /Profilo di staging non valido/u);
+  ]) assert.throws(() => validateStagingProfile(bad), /Invalid staging profile/u);
   assert.notEqual(stagingProfileDigest(PROFILE), stagingProfileDigest({...PROFILE, port: 3001}));
 });
 
@@ -155,7 +155,7 @@ test("deployer: a failed build keeps the running version and is not retried in a
   const entry = deployer2.status.repositories.greeter;
   assert.equal(entry.state, "failed");
   assert.equal(entry.live_sha, SHA1, "the previous version stays online");
-  assert.match(entry.message, /Build non riuscita/u);
+  assert.match(entry.message, /Build failed/u);
   assert.match(entry.log, /missing script/u);
   assert.equal(world.containers.get("delemas-staging-greeter").sha, SHA1);
   const builds = world.calls.filter(c => c.startsWith("commit")).length;
@@ -178,7 +178,7 @@ test("deployer: a new version that does not answer is rolled back to the previou
   await deployer.tick();
   const entry = deployer.status.repositories.greeter;
   assert.equal(entry.state, "failed");
-  assert.match(entry.message, /ripristinata la versione 1111111/u);
+  assert.match(entry.message, /restored version 1111111/u);
   assert.equal(world.containers.get("delemas-staging-greeter").sha, SHA1);
   assert.match(entry.log, /EADDRINUSE/u);
 });
@@ -297,22 +297,22 @@ test("detection: web interfaces get a start proposal, libraries/CLIs/APIs are 'n
   const plainNode = await detect(["server.js", "public/index.html", "public/app.js"], {"package.json":
     JSON.stringify({scripts: {start: "node server.js", test: "node --test"}})});
   assert.equal(plainNode.interface, "web", "Node's own http server + public/ pages");
-  assert.match(plainNode.reason, /pagine web/u);
+  assert.match(plainNode.reason, /web pages/u);
 
   const api = await detect(["src/index.js"], {"package.json": JSON.stringify({
     scripts: {start: "node src/index.js"}, dependencies: {express: "5"}})});
   assert.equal(api.interface, "none");
-  assert.match(api.reason, /solo API/u);
+  assert.match(api.reason, /API only/u);
   assert.equal(api.proposal.enabled, false, "an API can still be enabled by hand");
 
   const library = await detect(["src/index.js", "test/index.test.js"], {"package.json": JSON.stringify({
     name: "unit-convert", scripts: {test: "node --test"}})});
   assert.equal(library.interface, "none");
-  assert.match(library.reason, /nessuna interfaccia grafica/u);
+  assert.match(library.reason, /no graphical interface/u);
   assert.equal(library.proposal, undefined);
 
   const cli = await detect([], {"package.json": JSON.stringify({bin: {conv: "cli.js"}})});
-  assert.match(cli.reason, /riga di comando/u);
+  assert.match(cli.reason, /Command-line/u);
 
   const flask = await detect(["app.py", "templates/index.html"], {"requirements.txt": "flask==3.0.3\n"});
   assert.equal(flask.interface, "web");
@@ -356,7 +356,7 @@ test("console API: detection is stored per repository and drives the App column"
   const cookie = login.headers.get("set-cookie").split(";")[0];
   const repos = await (await call("GET", "/api/repos", undefined, cookie)).json();
   const byName = Object.fromEntries(repos.repositories.map(r => [r.name, r.staging]));
-  assert.deepEqual(byName.shop.detection, {interface: "web", reason: "Interfaccia web costruita con Vite", proposal: true});
+  assert.deepEqual(byName.shop.detection, {interface: "web", reason: "Web interface built with Vite", proposal: true});
   assert.equal(byName.shop.configured, false, "a proposal is not a deployment until confirmed");
   assert.equal(byName.lib.detection.interface, "none");
   const detail = await (await call("GET", "/api/repos/shop/staging", undefined, cookie)).json();
@@ -384,11 +384,11 @@ test("deployer: Gitea briefly unreachable never marks the running app as failed,
   offline = true;
   await deployer.tick();
   assert.equal(deployer.status.repositories.greeter.state, "running");
-  assert.match(deployer.status.repositories.greeter.message, /Gitea non raggiungibile/u);
+  assert.match(deployer.status.repositories.greeter.message, /Gitea unreachable/u);
   offline = false;
   await deployer.tick();
   assert.equal(deployer.status.repositories.greeter.state, "running");
-  assert.equal(deployer.status.repositories.greeter.message, "Versione " + SHA1.slice(0, 7) + " attiva");
+  assert.equal(deployer.status.repositories.greeter.message, "Version " + SHA1.slice(0, 7) + " is live");
 
   // A failure recorded earlier (e.g. before a restart) for the version that
   // now runs is cleared on the next pass, without rebuilding.

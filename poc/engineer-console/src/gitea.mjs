@@ -15,15 +15,15 @@ export function validateRepoName(name) {
  * address (branch, file or commit view) is refused with a clear hint. */
 export function validateCloneUrl(raw) {
   let url;
-  try { url = new URL(raw); } catch { throw Error("URL non valido"); }
+  try { url = new URL(raw); } catch { throw Error("Invalid URL"); }
   if (url.protocol !== "https:" || url.username || url.password ||
       url.search || url.hash || String(raw).length > 300)
-    throw Error("Serve un URL https semplice, senza credenziali né parametri");
+    throw Error("A plain https URL is required, without credentials or parameters");
   const segments = url.pathname.split("/").filter(Boolean);
   if (segments.length < 2 ||
       segments.some(s => ["tree", "blob", "commit", "commits", "pull", "pulls", "-"].includes(s)))
-    throw Error("Usa l'indirizzo di clonazione della repository, ad esempio " +
-      "https://github.com/utente/progetto.git (non l'indirizzo di un branch o di un file)");
+    throw Error("Use the repository clone URL, for example " +
+      "https://github.com/user/project.git (not the URL of a branch or a file)");
   return url.toString();
 }
 
@@ -99,11 +99,11 @@ export class GiteaAdmin {
         else if (entry.type === "tree") directories.push(entry.path);
       }
       if (files.length + directories.length > maxPaths)
-        throw Error(`La repository ha più di ${maxPaths} percorsi: troppo grande per il Planning`);
+        throw Error(`The repository has more than ${maxPaths} paths: too large for Planning`);
       const total = Number(body?.total_count ?? 0);
       if (!body?.truncated && (body?.tree?.length ?? 0) < 1000) break;
       if (total && files.length + directories.length - 1 >= total) break;
-      if (page > 10) throw Error("Albero della repository troppo grande");
+      if (page > 10) throw Error("Repository tree too large");
     }
     return {files: [...new Set(files)].sort(), directories: [...new Set(directories)].sort()};
   }

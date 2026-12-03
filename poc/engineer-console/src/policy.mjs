@@ -114,13 +114,13 @@ export function validatePolicy(raw, repository) {
   // The canonical authority-only Planner/Gateway still derive work branches
   // as "feature/<id>": refuse a prefix that Planning would reject later.
   if (raw.work_branch_prefix !== SUPPORTED_WORK_BRANCH_PREFIX)
-    throw Error(`Per ora il prefisso del branch di lavoro deve essere "${SUPPORTED_WORK_BRANCH_PREFIX}"`);
+    throw Error(`For now the work branch prefix must be "${SUPPORTED_WORK_BRANCH_PREFIX}"`);
   if (!Array.isArray(raw.forbidden_path_prefixes) || raw.forbidden_path_prefixes.length > 32 ||
       !raw.forbidden_path_prefixes.every(safePathPrefix))
     throw Error("Forbidden paths must be relative repository paths");
   let projectProfile;
   try { projectProfile = validateProjectProfile(raw.project_profile); }
-  catch (error) { throw Error(error.message.replace("Invalid project profile", "Profilo di test non valido")); }
+  catch (error) { throw Error(error.message.replace("Invalid project profile", "Invalid test profile")); }
   if (typeof raw.allow_pull_request !== "boolean") throw Error("allow_pull_request must be boolean");
   if (raw.agents_may_merge !== false) throw Error("Agents can never merge");
   return {
@@ -160,21 +160,21 @@ export function toOpaRepositoryConfig(policy) {
  */
 export function profileChanges(previous, current) {
   const out = [];
-  if (previous.image !== current.image) out.push(`Immagine Docker: ${previous.image} → ${current.image}`);
+  if (previous.image !== current.image) out.push(`Docker image: ${previous.image} → ${current.image}`);
   const before = new Map(previous.phases.map(p => [p.name, p])), after = new Map(current.phases.map(p => [p.name, p]));
   for (const [name, phase] of after) {
     const old = before.get(name);
-    if (!old) out.push(`Fase aggiunta: ${name} — ${phase.command}`);
+    if (!old) out.push(`Phase added: ${name} — ${phase.command}`);
     else if (old.command !== phase.command || (old.failure_report ?? null) !== (phase.failure_report ?? null))
-      out.push(`Fase modificata: ${name} — ${old.command} → ${phase.command}`);
+      out.push(`Phase changed: ${name} — ${old.command} → ${phase.command}`);
   }
-  for (const name of before.keys()) if (!after.has(name)) out.push(`Fase rimossa: ${name}`);
+  for (const name of before.keys()) if (!after.has(name)) out.push(`Phase removed: ${name}`);
   const order = p => p.phases.map(x => x.name).filter(n => before.has(n) && after.has(n)).join(",");
-  if (order(previous) !== order(current)) out.push("Ordine delle fasi cambiato");
+  if (order(previous) !== order(current)) out.push("Phase order changed");
   const list = v => v.join(", ");
   if (list(previous.test_sources.roots) !== list(current.test_sources.roots))
-    out.push(`Cartelle dei test: ${list(previous.test_sources.roots)} → ${list(current.test_sources.roots)}`);
+    out.push(`Test folders: ${list(previous.test_sources.roots)} → ${list(current.test_sources.roots)}`);
   if (list(previous.test_sources.suffixes) !== list(current.test_sources.suffixes))
-    out.push(`Suffissi dei file di test: ${list(previous.test_sources.suffixes)} → ${list(current.test_sources.suffixes)}`);
+    out.push(`Test file suffixes: ${list(previous.test_sources.suffixes)} → ${list(current.test_sources.suffixes)}`);
   return out;
 }

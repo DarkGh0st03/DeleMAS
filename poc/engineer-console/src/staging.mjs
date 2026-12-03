@@ -1,5 +1,5 @@
 /**
- * Staging ("app di prova"): how ONE repository's merged main is built and
+ * Staging ("staging app"): how ONE repository's merged main is built and
  * served for manual checks, and the deploy state reported by the deployer.
  *
  * The staging profile is chosen by the Engineer in the console (never by an
@@ -20,28 +20,28 @@ export const STAGING_PROFILE_VERSION = 1;
 const IMAGE = /^[a-z0-9][a-z0-9._/-]{0,150}(?::[A-Za-z0-9][A-Za-z0-9._-]{0,63})?(?:@sha256:[a-f0-9]{64})?$/u;
 const STATES = new Set(["building", "starting", "running", "failed", "waiting", "unavailable"]);
 
-const fail = reason => { throw Error("Profilo di staging non valido: " + reason); };
+const fail = reason => { throw Error("Invalid staging profile: " + reason); };
 const plain = (value, keys) => value && typeof value === "object" && !Array.isArray(value) &&
   Object.keys(value).every(k => keys.includes(k));
 const command = (value, name) => {
   if (typeof value !== "string" || !value.trim() || value.length > 4000 || /\x00/u.test(value))
-    fail(`il comando di ${name} è obbligatorio (al massimo 4000 caratteri)`);
+    fail(`the ${name} command is required (at most 4000 characters)`);
   return value.trim();
 };
 
 /** Strict validation; returns the canonical, frozen profile. */
 export function validateStagingProfile(raw) {
   if (!plain(raw, ["version", "enabled", "image", "build", "start", "port"])) fail("campi sconosciuti");
-  if (raw.version !== STAGING_PROFILE_VERSION) fail("versione non supportata");
+  if (raw.version !== STAGING_PROFILE_VERSION) fail("unsupported version");
   if (typeof raw.enabled !== "boolean") fail("enabled deve essere true o false");
   if (typeof raw.image !== "string" || !IMAGE.test(raw.image) ||
       !(/:[A-Za-z0-9]/u.test(raw.image.split("/").at(-1)) || raw.image.includes("@sha256:")) ||
       /:latest$/u.test(raw.image))
-    fail("l'immagine Docker deve avere una versione esplicita (non latest), es. node:22.15.0-bookworm");
+    fail("the Docker image needs an explicit version (not latest), e.g. node:22.15.0-bookworm");
   const port = Number(raw.port);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) fail("porta non valida (1-65535)");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) fail("invalid port (1-65535)");
   return Object.freeze({version: STAGING_PROFILE_VERSION, enabled: raw.enabled, image: raw.image,
-    build: command(raw.build, "build"), start: command(raw.start, "avvio"), port});
+    build: command(raw.build, "build"), start: command(raw.start, "start"), port});
 }
 
 /** Digest of a profile: a change of profile triggers a new deploy. */
@@ -181,7 +181,7 @@ export class StagingStore {
   requestPreview(name, {pr_number, branch, session_id}) {
     if (!Number.isSafeInteger(pr_number) || pr_number < 1 ||
         typeof branch !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/u.test(branch) || branch.includes(".."))
-      throw Error("Richiesta di anteprima non valida");
+      throw Error("Invalid preview request");
     const current = this.previewRequest(name);
     if (current && current.pr_number > pr_number) return current;
     if (current && current.pr_number === pr_number) return current;
@@ -227,9 +227,9 @@ export class StagingStore {
       const raw = all?.previews?.[name];
       const request = this.previewRequest(name);
       if (!request || request.pr_number !== prNumber) return undefined;
-      const entry = raw ? cleanStatus(raw) : {state: "waiting", message: "In attesa del servizio di staging"};
+      const entry = raw ? cleanStatus(raw) : {state: "waiting", message: "Waiting for the staging service"};
       if (raw && raw.pr_number !== undefined && raw.pr_number !== prNumber && entry.state !== "unavailable")
-        return {state: "waiting", message: "In attesa del servizio di staging"};
+        return {state: "waiting", message: "Waiting for the staging service"};
       const age = Date.now() - Date.parse(all.heartbeat_at ?? "");
       return {...entry, pr_number: prNumber, deployer_alive: Number.isFinite(age) && age < 60_000};
     } catch { return undefined; }

@@ -109,9 +109,9 @@ docker compose up
  ├─ runner     (solo rete interna) esegue i test in container Docker usa e getta
  └─ staging    (solo rete interna) dopo ogni merge su main costruisce quel commit
                                  e lo pubblica su 127.0.0.1:8801 (una porta per
-                                 repository, da 8801 in su): "Apri l'app";
+                                 repository, da 8801 in su): "Open app";
                                  la Draft PR aperta dagli agenti va su
-                                 127.0.0.1:8901 e seguenti: "Anteprima della PR"
+                                 127.0.0.1:8901 e seguenti: "Preview the PR"
 ```
 
 `runner` e `staging` sono gli unici servizi con il socket Docker (equivale a
@@ -144,8 +144,8 @@ e `app` non ripartono da soli: usa sempre `docker compose down` seguito da
 
 ## Cosa fa oggi la console
 
-La console si chiama **Sigillo** (di "Ardesia Labs", nomi di fantasia) ed è
-una sola pagina principale più una pagina per ogni sessione:
+La console di DeleMAS (interfaccia in inglese dal 03/12/2026) è una sola
+pagina principale più una pagina per ogni sessione:
 
 | Dove | Cosa c'è |
 |---|---|
@@ -153,14 +153,14 @@ una sola pagina principale più una pagina per ogni sessione:
 | Home · Repository | Tabella delle repository (selezione con un clic, cestino per eliminarle da Gitea) e import **solo dal tuo account GitHub** (`GITHUB_OWNER` nel file `.env`; per le repository private un `GITHUB_TOKEN` di sola lettura, che resta nel server), con protezione del branch principale |
 | Home · Configura policy | Popup con le regole pubblicate su OPA e applicate dal Gateway (branch protetti, percorsi non modificabili, Draft PR consentita) e il profilo dei test del Runner in JSON. Il branch di lavoro `feature/<sessione>` è fisso |
 | Home · Prompt | Campo di testo in stile chat per il requisito in linguaggio naturale. Le sessioni usano Gemini: inviare il prompt avvia la sessione, con i limiti di chiamate e token |
-| Home · App (main) | Pulsante **Apri l'app ↗**: la versione di `main` pubblicata dal servizio di staging, con il commit attivo (`main @ abc1234`) e, durante un aggiornamento, "Build della nuova versione…". Si aggiorna da solo ogni 5 secondi. Per una repository nuova la console legge i suoi file e mostra **Pubblica l'app** se trova un'interfaccia web (un clic per confermare la proposta) oppure **Interfaccia non disponibile** (libreria, programma a riga di comando, solo API), con il motivo passando il mouse |
+| Home · App (main) | Pulsante **Open app ↗**: la versione di `main` pubblicata dal servizio di staging, con il commit attivo (`main @ abc1234`) e, durante un aggiornamento, "Building the new version…". Si aggiorna da solo ogni 5 secondi. Per una repository nuova la console legge i suoi file e mostra **Publish app** se trova un'interfaccia web (un clic per confermare la proposta) oppure **No user interface** (libreria, programma a riga di comando, solo API), con il motivo passando il mouse |
 | Home · Configura → App di prova | Come costruire e avviare l'app della repository: immagine Docker, comando di build, comando di avvio, porta. La console lo propone leggendo i file della repository; l'Engineer lo conferma. Non fa parte dei permessi degli agenti né della firma |
 | Home · Sessioni recenti | Elenco delle sessioni con stato e numero della Draft PR. Le vecchie si archiviano (non si cancellano) con `docker compose exec app node poc/engineer-console/scripts/archive-sessions.mjs --keep 2` |
-| Pagina della sessione | Avanzamento (Planning → Approvazione → Esecuzione → Test → Draft PR), attività in tempo reale (cronologia e decisioni del Gateway), popup di approvazione dei permessi con firma Ed25519 (con l'avviso se il profilo dei test è cambiato dall'ultima approvazione), scheda della Draft PR con il pulsante **Anteprima della PR ↗**, riepilogo, chiamate a Gemini, pulsante di stop |
+| Pagina della sessione | Avanzamento (Planning → Approvazione → Esecuzione → Test → Draft PR), attività in tempo reale (cronologia e decisioni del Gateway), popup di approvazione dei permessi con firma Ed25519 (con l'avviso se il profilo dei test è cambiato dall'ultima approvazione), scheda della Draft PR con il pulsante **Preview the PR ↗**, riepilogo, chiamate a Gemini, pulsante di stop |
 | Impostazioni (ingranaggio) | Stato dell'ambiente: Gitea, OPA, Anvil, contratti, moduli Rust, core dell'Engineer e verificatore del Gateway. Il pallino sull'ingranaggio è verde quando è tutto pronto |
 
 Il profilo dei test (immagine Docker, fasi, cartelle dei test) si modifica in
-**Configura policy**, come JSON. Se la repository dichiara il proprio profilo in
+**Configure policy**, come JSON. Se la repository dichiara il proprio profilo in
 `.github/test-profile.json` (accanto alla sua CI; `.github/` è vietato agli agenti)
 la console parte da quello, altrimenti dal modello npm (`npm ci`, `npm test`, test
 in `test/` o `tests/`). Il server lo valida e la sua impronta entra in ciò che
@@ -177,16 +177,16 @@ l'Engineer firma.
    Il Planner è Gemini (a pagamento, serve `GEMINI_API_KEY` nel file `.env`).
    La modalità gratuita senza IA descritta sotto esiste solo per i test
    automatici e la sandbox (`DELEMAS_FREE_MODES=1`): la console non la offre.
-2. **Revisione.** Nella finestra "Rivedi e approva i permessi" puoi solo
+2. **Revisione.** Nella finestra "Approve these permissions?" puoi solo
    **togliere** permessi, mai aggiungerne. Per firmare reinserisci la password:
    la console la passa al server di approvazione canonico della sessione
    (`engineer-approval-server.mjs`, solo su loopback), che verifica l'hash
    scrypt, firma il sottoinsieme con la chiave Ed25519 dell'Engineer e salva la
-   ricevuta. "Rifiuta" revoca la Root preliminare senza emettere nulla.
+   ricevuta. "Reject the proposal" revoca la Root preliminare senza emettere nulla.
 3. **Esecuzione** (parte da sola dopo la firma). Il Review Host rilegge e
    verifica la ricevuta, revoca la Root preliminare ed emette la **Root
    operativa** con i soli permessi firmati; la sua durata non supera quella
-   dell'approvazione (30 minuti dalla firma) e "Interrompi" la revoca subito.
+   dell'approvazione (30 minuti dalla firma) e "Stop and revoke" la revoca subito.
    L'Orchestrator lavora **un Task alla volta**, con un flusso uguale per
    qualsiasi requisito: (1) crea il branch; (2) Backend e Frontend modificano i
    file dell'applicazione, un Task per file; (3) l'agente **Test legge** i file
@@ -292,10 +292,10 @@ che **tu** hai fatto il merge di una PR in Gitea):
 4. aspetta che l'app risponda. Se la nuova versione non parte rimette quella
    precedente; se la build fallisce la versione attiva non viene toccata.
    L'errore (con le ultime righe del log) compare passando il mouse sullo stato
-   nella home e nella finestra Configura; "Salva app di prova" riprova.
+   nella home e nella finestra Configura; "Save staging app" riprova.
 
 La prima build di un'app Node richiede qualche minuto (`npm ci`); le
-successive circa un minuto. La dimostrazione completa diventa: **Apri l'app** →
+successive circa un minuto. La dimostrazione completa diventa: **Open app** →
 scrivi il requisito → approvi i permessi → gli agenti aprono la Draft PR → fai
 il merge in Gitea → dopo poco la home mostra il nuovo commit → ricarichi l'app
 e vedi la funzione nuova.
@@ -313,10 +313,10 @@ agenti, così l'Engineer la guarda **prima** di decidere il merge:
    lo costruisce con lo stesso profilo dell'app di prova e lo avvia in
    `delemas-preview-<repository>` sulla stessa rete isolata, senza token,
    su `127.0.0.1:8901` e seguenti;
-3. nella scheda della Draft PR compare **Anteprima della PR ↗** (o lo stato
+3. nella scheda della Draft PR compare **Preview the PR ↗** (o lo stato
    della build, con l'errore passando il mouse);
 4. quando fai il merge o chiudi la PR, l'anteprima viene rimossa; dopo il
-   merge "Apri l'app" mostra la nuova versione di `main`.
+   merge "Open app" mostra la nuova versione di `main`.
 
 L'anteprima esegue codice scritto dagli agenti, quindi ha le stesse restrizioni
 dell'app di prova; non concede nulla: il merge resta una tua decisione.
