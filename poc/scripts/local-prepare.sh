@@ -43,13 +43,13 @@ npm --prefix poc ci --ignore-scripts --no-audit --no-fund
 npm --prefix blockchain/did-client ci --ignore-scripts --no-audit --no-fund
 
 echo "== 3/3 Moduli Rust nativi (può richiedere diversi minuti la prima volta)"
-cargo build --release --manifest-path services/delegation-engineer-node/Cargo.toml
-cargo build --release --manifest-path services/delegation-core-node/Cargo.toml
+cargo build --release --manifest-path services/delemas-engineer-node/Cargo.toml
+cargo build --release --manifest-path services/delemas-core-node/Cargo.toml
 mkdir -p poc/packages/orchestrator-runtime/src/native poc/apps/gateway/src/native
-cp services/delegation-engineer-node/target/release/libdelegation_engineer_node.so \
-  poc/packages/orchestrator-runtime/src/native/delegation-engineer.node
-cp services/delegation-core-node/target/release/libdelegation_core_node.so \
-  poc/apps/gateway/src/native/delegation-core.node
+cp services/delemas-engineer-node/target/release/libdelemas_engineer_node.so \
+  poc/packages/orchestrator-runtime/src/native/delemas-engineer.node
+cp services/delemas-core-node/target/release/libdelemas_core_node.so \
+  poc/apps/gateway/src/native/delemas-core.node
 
 echo
 echo "Preparazione completata."

@@ -115,7 +115,7 @@ export function verifyTrustedApprovedAgentCard(role:Role,base:string,card:AgentC
   // A Test CREATE is subsequently authorized only on an exact project-test
   // source by the original signed Task, Rust/OPA and Gateway CAS.
   const nativeOwner=process.env.APPROVED_RUNNER_NATIVE_MCP==="1"&&
-   process.env.DELEGATION_GATEWAY_ARCHITECTURE==="authority-only";
+   process.env.DELEMAS_GATEWAY_ARCHITECTURE==="authority-only";
   const supported=new Set<string>(nativeOwner?
    nativeAuthorityOnlyAdvertisedCapabilities(role):
    APPROVED_SPECIALIZED_AGENT_PROFILES[role].tools);

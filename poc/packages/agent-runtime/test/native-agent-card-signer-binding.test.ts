@@ -10,7 +10,7 @@ const roles=["backend","frontend","test"] as const;
 const did=(i:number)=>"did:ethr:0x7a69:0x"+i.toString(16).padStart(40,"0");
 function nativeEnvironment(t:import("node:test").TestContext){
  const keys=["APPROVED_RUNNER_NATIVE_MCP",
-  "DELEGATION_GATEWAY_ARCHITECTURE","ADAPTER_TRUST_PROFILE",
+  "DELEMAS_GATEWAY_ARCHITECTURE","ADAPTER_TRUST_PROFILE",
   ...roles.map(r=>"ADAPTER_ID_"+r.toUpperCase())];
  const previous=new Map(keys.map(k=>[k,process.env[k]]));
  t.after(()=>{
@@ -19,7 +19,7 @@ function nativeEnvironment(t:import("node:test").TestContext){
    else process.env[k]=v;
  });
  process.env.APPROVED_RUNNER_NATIVE_MCP="1";
- process.env.DELEGATION_GATEWAY_ARCHITECTURE="authority-only";
+ process.env.DELEMAS_GATEWAY_ARCHITECTURE="authority-only";
  process.env.ADAPTER_TRUST_PROFILE="evm";
  roles.forEach((r,i)=>process.env["ADAPTER_ID_"+r.toUpperCase()]=did(i+2));
 }
@@ -55,10 +55,10 @@ test("foreign or malformed native signer DID cannot impersonate a trusted card",
   /Trusted native A2A Agent Card signer DID mismatch/u);
  assert.throws(()=>cardDid("backend","did:ethr:wrong DID"),
   /Trusted native A2A Agent Card signer DID mismatch/u);
- process.env.DELEGATION_GATEWAY_ARCHITECTURE="legacy-signed-dag";
+ process.env.DELEMAS_GATEWAY_ARCHITECTURE="legacy-signed-dag";
  assert.throws(()=>cardDid("backend",did(2)),
   /Trusted native A2A Agent Card signer DID mismatch/u);
- process.env.DELEGATION_GATEWAY_ARCHITECTURE="authority-only";
+ process.env.DELEMAS_GATEWAY_ARCHITECTURE="authority-only";
  process.env.APPROVED_RUNNER_NATIVE_MCP="0";
  assert.throws(()=>cardDid("backend",did(2)),
   /Trusted native A2A Agent Card signer DID mismatch/u);

@@ -1831,25 +1831,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "delegation-adapter"
+name = "delemas-core-node"
 version = "0.1.0"
 dependencies = [
- "alloy",
  "ark-bn254",
  "delegation",
- "flate2",
- "josekit",
- "multibase",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "delegation-engineer-node"
-version = "0.1.0"
-dependencies = [
- "delegation-adapter",
  "napi",
  "napi-derive",
  "serde_json",

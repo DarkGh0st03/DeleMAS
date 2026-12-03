@@ -15,7 +15,7 @@ and private per-role wallets for Child DCs and VPs.
 
 The Rust authorization framework and the runtime integration share one Git history. Protected applications are separate repositories, imported into the local Gitea from the Engineer's GitHub account; none is part of this repository.
 
-Integration code lives under `poc/`; the Rust bridge lives under `services/` (`delegation-adapter` library, `delegation-engineer-node` and `delegation-core-node` Node-API addons).
+Integration code lives under `poc/`; the Rust bridge lives under `services/` (`delemas-adapter` library, `delemas-engineer-node` and `delemas-core-node` Node-API addons).
 
 ## ADR-002 — Build authorization boundaries before A2A and LLM behavior
 
@@ -47,7 +47,7 @@ Historically, OPA was integrated against a mock Gateway executor before connecti
 
 **Status:** Superseded by ADR-013 (no Adapter HTTP service; per-role wallets)
 
-The Delegation Adapter must not allow a caller to choose an arbitrary holder or issuer identity through request data.
+The DeleMAS adapter must not allow a caller to choose an arbitrary holder or issuer identity through request data.
 
 Each internal service is authenticated independently and mapped server-side to the identities and operations it may use.
 

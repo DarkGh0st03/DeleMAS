@@ -1,8 +1,8 @@
-# Rust delegation library (`delegation-adapter`)
+# Rust delegation library (`delemas-adapter`)
 
 Rust library that wraps the core `delegation` crate for the PoC. It is
 not a network service. It is linked only into the native Node-API addon
-`services/delegation-engineer-node`, which starts one `CryptoRuntime`
+`services/delemas-engineer-node`, which starts one `CryptoRuntime`
 per trusted process:
 
 - **Engineer core** (`ADAPTER_SIGNING_ROLE=engineer`): issues Root
@@ -33,7 +33,7 @@ only by their public DID.
 | Engineer | Root DC issuance; status changes of credentials it issued |
 | Orchestrator | Child DC issuance (subset of the Root); status of its Child DCs; its own VP |
 | Specialist agents | their own VP only |
-| Gateway | read-only status and Root inspection; VP verification runs in the Gateway's own public-only addon (`delegation-core-node`) |
+| Gateway | read-only status and Root inspection; VP verification runs in the Gateway's own public-only addon (`delemas-core-node`) |
 
 The signing identity is always chosen from the authenticated caller,
 never from the request body. Non-escalation, temporal capping,
@@ -68,5 +68,5 @@ by `deploy/bootstrap/setup.mjs`.
 ## Tests
 
 ```bash
-cargo test --manifest-path services/delegation-adapter/Cargo.toml --locked
+cargo test --manifest-path services/delemas-adapter/Cargo.toml --locked
 ```

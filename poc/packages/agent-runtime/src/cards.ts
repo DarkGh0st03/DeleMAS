@@ -73,7 +73,7 @@ export function agentDid(role: SpecializedAgentRole): string {
  */
 export function trustedSignerAgentDid(role: SpecializedAgentRole):string {
  if(process.env.APPROVED_RUNNER_NATIVE_MCP!=="1"||
-    process.env.DELEGATION_GATEWAY_ARCHITECTURE!=="authority-only")
+    process.env.DELEMAS_GATEWAY_ARCHITECTURE!=="authority-only")
   return agentDid(role);
  const configured=process.env["ADAPTER_ID_"+role.toUpperCase()];
  if(typeof configured!=="string"||
@@ -101,7 +101,7 @@ export function createSpecializedAgentCard(
   // with the DID in its immutable trusted registry and signed Child.
   const nativeDid=options.nativeSignerDid;
   if(nativeDid!==undefined&&(
-      process.env.DELEGATION_GATEWAY_ARCHITECTURE!=="authority-only"||
+      process.env.DELEMAS_GATEWAY_ARCHITECTURE!=="authority-only"||
       process.env.APPROVED_RUNNER_NATIVE_MCP!=="1"||
       nativeDid!==trustedSignerAgentDid(role)))
    throw Error("Trusted native A2A Agent Card signer DID mismatch");
@@ -129,7 +129,7 @@ export function createSpecializedAgentCard(
     ],
     provider: {
       organization: "Thesis PoC",
-      url: "https://github.com/DarkGh0st03/delegation"
+      url: "https://github.com/DarkGh0st03/DeleMAS"
     },
     version: "0.1.0",
     capabilities: {
@@ -210,7 +210,7 @@ export function createOwnerAdditionalSpecialistCard(
    url:`${baseUrl.replace(/\/+$/u,"")}/a2a/rest`,
    protocolBinding:"HTTP+JSON",tenant:"",protocolVersion:A2A_PROTOCOL_VERSION
   }],
-  provider:{organization:"Thesis PoC",url:"https://github.com/DarkGh0st03/delegation"},
+  provider:{organization:"Thesis PoC",url:"https://github.com/DarkGh0st03/DeleMAS"},
   version:"0.1.0",
   capabilities:{
    streaming:false,pushNotifications:false,extendedAgentCard:false,

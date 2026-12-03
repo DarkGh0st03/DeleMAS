@@ -185,12 +185,12 @@ export class GatewayControlledToolClient {
       throw new ControlledToolError("authorization_denied",
         "Signed CREATE Task cannot invoke a different repository operation");
     if(tool==="create_file"&&
-       (process.env.DELEGATION_GATEWAY_ARCHITECTURE==="authority-only"||
+       (process.env.DELEMAS_GATEWAY_ARCHITECTURE==="authority-only"||
         this.#trustedEffectStager!==undefined)&&
        (!(ownerCreate||mixedCreate)||
         !nativeCreateRoleAllowed||
         !this.#cryptoPresentation||
-        process.env.DELEGATION_GATEWAY_ARCHITECTURE!=="authority-only"||
+        process.env.DELEMAS_GATEWAY_ARCHITECTURE!=="authority-only"||
         process.env.APPROVED_RUNNER_NATIVE_MCP!=="1"))
       throw new ControlledToolError("authorization_denied",
         "Authority-only CREATE requires original native Child/Task and private MCP");

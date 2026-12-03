@@ -1,5 +1,7 @@
 # Phase 12C Final Reference Measurement Results
 
+> **Nota sul nome (03/12/2026).** Il progetto si chiama ora **DeleMAS** (repository `DarkGh0st03/DeleMAS`). Questo documento è un record storico: i nomi `delegation-*` (immagini, container, volumi, crate dei servizi) e le variabili `DELEGATION_*` citati sono quelli in uso al momento delle misure o delle verifiche. Oggi corrispondono a `delemas-*` e `DELEMAS_*`; le variabili `DELEGATION_*` impostabili nel `.env` restano accettate. Commit, PR ed esecuzioni CI citati sono nel repository archivio `DarkGh0st03/delegation`.
+
 This document records the **final hardened historical** repeated measurement campaign for the thesis PoC.
 
 > **Measurement scope.** Every value in this document was measured on framework checkpoint `cbadb5440db408d4047d4eb870a9fb231362414a`. The later `refactor/core-cleanup` code is not represented by these latency distributions or sample counts. The dataset remains valid historical evidence, but new performance claims for the refactored code require a new campaign.

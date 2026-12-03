@@ -1,5 +1,7 @@
 # Fase W — Risultati finali: Atomic Write-Set Publication
 
+> **Nota sul nome (03/12/2026).** Il progetto si chiama ora **DeleMAS** (repository `DarkGh0st03/DeleMAS`). Questo documento è un record storico: i nomi `delegation-*` (immagini, container, volumi, crate dei servizi) e le variabili `DELEGATION_*` citati sono quelli in uso al momento delle misure o delle verifiche. Oggi corrispondono a `delemas-*` e `DELEMAS_*`; le variabili `DELEGATION_*` impostabili nel `.env` restano accettate. Commit, PR ed esecuzioni CI citati sono nel repository archivio `DarkGh0st03/delegation`.
+
 **Branch:** `feature/batch-write-design`.
 - **Commit precedenti:** W0–W2 (`a63e422c`, `e151207d`, `c2bc17e2`, `c7fe03a1`) e W3 (`16d058bc`, `4bbb5c3d`).
 - **W4:** il commit che aggiunge questo file.

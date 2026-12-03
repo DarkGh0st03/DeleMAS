@@ -17,7 +17,7 @@ import {TrustedAuthorityOnlyCompletionObserver}
 const SHA="a".repeat(40);
 const ROLES=["backend","frontend","test","orchestrator"];
 async function fixture(t){
- const envNames=["GITHUB_ACTIONS","DELEGATION_GATEWAY_ARCHITECTURE",
+ const envNames=["GITHUB_ACTIONS","DELEMAS_GATEWAY_ARCHITECTURE",
   "APPROVED_RUNNER_NATIVE_MCP","ENGINEER_CORE_NATIVE_MODE",
   "ADAPTER_ENGINEER_NATIVE_SOCKET","ADAPTER_ADDITIONAL_SPECIALISTS",
   "ADAPTER_ID_REVIEWER","ADAPTER_CALLER_REVIEWER",
@@ -29,7 +29,7 @@ async function fixture(t){
    else process.env[key]=value;
  });
  process.env.GITHUB_ACTIONS="false";
- process.env.DELEGATION_GATEWAY_ARCHITECTURE="authority-only";
+ process.env.DELEMAS_GATEWAY_ARCHITECTURE="authority-only";
  process.env.APPROVED_RUNNER_NATIVE_MCP="1";
  process.env.ENGINEER_CORE_NATIVE_MODE="1";
  const root=await mkdtemp(join(tmpdir(),"r3827-private-"));

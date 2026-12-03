@@ -70,10 +70,10 @@ class ScriptedCreate extends BaseLlm{
  }
 }
 function nativeEnvironment(t:import("node:test").TestContext){
- const keys=["DELEGATION_GATEWAY_ARCHITECTURE","APPROVED_RUNNER_NATIVE_MCP",
+ const keys=["DELEMAS_GATEWAY_ARCHITECTURE","APPROVED_RUNNER_NATIVE_MCP",
   "ADAPTER_ENGINEER_NATIVE_SOCKET"];
  const previous=keys.map(k=>process.env[k]);
- process.env.DELEGATION_GATEWAY_ARCHITECTURE="authority-only";
+ process.env.DELEMAS_GATEWAY_ARCHITECTURE="authority-only";
  process.env.APPROVED_RUNNER_NATIVE_MCP="1";
  process.env.ADAPTER_ENGINEER_NATIVE_SOCKET="/tmp/r3841-offline-no-socket";
  const original=DelegationEvidenceHandler.prototype.createPresentation;

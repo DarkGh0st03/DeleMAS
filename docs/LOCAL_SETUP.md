@@ -1,4 +1,4 @@
-# Delegation in locale con Docker Compose
+# DeleMAS in locale con Docker Compose
 
 L'intero PoC si avvia con Docker. L'unico prerequisito è **Docker** (su Windows:
 Docker Desktop). Vale anche come documento di consegna per chi lavora sul codice,
@@ -44,9 +44,35 @@ Sono **attive per default**: quando uno specialista deve modificare o creare pi�
 file nello stesso passo, l'Orchestrator può delegare un solo Task write-set
 (da 2 a 8 scritture): una sola VP, un controllo OPA per ogni file e un unico
 commit pubblicato in modo atomico (tutti i file o nessuno). Per tornare al
-percorso a scrittura singola aggiungi `DELEGATION_BATCH_WRITES=0` al file `.env`
+percorso a scrittura singola aggiungi `DELEMAS_BATCH_WRITES=0` al file `.env`
 e riavvia (`docker compose down`, poi `docker compose up -d`). Dettagli:
 `docs/PHASE_W_BATCH_WRITE_DESIGN.md` e `docs/PHASE_W_RESULTS.md`.
+
+### Passaggio da `delegation` a DeleMAS (03/12/2026)
+
+Il progetto Compose si chiama ora `delemas`: immagini, container, reti e volumi
+hanno il prefisso `delemas-` invece di `delegation-`. Al primo avvio i volumi
+nuovi sono vuoti. Per conservare repository Gitea, chiavi, configurazione,
+sessioni e profili dell'app di prova, copia i dati dai volumi vecchi **una
+sola volta**, prima di avviare DeleMAS:
+
+```bash
+docker compose -p delegation down
+```
+
+```bash
+for v in config state staging gitea-data; do docker volume create delemas-$v; docker run --rm -v delegation-$v:/from:ro -v delemas-$v:/to alpine sh -c 'cp -a /from/. /to/'; done
+```
+
+```bash
+docker compose up -d --build
+```
+
+Le variabili `DELEGATION_*` già presenti nel `.env` (per esempio
+`DELEGATION_BATCH_WRITES`) restano accettate; i nomi nuovi sono `DELEMAS_*`.
+Quando DeleMAS funziona, i volumi e le immagini `delegation-*` si possono
+eliminare (`docker volume rm …`, `docker image rm …`): è un'operazione
+irreversibile.
 
 ## Architettura (tappa 1)
 
@@ -89,17 +115,17 @@ altri computer della rete.
 
 Immagini:
 
-- `delegation-chain` (da `deploy/Dockerfile`, target `chain`): Foundry 1.8.4 e
+- `delemas-chain` (da `deploy/Dockerfile`, target `chain`): Foundry 1.8.4 e
   `solc` 0.8.24 dalle release ufficiali, verificati con SHA-256; contratti
   compilati durante la build. Usata da `anvil` e `trust-bootstrap`.
-- `delegation-app` (target `app`): Node 22.15, dipendenze npm bloccate dai
+- `delemas-app` (target `app`): Node 22.15, dipendenze npm bloccate dai
   lockfile e i due moduli Rust nativi (emissione dell'Engineer, verifica del
   Gateway) compilati con Rust 1.99 e `Cargo.lock` bloccati.
 - `gitea/gitea:28.0.0` e `openpolicyagent/opa:1.21.1` da Docker Hub.
 
-Dati persistenti (volumi Docker): `delegation-config` (configurazione privata),
-`delegation-gitea-data` (repository Gitea), `delegation-state` (policy e
-richieste salvate dalla console), `delegation-staging` (profili dell'app di
+Dati persistenti (volumi Docker): `delemas-config` (configurazione privata),
+`delemas-gitea-data` (repository Gitea), `delemas-state` (policy e
+richieste salvate dalla console), `delemas-staging` (profili dell'app di
 prova e stato dei deploy). Anvil invece riparte da zero a ogni avvio e
 `trust-bootstrap` registra di nuovo i contratti. **Blockchain e app vanno
 sempre riavviate insieme**: all'avvio il core Rust dell'Engineer genera nuove
@@ -143,7 +169,7 @@ l'Engineer firma.
    branch `feature/<sessione>`), salvata come checkpoint firmato.
    Il Planner è Gemini (a pagamento, serve `GEMINI_API_KEY` nel file `.env`).
    La modalità gratuita senza IA descritta sotto esiste solo per i test
-   automatici e la sandbox (`DELEGATION_FREE_MODES=1`): la console non la offre.
+   automatici e la sandbox (`DELEMAS_FREE_MODES=1`): la console non la offre.
 2. **Revisione.** Nella finestra "Rivedi e approva i permessi" puoi solo
    **togliere** permessi, mai aggiungerne. Per firmare reinserisci la password:
    la console la passa al server di approvazione canonico della sessione
@@ -226,12 +252,13 @@ coinvolgendo solo quelli che servono: per una web app con solo codice server e
 interfaccia bastano Backend, Frontend e Test.
 
 Per vederli al lavoro ci sono due progetti di esempio, ciascuno nella sua
-repository GitHub: **campus-library**
-(https://github.com/DarkGh0st03/campus-library), una piccola web app con dati,
-README e Dockerfile, e **unit-convert**
-(https://github.com/DarkGh0st03/unit-convert), una libreria senza interfaccia.
-Si importano dalla console come le altre. Requisiti da provare su
-campus-library:
+repository GitHub: **delemas-demo-campus-library**
+(https://github.com/DarkGh0st03/delemas-demo-campus-library), una piccola web app
+con dati, README e Dockerfile, e **delemas-demo-unit-convert**
+(https://github.com/DarkGh0st03/delemas-demo-unit-convert), una libreria senza
+interfaccia. La IAM Console è in **delemas-demo-iam-console**
+(https://github.com/DarkGh0st03/delemas-demo-iam-console). Si importano dalla
+console come le altre. Requisiti da provare su delemas-demo-campus-library:
 
 - *Ogni libro deve avere un genere: aggiungilo ai dati, filtra i libri per
   genere nell'API (parametro `genre`), aggiungi un menu a tendina nella
@@ -251,9 +278,9 @@ che **tu** hai fatto il merge di una PR in Gitea):
 1. scarica da Gitea l'archivio di quel commit esatto (account `staging-deployer`,
    sola lettura su tutte le repository dell'organizzazione);
 2. esegue il comando di build in un container usa e getta e ne fa un'immagine
-   `delegation-staging/<repository>:<commit>`;
-3. sostituisce il container dell'app (`delegation-staging-<repository>`), sulla
-   rete separata `delegation-staging`: niente token, nessun accesso a Gitea, OPA
+   `delemas-staging/<repository>:<commit>`;
+3. sostituisce il container dell'app (`delemas-staging-<repository>`), sulla
+   rete separata `delemas-staging`: niente token, nessun accesso a Gitea, OPA
    o console; porta pubblicata solo su `127.0.0.1`;
 4. aspetta che l'app risponda. Se la nuova versione non parte rimette quella
    precedente; se la build fallisce la versione attiva non viene toccata.
@@ -277,7 +304,7 @@ agenti, così l'Engineer la guarda **prima** di decidere il merge:
    un'anteprima di quella PR (una per repository: vale la più recente);
 2. lo staging legge da Gitea lo stato della PR e il commit in testa al branch,
    lo costruisce con lo stesso profilo dell'app di prova e lo avvia in
-   `delegation-preview-<repository>` sulla stessa rete isolata, senza token,
+   `delemas-preview-<repository>` sulla stessa rete isolata, senza token,
    su `127.0.0.1:8901` e seguenti;
 3. nella scheda della Draft PR compare **Anteprima della PR ↗** (o lo stato
    della build, con l'errore passando il mouse);

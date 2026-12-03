@@ -1,7 +1,7 @@
 # Engineer core and role wallets (Node-API addon)
 
-Node-API addon (`delegation-engineer.node`) that runs the Rust
-`CryptoRuntime` of `services/delegation-adapter` inside trusted Node
+Node-API addon (`delemas-engineer.node`) that runs the Rust
+`CryptoRuntime` of `services/delemas-adapter` inside trusted Node
 processes started by the Engineer console. It exposes two entry points:
 
 | Function | Process | Holds | Serves |
@@ -15,7 +15,7 @@ Engineer console (trusted)
  ├── wallet: Orchestrator ── issue_child, create_presentation
  ├── wallet: backend / frontend / test / ... ── create_presentation
 Gateway
- └── delegation-core-node (public-only verifier: DID, EVM, status, accumulators)
+ └── delemas-core-node (public-only verifier: DID, EVM, status, accumulators)
 ```
 
 Private keys never leave the Rust runtime of their process. Sockets are
@@ -29,10 +29,10 @@ even with the Engineer token.
 Built inside the Docker image (`deploy/Dockerfile`). Manual Linux build:
 
 ```sh
-cargo build --release --manifest-path services/delegation-engineer-node/Cargo.toml
+cargo build --release --manifest-path services/delemas-engineer-node/Cargo.toml
 mkdir -p poc/packages/orchestrator-runtime/src/native
-cp services/delegation-engineer-node/target/release/libdelegation_engineer_node.so \
-  poc/packages/orchestrator-runtime/src/native/delegation-engineer.node
+cp services/delemas-engineer-node/target/release/libdelemas_engineer_node.so \
+  poc/packages/orchestrator-runtime/src/native/delemas-engineer.node
 ```
 
 ## Configuration
@@ -43,7 +43,7 @@ The console builds each process environment in
 - Engineer core: `ENGINEER_CORE_NATIVE_MODE=1`,
   `ADAPTER_SIGNING_ROLE=engineer`, `ADAPTER_ENGINEER_NATIVE_SOCKET`, the
   Engineer and Gateway caller tokens, the governance and Engineer EVM keys;
-- each wallet: `ADAPTER_SIGNING_ROLE=<role>`, `DELEGATION_WALLET_SOCKET`,
+- each wallet: `ADAPTER_SIGNING_ROLE=<role>`, `DELEMAS_WALLET_SOCKET`,
   that role's caller token and EVM key only.
 
 Both receive the public chain configuration (RPC URL, registry
@@ -52,7 +52,7 @@ addresses, DID scripts, `ADAPTER_PUBLIC_ARTIFACT_DIR`).
 ## Tests
 
 ```sh
-cargo test --manifest-path services/delegation-engineer-node/Cargo.toml --locked
+cargo test --manifest-path services/delemas-engineer-node/Cargo.toml --locked
 ```
 
 The Node tests in `poc/packages/orchestrator-runtime/test/trusted-engineer-*.test.ts`

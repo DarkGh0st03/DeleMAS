@@ -37,14 +37,14 @@ function workflow(){
  };
 }
 function fixture(t,opts={}){
- const keys=["DELEGATION_GATEWAY_ARCHITECTURE","APPROVED_RUNNER_NATIVE_MCP"];
+ const keys=["DELEMAS_GATEWAY_ARCHITECTURE","APPROVED_RUNNER_NATIVE_MCP"];
  const previous=new Map(keys.map(k=>[k,process.env[k]]));
  t.after(()=>{
   for(const [k,v] of previous){
    if(v===undefined)delete process.env[k]; else process.env[k]=v;
   }
  });
- process.env.DELEGATION_GATEWAY_ARCHITECTURE="authority-only";
+ process.env.DELEMAS_GATEWAY_ARCHITECTURE="authority-only";
  process.env.APPROVED_RUNNER_NATIVE_MCP="1";
  const events=[];let phase="planning";let signed=true;
  const gateway={};
@@ -203,9 +203,9 @@ test("shutdown racing signed review prevents later Root activation",async t=>{
 
 test("refuses legacy/no-native host before reading any signature",t=>{
  const f=fixture(t);
- process.env.DELEGATION_GATEWAY_ARCHITECTURE="legacy-signed-dag";
+ process.env.DELEMAS_GATEWAY_ARCHITECTURE="legacy-signed-dag";
  assert.throws(()=>f.handoff.runApprovedCanonical(),/already attempted/u);
- process.env.DELEGATION_GATEWAY_ARCHITECTURE="authority-only";
+ process.env.DELEMAS_GATEWAY_ARCHITECTURE="authority-only";
  process.env.APPROVED_RUNNER_NATIVE_MCP="0";
  assert.throws(()=>f.handoff.runApprovedCanonical(),/already attempted/u);
 });

@@ -326,9 +326,9 @@ test("an update identical to the file read in this Task is answered locally as n
 });
 
 test("Test CREATE invokes native owner stage and private VP only for exact test source",async()=>{
- const oldArchitecture=process.env.DELEGATION_GATEWAY_ARCHITECTURE;
+ const oldArchitecture=process.env.DELEMAS_GATEWAY_ARCHITECTURE;
  const oldNative=process.env.APPROVED_RUNNER_NATIVE_MCP;
- process.env.DELEGATION_GATEWAY_ARCHITECTURE="authority-only";
+ process.env.DELEMAS_GATEWAY_ARCHITECTURE="authority-only";
  process.env.APPROVED_RUNNER_NATIVE_MCP="1";
  try{
   const branch="feature/sample-change";
@@ -381,8 +381,8 @@ test("Test CREATE invokes native owner stage and private VP only for exact test 
   }
   assert.deepEqual(events,["prepare","owner_stage","private_vp","execute"]);
  }finally{
-  if(oldArchitecture===undefined)delete process.env.DELEGATION_GATEWAY_ARCHITECTURE;
-  else process.env.DELEGATION_GATEWAY_ARCHITECTURE=oldArchitecture;
+  if(oldArchitecture===undefined)delete process.env.DELEMAS_GATEWAY_ARCHITECTURE;
+  else process.env.DELEMAS_GATEWAY_ARCHITECTURE=oldArchitecture;
   if(oldNative===undefined)delete process.env.APPROVED_RUNNER_NATIVE_MCP;
   else process.env.APPROVED_RUNNER_NATIVE_MCP=oldNative;
  }

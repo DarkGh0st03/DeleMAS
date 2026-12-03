@@ -234,9 +234,9 @@ test("the console starts only Gemini sessions (free modes are test-only)", async
   const cookie = await login();
   const request = await (await call("POST", "/api/requests", {cookie,
     body: {repository: "sample-app", requirement: "Allow searching users by name"}})).json();
-  const previous = process.env.DELEGATION_FREE_MODES;
-  delete process.env.DELEGATION_FREE_MODES;
-  t.after(() => { if (previous !== undefined) process.env.DELEGATION_FREE_MODES = previous; });
+  const previous = process.env.DELEMAS_FREE_MODES;
+  delete process.env.DELEMAS_FREE_MODES;
+  t.after(() => { if (previous !== undefined) process.env.DELEMAS_FREE_MODES = previous; });
   const scripted = await call("POST", "/api/requests/" + request.request.id + "/planning",
     {cookie, body: {mode: "scripted"}});
   assert.equal(scripted.status, 400);
@@ -371,14 +371,14 @@ test("each native process gets only its own secrets: Engineer core and one walle
     "ANVIL_DEPLOYER_PRIVATE_KEY", "ROLE_EVM_PRIVATE_KEY_ENGINEER"]);
   assert.equal(core.ADAPTER_ID_BACKEND, local.ROLE_DID_BACKEND, "other roles are known by public DID");
   assert.ok(core.ADAPTER_ENGINEER_NATIVE_SOCKET.length <= 100);
-  for (const role of WALLET_ROLES) assert.match(core[`DELEGATION_WALLET_SOCKET_${role}`], /wallet-/u);
+  for (const role of WALLET_ROLES) assert.match(core[`DELEMAS_WALLET_SOCKET_${role}`], /wallet-/u);
 
   // Each wallet: ONLY its own EVM key and token; no governance key.
   for (const role of WALLET_ROLES) {
     const wallet = walletEnvironment({local, trust, anvilUrl: "http://anvil:8545", role});
     assert.equal(wallet.ADAPTER_SIGNING_ROLE, role.toLowerCase());
     assert.deepEqual(secretsIn(wallet), [`ADAPTER_CALLER_${role}`, `ROLE_EVM_PRIVATE_KEY_${role}`]);
-    assert.equal(wallet.DELEGATION_WALLET_SOCKET, core[`DELEGATION_WALLET_SOCKET_${role}`]);
+    assert.equal(wallet.DELEMAS_WALLET_SOCKET, core[`DELEMAS_WALLET_SOCKET_${role}`]);
     assert.equal(wallet.GOVERNANCE_PRIVATE_KEY, undefined);
   }
   assert.deepEqual(WALLET_ROLES, ["ORCHESTRATOR", "BACKEND", "FRONTEND", "DOCS", "DATA", "DEVOPS", "TEST"],

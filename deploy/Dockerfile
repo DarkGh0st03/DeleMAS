@@ -72,20 +72,20 @@ FROM ${RUST_IMAGE} AS rust-build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src src
-COPY services/delegation-adapter services/delegation-adapter
-COPY services/delegation-core-node services/delegation-core-node
-COPY services/delegation-engineer-node services/delegation-engineer-node
+COPY services/delemas-adapter services/delemas-adapter
+COPY services/delemas-core-node services/delemas-core-node
+COPY services/delemas-engineer-node services/delemas-engineer-node
 RUN --mount=type=secret,id=extra_ca,required=false \
     --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/services/delegation-core-node/target \
-    --mount=type=cache,target=/src/services/delegation-engineer-node/target \
+    --mount=type=cache,target=/src/services/delemas-core-node/target \
+    --mount=type=cache,target=/src/services/delemas-engineer-node/target \
     set -eu; \
     if [ -f /run/secrets/extra_ca ]; then export CARGO_HTTP_CAINFO=/run/secrets/extra_ca SSL_CERT_FILE=/run/secrets/extra_ca; fi; \
-    cargo build --release --locked --manifest-path services/delegation-engineer-node/Cargo.toml; \
-    cargo build --release --locked --manifest-path services/delegation-core-node/Cargo.toml; \
+    cargo build --release --locked --manifest-path services/delemas-engineer-node/Cargo.toml; \
+    cargo build --release --locked --manifest-path services/delemas-core-node/Cargo.toml; \
     mkdir -p /out; \
-    cp services/delegation-engineer-node/target/release/libdelegation_engineer_node.so /out/delegation-engineer.node; \
-    cp services/delegation-core-node/target/release/libdelegation_core_node.so /out/delegation-core.node
+    cp services/delemas-engineer-node/target/release/libdelemas_engineer_node.so /out/delemas-engineer.node; \
+    cp services/delemas-core-node/target/release/libdelemas_core_node.so /out/delemas-core.node
 
 # ------------------------------------------------------------------ app ----
 FROM ${NODE_IMAGE} AS app
@@ -101,10 +101,10 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     npm --prefix blockchain/did-client ci --ignore-scripts --no-audit --no-fund; \
     npm cache clean --force; \
     chown -R node:node poc blockchain
-COPY --from=rust-build --chown=node:node /out/delegation-engineer.node \
-     poc/packages/orchestrator-runtime/src/native/delegation-engineer.node
-COPY --from=rust-build --chown=node:node /out/delegation-core.node \
-     poc/apps/gateway/src/native/delegation-core.node
+COPY --from=rust-build --chown=node:node /out/delemas-engineer.node \
+     poc/packages/orchestrator-runtime/src/native/delemas-engineer.node
+COPY --from=rust-build --chown=node:node /out/delemas-core.node \
+     poc/apps/gateway/src/native/delemas-core.node
 # Mount points prepared with the runtime user as owner, so named volumes
 # initialised from this image are writable by uid 1000.
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker

@@ -212,7 +212,7 @@ W0 mostra che Gitea accetta un ChangeFiles di 8 × 2 MB, circa 21 MB di richiest
 | Evidence publisher/observer | ricevuta e osservazione per file, legate al commit comune e al `write_set_digest` |
 | `execute.ts` | ramo write-batch; invalidazione come R-F3 |
 | Client e strumento | `writeFiles(changes[])`, tool `write_files`; `update_file`/`create_file` nascosti quando attivo |
-| Console e modelli scripted | `enableBatchWrites`, `DELEGATION_BATCH_WRITES=0` per la baseline; piano scripted multi-scrittura; eventi `write_batch_id` e `batch_verification` (`performed` / `reused` / `reverified`) |
+| Console e modelli scripted | `enableBatchWrites`, `DELEMAS_BATCH_WRITES=0` per la baseline; piano scripted multi-scrittura; eventi `write_batch_id` e `batch_verification` (`performed` / `reused` / `reverified`) |
 | OPA | **invariata** |
 
 ## 4. Semantica di atomicità
@@ -295,7 +295,7 @@ Le modifiche sono pubblicate, ma il Task resta **non attestato**:
   - il Task di sola creazione con un `create_file` resta sul percorso attuale;
   - un write-set di sole creazioni (W ≥ 2, R = 0) è ammesso nel batch;
   - un write-set con almeno un update richiede la lettura di quel file nello stesso Task, come oggi.
-- **Interruttore della baseline:** `DELEGATION_BATCH_WRITES=0` disattiva il batch nella console, come `DELEGATION_BATCH_READS=0` per le letture. Con il batch disattivato il planner non propone Task con più scritture.
+- **Interruttore della baseline:** `DELEMAS_BATCH_WRITES=0` disattiva il batch nella console, come `DELEMAS_BATCH_READS=0` per le letture. Con il batch disattivato il planner non propone Task con più scritture.
 - **Riparazioni dopo un FAIL del Runner:** restano Task a scrittura singola (baseline) nella Fase W.
 - **Fase R:** invariata. Letture e scritture batch convivono nello stesso Task (1 VP di lettura + 1 VP di scrittura).
 
@@ -533,9 +533,9 @@ OPA non è modificato (non rieseguito localmente in questa sessione per l'assenz
 - owner A2A e owner remoto: riconoscono la forma write-set solo con `batchWritesEnabled` e richiedono lo stager nativo dello stesso proprietario (brand check).
 - proposer adattivo: con `batchWrites` propone Task write-set (≤ 8 scritture, ≤ 16 effetti); senza l'opzione il comportamento è invariato.
 - deployment canonico: `enableBatchWrites`, directory `writeSetIntent`/`writeSetReceipts`, verificatore del Gateway passato all'executor, route `prepare-write-batch`.
-- console e modelli scripted: opt-in `DELEGATION_BATCH_WRITES=1` (**default spento**); il piano scripted raggruppa gli elementi consecutivi dello stesso agente in Task write-set.
+- console e modelli scripted: opt-in `DELEMAS_BATCH_WRITES=1` (**default spento**); il piano scripted raggruppa gli elementi consecutivi dello stesso agente in Task write-set.
 
-**Compatibilità.** Con `DELEGATION_BATCH_WRITES` assente o diverso da `1` nessun componente cambia comportamento: il percorso a scrittura singola (baseline) e le letture batch della Fase R restano quelli già misurati. Le suite esistenti passano senza modifiche alle asserzioni.
+**Compatibilità.** Con `DELEMAS_BATCH_WRITES` assente o diverso da `1` nessun componente cambia comportamento: il percorso a scrittura singola (baseline) e le letture batch della Fase R restano quelli già misurati. Le suite esistenti passano senza modifiche alle asserzioni.
 
 **Osservabilità della seconda verifica.** L'executor misura la `verifyMultiple` rigorosa (`reverification_ms`, `performance.now()`). L'audit dell'Execute di pubblicazione registra `write_set_reverification_ms` e `provider_ms = max(0, elapsed − reverification_ms)`, così il costo crittografico non viene attribuito al provider. La console riporta `write_batch_id`, `batch_verification`, `reverification_ms`, `provider_ms` e `commit_sha`.
 
@@ -547,7 +547,7 @@ OPA non è modificato (non rieseguito localmente in questa sessione per l'assenz
 
 - proposer: 3 test (Task write-set accettato solo con `batchWrites`; forma write-set imposta; avanzamento con un Task write-set completato accettato solo con l'opzione).
 
-**Smoke E2E sullo stack reale** (scripted, nessuna IA; dettagli in `docs/experiments/phase-w-w3/`): con `DELEGATION_BATCH_WRITES=1` la sessione si completa con Draft PR; il Task backend pubblica 4 scritture con una VP e un commit esatto, seconda verifica 1540,8 ms separata dal `provider_ms`; nessun ref di staging residuo. Con l'opzione a `0` la stessa sessione segue il percorso baseline con letture batch della Fase R. Una sola esecuzione per variante: è uno smoke funzionale, non una misura. Lo smoke ha trovato due difetti, corretti prima delle esecuzioni riportate (directory write-set non create dalla console; operazione `write_set` rifiutata dal proposer nell'avanzamento).
+**Smoke E2E sullo stack reale** (scripted, nessuna IA; dettagli in `docs/experiments/phase-w-w3/`): con `DELEMAS_BATCH_WRITES=1` la sessione si completa con Draft PR; il Task backend pubblica 4 scritture con una VP e un commit esatto, seconda verifica 1540,8 ms separata dal `provider_ms`; nessun ref di staging residuo. Con l'opzione a `0` la stessa sessione segue il percorso baseline con letture batch della Fase R. Una sola esecuzione per variante: è uno smoke funzionale, non una misura. Lo smoke ha trovato due difetti, corretti prima delle esecuzioni riportate (directory write-set non create dalla console; operazione `write_set` rifiutata dal proposer nell'avanzamento).
 
 **Rimandato a W4:** revoca reale della Child tra staging e CAS; campagna sperimentale completa.
 
@@ -555,7 +555,7 @@ OPA non è modificato (non rieseguito localmente in questa sessione per l'assenz
 
 **Correzione preliminare (proposer adattivo).** Con `batchWrites` la regola generale del workflow non impone più "un file modificato per Task": chiede un Task per passo di uno specialista, con tutte le sue scritture (2–8) in un Task write-set, e mantiene il Task a scrittura singola per un solo file. Senza l'opzione il testo è identico a prima (test `write-set-proposer.test.mjs`, 4 test).
 
-**Hook sperimentale per la prova di revoca.** `TrustedAuthorityOnlyWriteSetExecutor` accetta `beforeStrictReverification`, invocato dopo lo staging verificato (P3–P4) e prima della seconda verifica (P5); dopo l'hook si ripetono tutti i controlli locali. Non è mai presente in un deployment normale: lo passa soltanto la console, nelle sessioni scripted con `DELEGATION_W4_PROBE=revoke|control`, come parametro in-process di `assembleCanonicalOperationalDeployment` (non dal manifest, non da un agente). È rifiutato in modalità standard. Riceve solo identificativi e una funzione che prova le route del Gateway dell'agente sul ref di staging.
+**Hook sperimentale per la prova di revoca.** `TrustedAuthorityOnlyWriteSetExecutor` accetta `beforeStrictReverification`, invocato dopo lo staging verificato (P3–P4) e prima della seconda verifica (P5); dopo l'hook si ripetono tutti i controlli locali. Non è mai presente in un deployment normale: lo passa soltanto la console, nelle sessioni scripted con `DELEMAS_W4_PROBE=revoke|control`, come parametro in-process di `assembleCanonicalOperationalDeployment` (non dal manifest, non da un agente). È rifiutato in modalità standard. Riceve solo identificativi e una funzione che prova le route del Gateway dell'agente sul ref di staging.
 
 **Revoca reale on-chain (decisione approvata: revoca della Root).** Il prodotto espone soltanto la revoca della Root da parte dell'Engineer; il wallet dell'Orchestrator non ha un'operazione di revoca della Child. La prova revoca quindi on-chain la **Root operativa**, antenata della Child, con il percorso reale dell'Engineer (`revokeRoot` → `update_credential_status` → `updateStatusList` su `IssuerRegistry`, Anvil). Va descritta come revoca dell'antenata della catena, non della Child. Nessuna modifica a core Rust, resolver DID o smart contract.
 
@@ -569,4 +569,4 @@ Risultati: `docs/experiments/phase-w-w4/` (`raw/security/`) e `docs/PHASE_W_RESU
 
 ## 16. Attivazione per default (dopo il merge della Fase W)
 
-Su richiesta dell'Engineer la Fase W è **attiva per default**: la console tratta ogni valore di `DELEGATION_BATCH_WRITES` diverso da `0` come attivo, e `compose.yaml` passa all'app `DELEGATION_BATCH_WRITES` con default `1`. `DELEGATION_BATCH_WRITES=0` (nel file `.env`) ripristina il percorso a scrittura singola, come `DELEGATION_BATCH_READS=0` per le letture. Il codice dei percorsi non cambia: le misure di W3/W4, eseguite con il valore esplicito `1` o `0`, restano valide. Le sezioni precedenti che parlano di opt-in descrivono lo stato al momento delle misure.
+Su richiesta dell'Engineer la Fase W è **attiva per default**: la console tratta ogni valore di `DELEMAS_BATCH_WRITES` diverso da `0` come attivo, e `compose.yaml` passa all'app `DELEMAS_BATCH_WRITES` con default `1`. `DELEMAS_BATCH_WRITES=0` (nel file `.env`) ripristina il percorso a scrittura singola, come `DELEMAS_BATCH_READS=0` per le letture. Il codice dei percorsi non cambia: le misure di W3/W4, eseguite con il valore esplicito `1` o `0`, restano valide. Le sezioni precedenti che parlano di opt-in descrivono lo stato al momento delle misure.

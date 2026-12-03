@@ -11,15 +11,15 @@ private-key code**.
 The Gateway always verifies VPs with this addon
 (the console sets `verifier_mode: "core-rust"`); there is no other verifier. The
 addon is built into the Docker image (`deploy/Dockerfile`) at
-`poc/apps/gateway/src/native/delegation-core.node`.
+`poc/apps/gateway/src/native/delemas-core.node`.
 
 Manual Linux build:
 
 ```sh
-cargo build --release --manifest-path services/delegation-core-node/Cargo.toml
+cargo build --release --manifest-path services/delemas-core-node/Cargo.toml
 mkdir -p poc/apps/gateway/src/native
-cp services/delegation-core-node/target/release/libdelegation_core_node.so \
-  poc/apps/gateway/src/native/delegation-core.node
+cp services/delemas-core-node/target/release/libdelemas_core_node.so \
+  poc/apps/gateway/src/native/delemas-core.node
 ```
 
 **Required public-only configuration for the Gateway runtime:**
@@ -60,7 +60,7 @@ itself.
 ## Tests and limitations
 
 ```sh
-cargo test --manifest-path services/delegation-core-node/Cargo.toml --locked
+cargo test --manifest-path services/delemas-core-node/Cargo.toml --locked
 ```
 
 The full signed-VP path (real VP, EVM status, wrong challenge, replay

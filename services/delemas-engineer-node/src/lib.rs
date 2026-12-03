@@ -16,12 +16,12 @@
 
 #![cfg(unix)]
 
-use delegation_adapter::auth::CallerRole;
-use delegation_adapter::config::AdapterConfig;
-use delegation_adapter::crypto::{
+use delemas_adapter::auth::CallerRole;
+use delemas_adapter::config::AdapterConfig;
+use delemas_adapter::crypto::{
     CryptoRuntime, IssueRootRequest, UpdateCredentialStatusRequest,
 };
-use delegation_adapter::engineer_native::NativeEngineerSocket;
+use delemas_adapter::engineer_native::NativeEngineerSocket;
 use napi::bindgen_prelude::AsyncTask;
 use napi::{Env, Error, Result, Status, Task};
 use napi_derive::napi;
@@ -184,7 +184,7 @@ pub fn start_role_wallet() -> Result<()> {
     if matches!(role.trim(), "" | "engineer" | "gateway") {
         return Err(denied());
     }
-    let socket_path = env::var("DELEGATION_WALLET_SOCKET").map_err(|_| denied())?;
+    let socket_path = env::var("DELEMAS_WALLET_SOCKET").map_err(|_| denied())?;
     if socket_path.is_empty() {
         return Err(denied());
     }

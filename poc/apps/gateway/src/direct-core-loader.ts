@@ -6,9 +6,9 @@
  * loaded from a fixed build artifact within this repository's Gateway
  * package; users cannot choose an arbitrary library path via HTTP or env.
  *
- * The real Node-API addon is built from services/delegation-core-node and
+ * The real Node-API addon is built from services/delemas-core-node and
  * reads independent DID/EVM/accumulator/status evidence. The deployment must
- * place its build artifact at ./native/delegation-core.node before startup.
+ * place its build artifact at ./native/delemas-core.node before startup.
  * Missing artifacts or unavailable trust material fail startup CLOSED; never
  * fall back to the HTTP issuing Adapter.
  */
@@ -61,7 +61,7 @@ export function loadDirectCoreRustVerifier(
 ):DirectCoreRustVerifier {
   let native:unknown;
   try{
-    native=requireNative("./native/delegation-core.node") as unknown;
+    native=requireNative("./native/delemas-core.node") as unknown;
   }catch{
     throw new Error(
       "Direct Rust Core verification is unavailable: trusted native addon not built; "+

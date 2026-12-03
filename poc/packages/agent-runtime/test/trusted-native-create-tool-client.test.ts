@@ -15,9 +15,9 @@ const commit="a".repeat(40),blob="b".repeat(40);
 const args={branch,path,content};
 const sha="req-r3841-create";
 function nativeEnvironment(t:import("node:test").TestContext){
- const names=["DELEGATION_GATEWAY_ARCHITECTURE","APPROVED_RUNNER_NATIVE_MCP"];
+ const names=["DELEMAS_GATEWAY_ARCHITECTURE","APPROVED_RUNNER_NATIVE_MCP"];
  const original=names.map(n=>process.env[n]);
- process.env.DELEGATION_GATEWAY_ARCHITECTURE="authority-only";
+ process.env.DELEMAS_GATEWAY_ARCHITECTURE="authority-only";
  process.env.APPROVED_RUNNER_NATIVE_MCP="1";
  t.after(()=>names.forEach((n,i)=>{
   if(original[i]===undefined)delete process.env[n];
@@ -122,7 +122,7 @@ for(const mode of ["no-mcp","wrong-owner-tool","test-role",
    ...(mode==="wrong-owner-tool"?{stagedTool:"update_file" as const}:{}),
    ...(mode==="test-role"?{role:"test" as const}:{})
   });
-  if(mode==="not-native-mode")process.env.DELEGATION_GATEWAY_ARCHITECTURE="legacy";
+  if(mode==="not-native-mode")process.env.DELEMAS_GATEWAY_ARCHITECTURE="legacy";
   if(mode==="not-native-signer")process.env.APPROVED_RUNNER_NATIVE_MCP="0";
   await assert.rejects(f.gateway.invoke("create_file",args),
    (e:unknown)=>e instanceof ControlledToolError&&

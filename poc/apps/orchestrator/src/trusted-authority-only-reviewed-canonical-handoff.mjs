@@ -34,7 +34,7 @@ function exact(x,keys){return object(x)&&
 function allowed(x,keys){return object(x)&&
  Object.keys(x).every(k=>keys.includes(k));}
 function liveNative(){
- return process.env.DELEGATION_GATEWAY_ARCHITECTURE==="authority-only"&&
+ return process.env.DELEMAS_GATEWAY_ARCHITECTURE==="authority-only"&&
   process.env.APPROVED_RUNNER_NATIVE_MCP==="1";
 }
 function validatedProof(proof,sessionId,baseRevision,planDigest,engineerDid){

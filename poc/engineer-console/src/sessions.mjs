@@ -11,7 +11,7 @@ import {createServer as createNetServer} from "node:net";
 import {randomBytes, generateKeyPairSync, createPrivateKey, createPublicKey} from "node:crypto";
 import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync, chmodSync} from "node:fs";
 import {join} from "node:path";
-import {readEnvFile} from "./env.mjs";
+import {readEnvFile, projectEnv} from "./env.mjs";
 import {MAX_PRELIMINARY_ROOT_SECONDS} from "../../packages/plan-contracts/src/planning-limits.mjs";
 import {projectProfileDigest, testSourceProfileOf} from "../../packages/plan-contracts/src/project-profile.mjs";
 import {APPLICATION_ROLES, SPECIALIST_ROLES, TEST_ROLE, roleEnvKey}
@@ -223,9 +223,9 @@ export class EngineerSessions {
     if (!approved.some(p => p.operation === "create_branch"))
       throw Error("Il permesso create_branch non è stato approvato: senza branch di lavoro non si può eseguire");
     const scripted = FREE_MODES.has(session.mode);
-    // Phase W: on by default; DELEGATION_BATCH_WRITES=0 restores the single-write
-    // baseline (as DELEGATION_BATCH_READS=0 does for the Phase R reads).
-    const batchWrites = process.env.DELEGATION_BATCH_WRITES !== "0";
+    // Phase W: on by default; DELEMAS_BATCH_WRITES=0 restores the single-write
+    // baseline (as DELEMAS_BATCH_READS=0 does for the Phase R reads).
+    const batchWrites = projectEnv("BATCH_WRITES") !== "0";
     const plan = simulatedExecutionPlan(approved, session.id, testSourceProfileOf(session.project_profile),
       {batchWrites: batchWrites && scripted});
     if (scripted && !plan.tasks.length)
@@ -267,7 +267,7 @@ export class EngineerSessions {
     // Engineer revokes the operational Root on-chain ("revoke"), or does not
     // ("control"); both record what the agent's own Gateway routes do with
     // the isolated staging ref. Never set in a normal session.
-    const probeMode = batchWrites && scripted ? process.env.DELEGATION_W4_PROBE : undefined;
+    const probeMode = batchWrites && scripted ? projectEnv("W4_PROBE") : undefined;
     let probed = false;
     const experimentWriteSetProbe = probeMode === "revoke" || probeMode === "control"
       ? async ctx => {
@@ -312,8 +312,8 @@ export class EngineerSessions {
         executionBudget: {maxDecisions: Math.min(childCount + 1, 25), maxVerifiedFailures},
         ...(createEnabled ? {enableNativeCreateFile: true} : {}),
         // Phase R: one VP for all signed reads of a Task (opt-out for the
-        // single-read baseline with DELEGATION_BATCH_READS=0).
-        ...(process.env.DELEGATION_BATCH_READS === "0" ? {} : {enableBatchReads: true}),
+        // single-read baseline with DELEMAS_BATCH_READS=0).
+        ...(projectEnv("BATCH_READS") === "0" ? {} : {enableBatchReads: true}),
         ...(batchWrites ? {enableBatchWrites: true} : {}),
         // The owner refuses a title with surrounding blanks: trim after cutting.
         draftTitle: ((scripted ? "[SIMULATA] " : "") +
@@ -730,8 +730,8 @@ export class EngineerSessions {
       model = new ScriptedPlannerModel({snapshotFiles: tree.files, snapshotDirectories: tree.directories,
         requirement: session.requirement, baseBranch: session.base_branch,
         // Benchmark-only override (Phase R E2E with up to 15 signed reads per Task).
-        fileLimit: /^(1[0-5]|[1-9])$/u.test(process.env.DELEGATION_SCRIPTED_PLAN_FILES ?? "")
-          ? Number(process.env.DELEGATION_SCRIPTED_PLAN_FILES) : 12});
+        fileLimit: /^(1[0-5]|[1-9])$/u.test(projectEnv("SCRIPTED_PLAN_FILES") ?? "")
+          ? Number(projectEnv("SCRIPTED_PLAN_FILES")) : 12});
       this.#log(session, "Planner: SIMULATO (nessuna IA, nessun costo)");
     }
 
@@ -780,7 +780,7 @@ export class EngineerSessions {
         projectProfileSha256: session.project_profile_sha256},
       projectTestSourceProfile: testSourceProfileOf(session.project_profile),
       baseBranch: session.base_branch,
-      ...(process.env.DELEGATION_BATCH_WRITES !== "0" ? {batchWritesEnabled: true} : {}),
+      ...(projectEnv("BATCH_WRITES") !== "0" ? {batchWritesEnabled: true} : {}),
       trustedAgentRegistry,
       credentials: this.#core.credentials,
       planningRevisions: revisions,

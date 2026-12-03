@@ -168,7 +168,7 @@ async function prepareOperationalRootReservation(authority,options){
 export async function createProtectedCanonicalOperationalProvision(
  authority,operational
 ){
- if(process.env.DELEGATION_GATEWAY_ARCHITECTURE!=="authority-only"||
+ if(process.env.DELEMAS_GATEWAY_ARCHITECTURE!=="authority-only"||
     process.env.APPROVED_RUNNER_NATIVE_MCP!=="1"||
     !exact(operational,["journalDirectory","orchestratorTokenFile",
     operational?.rootReservation===undefined?"reserveRoot":"rootReservation",

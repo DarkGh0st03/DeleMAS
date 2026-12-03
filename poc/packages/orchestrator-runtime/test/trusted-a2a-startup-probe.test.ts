@@ -143,12 +143,12 @@ test("verified Agent Card capability subset stays scoped to the declared role",a
 
 
 test("trusted startup probe matches each Agent Card to original native Rust role DID",async()=>{
- const names=["APPROVED_RUNNER_NATIVE_MCP","DELEGATION_GATEWAY_ARCHITECTURE",
+ const names=["APPROVED_RUNNER_NATIVE_MCP","DELEMAS_GATEWAY_ARCHITECTURE",
   "ADAPTER_TRUST_PROFILE",...ROLES.map(role=>"ADAPTER_ID_"+role.toUpperCase())];
  const prior=new Map(names.map(name=>[name,process.env[name]]));
  try{
   process.env.APPROVED_RUNNER_NATIVE_MCP="1";
-  process.env.DELEGATION_GATEWAY_ARCHITECTURE="authority-only";
+  process.env.DELEMAS_GATEWAY_ARCHITECTURE="authority-only";
   process.env.ADAPTER_TRUST_PROFILE="evm";
   const identities=Object.fromEntries(ROLES.map((role,i)=>[
    role,"did:ethr:0x7a69:0x"+String(i+2).padStart(40,"0")
