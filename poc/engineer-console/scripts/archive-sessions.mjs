@@ -43,7 +43,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     const {kept, archived} = archiveSessions({stateDir, keep});
     process.stdout.write(`Sessions kept: ${kept.length} (${kept.join(", ") || "none"})\n` +
-      `Sessioni archiviate in ${join(stateDir, "sessions-archive")}: ${archived.length}\n`);
+      `Sessions archived in ${join(stateDir, "sessions-archive")}: ${archived.length}\n`);
   } catch (error) {
     process.stderr.write("Error: " + error.message + "\nUsage: archive-sessions.mjs --keep 2\n");
     process.exit(1);
