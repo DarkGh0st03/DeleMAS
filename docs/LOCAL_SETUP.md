@@ -48,6 +48,22 @@ percorso a scrittura singola aggiungi `DELEMAS_BATCH_WRITES=0` al file `.env`
 e riavvia (`docker compose down`, poi `docker compose up -d`). Dettagli:
 `docs/PHASE_W_BATCH_WRITE_DESIGN.md` e `docs/PHASE_W_RESULTS.md`.
 
+### Ottimizzazioni opzionali e diagnostica
+
+Disattivate per default (comportamento originale). Si attivano aggiungendo la
+variabile al file `.env` e riavviando lo stack:
+
+| Variabile | Effetto |
+|---|---|
+| `DELEMAS_DID_RESOLVER=persistent` | un solo servizio di risoluzione DID, supervisionato, su socket privato con token; nessuna cache |
+| `DELEMAS_EVM_RECEIPT_POLL_MS=250` | intervallo di polling delle ricevute EVM (50–7000 ms); tutti i controlli invariati |
+| `DELEMAS_MCP_LIFECYCLE=session` | un worker MCP privato per wallet e sessione invece di uno per operazione |
+| `DELEMAS_A2A_POLL_INITIAL_MS`, `DELEMAS_A2A_POLL_MAX_MS` | polling A2A dell'Orchestrator (entrambe, 50 ≤ iniziale ≤ massimo ≤ 5000) |
+| `DELEMAS_AUTH_TIMING=1`, `DELEMAS_EXPERIMENT_TIMING=1` | righe di misura (nessun segreto, nessun effetto sulle decisioni) |
+
+Un valore non valido impedisce l'avvio. Dettagli, limiti e compromessi:
+`docs/OPTIMIZATIONS.md`.
+
 ### Passaggio da `delegation` a DeleMAS (03/12/2026)
 
 Il progetto Compose si chiama ora `delemas`: immagini, container, reti e volumi

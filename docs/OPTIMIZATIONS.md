@@ -1,0 +1,124 @@
+# Optimizations, diagnostics and instrumentation
+
+Overview of the optional optimizations and the diagnostic and measurement
+switches ported from the private development archive (see
+[`ARCHIVE_PORT_LOG.md`](ARCHIVE_PORT_LOG.md)). Every switch is trusted owner
+configuration: it is read from the environment of the trusted processes
+(`compose.yaml` passes it through to the `app` service, and the Runner for
+the timing switch). No agent, model, A2A message or request can select or
+change it.
+
+None of these switches changes the authorization semantics: the Rust
+verifier with its mandatory depth policy (see
+[`DELEGATION_DEPTH_POLICY.md`](DELEGATION_DEPTH_POLICY.md)), the Gateway
+admissions, OPA, the staging and publication protocol, the credential format
+and the cryptographic primitives are the same in every configuration.
+
+## Switches
+
+| Variable | Values | Default | Kind | Documentation |
+|---|---|---|---|---|
+| `DELEMAS_DID_RESOLVER` | `process`, `persistent` | `process` | performance | [`DID_RESOLVER_OPTIMIZATION.md`](DID_RESOLVER_OPTIMIZATION.md) |
+| `DELEMAS_EVM_RECEIPT_POLL_MS` | integer 50–7000 | unset (library default) | performance | [`EVM_RECEIPT_POLLING.md`](EVM_RECEIPT_POLLING.md) |
+| `DELEMAS_MCP_LIFECYCLE` | `per-operation`, `session` | `per-operation` | performance | [`MCP_SESSION_LIFECYCLE.md`](MCP_SESSION_LIFECYCLE.md) |
+| `DELEMAS_A2A_POLL_INITIAL_MS`, `DELEMAS_A2A_POLL_MAX_MS` | 50 ≤ initial ≤ max ≤ 5000 | unset (500 / 3000) | performance | below |
+| `DELEMAS_BATCH_READS`, `DELEMAS_BATCH_WRITES` | `0`, `1` | `1` | performance (pre-existing) | [`PHASE_R_BATCH_READ_DESIGN.md`](PHASE_R_BATCH_READ_DESIGN.md), [`PHASE_W_BATCH_WRITE_DESIGN.md`](PHASE_W_BATCH_WRITE_DESIGN.md) |
+| `DELEMAS_AUTH_TIMING` | `0`, `1` | `0` | measurement | below |
+| `DELEMAS_EXPERIMENT_TIMING` | `0`, `1` | `0` | measurement | below |
+| `DELEMAS_SECRET_PROBE` | `0`, `1` | `0` | validation (scripted models only) | below |
+| `DELEMAS_SCRIPTED_WRITE_PROBE`, `DELEMAS_SCRIPTED_WRITE_ORDER`, `DELEMAS_SCRIPTED_CHOICE_PROBE` | see below | unset | test knobs (scripted models only) | below |
+
+Invalid values of the performance switches refuse to start (fail-closed):
+an unknown resolver or MCP lifecycle, a polling interval out of range, or
+only one of the two A2A polling values.
+
+## Behaviour changes that are always on
+
+These are corrections, not switches:
+
+- **Specialist run end.** After the Task's terminal tool succeeds (`run_tests`,
+  or the write when the Task has no `run_tests`) the ADK run ends without the
+  unused report turn. Failures and non-terminal tools are unchanged; the Task
+  result is built from Gateway evidence, never from model text. With real
+  models this removes one model call per Task.
+- **Orchestrator prompt.** With write-sets enabled, the CREATE, EDIT and
+  multi-file rules agree with the WRITE-SET rule.
+- **Recoverable local `write_files` refusals.** The local checks run before
+  the Task's single write attempt is consumed; the attempt is then consumed
+  atomically before forwarding, so at most one write-set is forwarded per
+  Task. A Task completes after a recovered local refusal only if a later
+  Gateway-confirmed commit of the same Task published every refused path.
+  Real denials and uncertain outcomes after forwarding still fail the Task.
+- **Write-set canonical order.** The batch records, the presented items,
+  Execute and the strict reverification share one order (by resource).
+- **Distinct worker ports** and **named deployment refusals**
+  (`[check: <code>]` appended to the unchanged refusal message).
+- **Orchestrator choice denials** record the failed check and the redacted
+  proposal in the session data (diagnostics only).
+- **Model-call telemetry**: role and Task attribution, usage fields (missing
+  fields stay null) and an estimated cost at the dated list rate.
+
+## A2A polling
+
+`DELEMAS_A2A_POLL_INITIAL_MS` / `DELEMAS_A2A_POLL_MAX_MS` set how often the
+Orchestrator fetches the state of a delegated A2A Task (the interval grows by
+1.5× from the initial to the maximum value). Both must be set; the owner
+deployment refuses values outside 50 ≤ initial ≤ max ≤ 5000. Only the polling
+frequency changes, never the completion conditions or the deadline. In the
+development measurements the effect on end-to-end time was within noise.
+
+## Measurement switches
+
+- `DELEMAS_AUTH_TIMING=1`: one JSON line per Gateway verification
+  (`vc_verification_timing`: total, setup and per-component timings of the
+  native verifier: DID resolution, trust registry, accumulator material,
+  status list and anchor), per EVM transaction (`evm_tx_timing`) and per credential
+  operation (`credential_op_timing`).
+- `DELEMAS_EXPERIMENT_TIMING=1`: session timeline and monotonic offsets,
+  allow-listed Gateway metrics per decision (`gateway_timing`), Prepare
+  records, `credential_lifecycle_timing`, `native_crypto_ipc_timing`,
+  `mcp_crypto_timing` / `mcp_worker_timing`, `orchestrator_decision_timing`,
+  and `runner_phase_timing` in the Runner.
+
+Both are measurement only: no prompt, validation, budget, cryptographic or
+authorization change, and no credential, key, token, signature, presentation
+or source content in any line. Timing lines are never written inside an
+owner-private MCP stdio worker (its stdout is the protocol channel).
+
+**Reading the numbers.** Session wall time is a partition without overlaps.
+Durations of nested operations (MCP operations, native crypto IPC, Gateway
+verification inside a Task) are cumulative and nested: report them
+separately and never add them to wall-clock phases. The `provider_ms` of a
+`run_tests` decision is Runner time, not Gitea time. The strict second
+verification of a write-set is part of the publisher's `provider_ms`, not of
+the first `verification_ms`.
+
+## Validation switches (free scripted models only)
+
+- `DELEMAS_SECRET_PROBE=1`: the scripted models count markers of delegation
+  material (`hex_key`, `vc_credential`, `jwt`) in the request a real model
+  would receive and print only the counts (`secret_probe`).
+- `DELEMAS_SCRIPTED_WRITE_PROBE=unchanged_first`: the first `write_files` of
+  a write-set Task is one the local checks refuse; the next call is valid.
+- `DELEMAS_SCRIPTED_WRITE_ORDER=reverse`: write-sets are sent in reverse,
+  non-canonical order.
+- `DELEMAS_SCRIPTED_CHOICE_PROBE=duplicate_permission`: the first scripted
+  specialist choice repeats a permission (the owner must deny it).
+
+They have no effect with real models.
+
+## Defaults and proposal
+
+The port keeps every original default: the original behaviour is what runs
+unless the owner opts in. Proposal for discussion (not applied):
+
+| Switch | Proposed default | Reason | Cost or risk |
+|---|---|---|---|
+| `DELEMAS_EVM_RECEIPT_POLL_MS=250` | candidate for default-on | Removes a ~7 s wait per transaction on the local stack; every check unchanged | More receipt RPC requests; no benefit on a public chain, where block time dominates |
+| `DELEMAS_DID_RESOLVER=persistent` | candidate for default-on | ~0.5 s per resolution becomes ~12 ms; Gateway verification ~25× faster; no caching | A long-lived trusted process and an owner-private socket in the TCB |
+| `DELEMAS_MCP_LIFECYCLE=session` | keep opt-in | ~0.2 s per MCP operation after the first per wallet, ~59% of cumulative MCP time; small end-to-end effect with real models | Bearer in a child process for the session; ~75 MB per live worker |
+| A2A polling | keep defaults | No measurable end-to-end effect | — |
+| Measurement and validation switches | keep off | Diagnostics only | Larger logs and session records |
+
+A change of default is a deployment decision and would be recorded in
+`compose.yaml`, in this document and in the port log.

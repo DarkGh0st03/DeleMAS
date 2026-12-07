@@ -1,0 +1,1496 @@
+{
+ "branch": "port/experimental-improvements",
+ "image_sources": "394/394 tracked files under poc/, blockchain/did-client, deploy identical to HEAD; addons built from HEAD",
+ "e2e": [
+  {
+   "block": "opt-base",
+   "session": "FAIL-4",
+   "phase": "failed",
+   "decisions": 18,
+   "deny": 0,
+   "pr": false,
+   "total_s": 18.8,
+   "cleanup_s": 0.0,
+   "depth_by_agent": [
+    [
+     "data",
+     1
+    ],
+    [
+     "orchestrator",
+     0
+    ],
+    [
+     "test",
+     1
+    ]
+   ],
+   "verifications": 14,
+   "verify_total_ms_median": 49.0,
+   "did_ms_median": 9.2,
+   "mcp_ops": 18,
+   "mcp_lifecycles": [
+    "session"
+   ],
+   "mcp_reused": 15,
+   "mcp_ms_median": 6.6,
+   "tx": 2,
+   "tx_poll_ms": [
+    250
+   ],
+   "tx_receipt_ms_median": 252.1,
+   "secret_probe_requests": 31,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "opt-base",
+   "session": "REPAIR-3",
+   "phase": "completed",
+   "decisions": 15,
+   "deny": 0,
+   "pr": true,
+   "total_s": 14.8,
+   "cleanup_s": 0.21,
+   "depth_by_agent": [
+    [
+     "data",
+     1
+    ],
+    [
+     "orchestrator",
+     0
+    ],
+    [
+     "test",
+     1
+    ]
+   ],
+   "verifications": 12,
+   "verify_total_ms_median": 51.2,
+   "did_ms_median": 10.0,
+   "mcp_ops": 13,
+   "mcp_lifecycles": [
+    "session"
+   ],
+   "mcp_reused": 10,
+   "mcp_ms_median": 11.5,
+   "tx": 2,
+   "tx_poll_ms": [
+    250
+   ],
+   "tx_receipt_ms_median": 252.4,
+   "secret_probe_requests": 23,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "opt-base",
+   "session": "S1-1",
+   "phase": "completed",
+   "decisions": 11,
+   "deny": 0,
+   "pr": true,
+   "total_s": 9.7,
+   "cleanup_s": 0.32,
+   "depth_by_agent": [
+    [
+     "data",
+     1
+    ],
+    [
+     "orchestrator",
+     0
+    ],
+    [
+     "test",
+     1
+    ]
+   ],
+   "verifications": 9,
+   "verify_total_ms_median": 58.9,
+   "did_ms_median": 11.3,
+   "mcp_ops": 8,
+   "mcp_lifecycles": [
+    "session"
+   ],
+   "mcp_reused": 5,
+   "mcp_ms_median": 11.3,
+   "tx": 2,
+   "tx_poll_ms": [
+    250
+   ],
+   "tx_receipt_ms_median": 252.4,
+   "secret_probe_requests": 15,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "opt-base",
+   "session": "S3-2",
+   "phase": "completed",
+   "decisions": 27,
+   "deny": 0,
+   "pr": true,
+   "total_s": 16.6,
+   "cleanup_s": 0.11,
+   "depth_by_agent": [
+    [
+     "backend",
+     1
+    ],
+    [
+     "docs",
+     1
+    ],
+    [
+     "frontend",
+     1
+    ],
+    [
+     "orchestrator",
+     0
+    ],
+    [
+     "test",
+     1
+    ]
+   ],
+   "verifications": 15,
+   "verify_total_ms_median": 56.4,
+   "did_ms_median": 9.7,
+   "mcp_ops": 14,
+   "mcp_lifecycles": [
+    "session"
+   ],
+   "mcp_reused": 9,
+   "mcp_ms_median": 13.5,
+   "tx": 2,
+   "tx_poll_ms": [
+    250
+   ],
+   "tx_receipt_ms_median": 252.6,
+   "secret_probe_requests": 21,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "opt-base",
+   "session": "STOP-5",
+   "phase": "stopped",
+   "decisions": 4,
+   "deny": 0,
+   "pr": false,
+   "total_s": 6.5,
+   "cleanup_s": 0.0,
+   "depth_by_agent": [
+    [
+     "data",
+     1
+    ],
+    [
+     "orchestrator",
+     0
+    ]
+   ],
+   "verifications": 7,
+   "verify_total_ms_median": 50.1,
+   "did_ms_median": 9.7,
+   "mcp_ops": 6,
+   "mcp_lifecycles": [
+    "session"
+   ],
+   "mcp_reused": 3,
+   "mcp_ms_median": 96.3,
+   "tx": 2,
+   "tx_poll_ms": [
+    250
+   ],
+   "tx_receipt_ms_median": 252.5,
+   "secret_probe_requests": 11,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "opt-base",
+   "session": "W-S1",
+   "phase": "completed",
+   "decisions": 11,
+   "deny": 0,
+   "pr": true,
+   "total_s": 10.7,
+   "cleanup_s": 0.31,
+   "depth_by_agent": [
+    [
+     "data",
+     1
+    ],
+    [
+     "orchestrator",
+     0
+    ],
+    [
+     "test",
+     1
+    ]
+   ],
+   "verifications": 9,
+   "verify_total_ms_median": 49.4,
+   "did_ms_median": 10.0,
+   "mcp_ops": 8,
+   "mcp_lifecycles": [
+    "session"
+   ],
+   "mcp_reused": 5,
+   "mcp_ms_median": 11.1,
+   "tx": 10,
+   "tx_poll_ms": [
+    250
+   ],
+   "tx_receipt_ms_median": 252.1,
+   "secret_probe_requests": 15,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "opt-revoke",
+   "session": "S3-0",
+   "phase": "failed",
+   "decisions": 8,
+   "deny": 0,
+   "pr": false,
+   "total_s": 5.2,
+   "cleanup_s": 0.0,
+   "depth_by_agent": [
+    [
+     "frontend",
+     1
+    ],
+    [
+     "frontend",
+     null
+    ],
+    [
+     "orchestrator",
+     0
+    ]
+   ],
+   "verifications": 5,
+   "verify_total_ms_median": 45.6,
+   "did_ms_median": 10.6,
+   "mcp_ops": 3,
+   "mcp_lifecycles": [
+    "session"
+   ],
+   "mcp_reused": 1,
+   "mcp_ms_median": 207.7,
+   "tx": 10,
+   "tx_poll_ms": [
+    250
+   ],
+   "tx_receipt_ms_median": 252.4,
+   "secret_probe_requests": 7,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "opt-writeprobe",
+   "session": "S3-0",
+   "phase": "completed",
+   "decisions": 27,
+   "deny": 0,
+   "pr": true,
+   "total_s": 16.4,
+   "cleanup_s": 0.21,
+   "depth_by_agent": [
+    [
+     "backend",
+     1
+    ],
+    [
+     "docs",
+     1
+    ],
+    [
+     "frontend",
+     1
+    ],
+    [
+     "orchestrator",
+     0
+    ],
+    [
+     "test",
+     1
+    ]
+   ],
+   "verifications": 15,
+   "verify_total_ms_median": 60.2,
+   "did_ms_median": 10.7,
+   "mcp_ops": 14,
+   "mcp_lifecycles": [
+    "session"
+   ],
+   "mcp_reused": 9,
+   "mcp_ms_median": 12.0,
+   "tx": 8,
+   "tx_poll_ms": [
+    250
+   ],
+   "tx_receipt_ms_median": 252.6,
+   "secret_probe_requests": 25,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "orig-base",
+   "session": "FAIL-4",
+   "phase": "failed",
+   "decisions": 18,
+   "deny": 0,
+   "pr": false,
+   "total_s": 57.5,
+   "cleanup_s": 0.0,
+   "depth_by_agent": [
+    [
+     "data",
+     1
+    ],
+    [
+     "orchestrator",
+     0
+    ],
+    [
+     "test",
+     1
+    ]
+   ],
+   "verifications": 14,
+   "verify_total_ms_median": 1470.7,
+   "did_ms_median": 487.3,
+   "mcp_ops": 18,
+   "mcp_lifecycles": [
+    "per-operation"
+   ],
+   "mcp_reused": 0,
+   "mcp_ms_median": 206.8,
+   "tx": 2,
+   "tx_poll_ms": [
+    7000
+   ],
+   "tx_receipt_ms_median": 7002.1,
+   "secret_probe_requests": 31,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "orig-base",
+   "session": "REPAIR-3",
+   "phase": "completed",
+   "decisions": 15,
+   "deny": 0,
+   "pr": true,
+   "total_s": 41.6,
+   "cleanup_s": 6.93,
+   "depth_by_agent": [
+    [
+     "data",
+     1
+    ],
+    [
+     "orchestrator",
+     0
+    ],
+    [
+     "test",
+     1
+    ]
+   ],
+   "verifications": 12,
+   "verify_total_ms_median": 1456.2,
+   "did_ms_median": 493.7,
+   "mcp_ops": 13,
+   "mcp_lifecycles": [
+    "per-operation"
+   ],
+   "mcp_reused": 0,
+   "mcp_ms_median": 228.0,
+   "tx": 2,
+   "tx_poll_ms": [
+    7000
+   ],
+   "tx_receipt_ms_median": 7002.0,
+   "secret_probe_requests": 23,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "orig-base",
+   "session": "S1-1",
+   "phase": "completed",
+   "decisions": 11,
+   "deny": 0,
+   "pr": true,
+   "total_s": 32.8,
+   "cleanup_s": 7.09,
+   "depth_by_agent": [
+    [
+     "data",
+     1
+    ],
+    [
+     "orchestrator",
+     0
+    ],
+    [
+     "test",
+     1
+    ]
+   ],
+   "verifications": 9,
+   "verify_total_ms_median": 1451.6,
+   "did_ms_median": 480.8,
+   "mcp_ops": 8,
+   "mcp_lifecycles": [
+    "per-operation"
+   ],
+   "mcp_reused": 0,
+   "mcp_ms_median": 223.8,
+   "tx": 2,
+   "tx_poll_ms": [
+    7000
+   ],
+   "tx_receipt_ms_median": 7001.7,
+   "secret_probe_requests": 15,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "orig-base",
+   "session": "S3-2",
+   "phase": "completed",
+   "decisions": 27,
+   "deny": 0,
+   "pr": true,
+   "total_s": 50.3,
+   "cleanup_s": 7.05,
+   "depth_by_agent": [
+    [
+     "backend",
+     1
+    ],
+    [
+     "docs",
+     1
+    ],
+    [
+     "frontend",
+     1
+    ],
+    [
+     "orchestrator",
+     0
+    ],
+    [
+     "test",
+     1
+    ]
+   ],
+   "verifications": 15,
+   "verify_total_ms_median": 1502.7,
+   "did_ms_median": 494.7,
+   "mcp_ops": 14,
+   "mcp_lifecycles": [
+    "per-operation"
+   ],
+   "mcp_reused": 0,
+   "mcp_ms_median": 214.9,
+   "tx": 2,
+   "tx_poll_ms": [
+    7000
+   ],
+   "tx_receipt_ms_median": 7002.9,
+   "secret_probe_requests": 21,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "orig-base",
+   "session": "STOP-5",
+   "phase": "stopped",
+   "decisions": 1,
+   "deny": 0,
+   "pr": false,
+   "total_s": 15.4,
+   "cleanup_s": 0.0,
+   "depth_by_agent": [
+    [
+     "orchestrator",
+     0
+    ]
+   ],
+   "verifications": 1,
+   "verify_total_ms_median": 966.1,
+   "did_ms_median": 476.4,
+   "mcp_ops": 0,
+   "mcp_lifecycles": [],
+   "mcp_reused": 0,
+   "mcp_ms_median": null,
+   "tx": 2,
+   "tx_poll_ms": [
+    7000
+   ],
+   "tx_receipt_ms_median": 7002.2,
+   "secret_probe_requests": 2,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "orig-base",
+   "session": "W-S1",
+   "phase": "completed",
+   "decisions": 11,
+   "deny": 0,
+   "pr": true,
+   "total_s": 47.7,
+   "cleanup_s": 7.1,
+   "depth_by_agent": [
+    [
+     "data",
+     1
+    ],
+    [
+     "orchestrator",
+     0
+    ],
+    [
+     "test",
+     1
+    ]
+   ],
+   "verifications": 9,
+   "verify_total_ms_median": 1425.1,
+   "did_ms_median": 489.3,
+   "mcp_ops": 8,
+   "mcp_lifecycles": [
+    "per-operation"
+   ],
+   "mcp_reused": 0,
+   "mcp_ms_median": 199.0,
+   "tx": 10,
+   "tx_poll_ms": [
+    7000
+   ],
+   "tx_receipt_ms_median": 7002.8,
+   "secret_probe_requests": 15,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "orig-revoke",
+   "session": "S3-0",
+   "phase": "failed",
+   "decisions": 8,
+   "deny": 0,
+   "pr": false,
+   "total_s": 40.6,
+   "cleanup_s": 0.0,
+   "depth_by_agent": [
+    [
+     "frontend",
+     1
+    ],
+    [
+     "frontend",
+     null
+    ],
+    [
+     "orchestrator",
+     0
+    ]
+   ],
+   "verifications": 5,
+   "verify_total_ms_median": 1002.8,
+   "did_ms_median": 486.2,
+   "mcp_ops": 3,
+   "mcp_lifecycles": [
+    "per-operation"
+   ],
+   "mcp_reused": 0,
+   "mcp_ms_median": 220.6,
+   "tx": 9,
+   "tx_poll_ms": [
+    7000
+   ],
+   "tx_receipt_ms_median": 7003.2,
+   "secret_probe_requests": 7,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  },
+  {
+   "block": "orig-writeprobe",
+   "session": "S3-0",
+   "phase": "completed",
+   "decisions": 27,
+   "deny": 0,
+   "pr": true,
+   "total_s": 67.8,
+   "cleanup_s": 7.11,
+   "depth_by_agent": [
+    [
+     "backend",
+     1
+    ],
+    [
+     "docs",
+     1
+    ],
+    [
+     "frontend",
+     1
+    ],
+    [
+     "orchestrator",
+     0
+    ],
+    [
+     "test",
+     1
+    ]
+   ],
+   "verifications": 15,
+   "verify_total_ms_median": 1499.5,
+   "did_ms_median": 500.1,
+   "mcp_ops": 14,
+   "mcp_lifecycles": [
+    "per-operation"
+   ],
+   "mcp_reused": 0,
+   "mcp_ms_median": 221.3,
+   "tx": 11,
+   "tx_poll_ms": [
+    7000
+   ],
+   "tx_receipt_ms_median": 7002.9,
+   "secret_probe_requests": 25,
+   "secret_hits": {
+    "hex_key": 0,
+    "vc_credential": 0,
+    "jwt": 0
+   }
+  }
+ ],
+ "resolver_fault": {
+  "after-resolver-kill": {
+   "phase": "completed",
+   "decisions": 11,
+   "deny": 0,
+   "pr": true
+  },
+  "resolver-frozen": {
+   "phase": "failed",
+   "decisions": 1,
+   "deny": 1,
+   "pr": false
+  },
+  "after-resume": {
+   "phase": "completed",
+   "decisions": 11,
+   "deny": 0,
+   "pr": true
+  }
+ },
+ "depth_probe_real_addon": {
+  "process": [
+   {
+    "label": "PoC policy derived from the roster (Gateway JSON)",
+    "expected": "ACCEPT",
+    "outcome": "ACCEPT depth=0",
+    "ok": true
+   },
+   {
+    "label": "max_depth 0, no role entries",
+    "expected": "ACCEPT",
+    "outcome": "ACCEPT depth=0",
+    "ok": true
+   },
+   {
+    "label": "Orchestrator configured at exact depth 1 (role mismatch, within max 1)",
+    "expected": "REJECT",
+    "outcome": "REJECT",
+    "ok": true
+   },
+   {
+    "label": "Orchestrator not listed, unlisted presenters denied",
+    "expected": "REJECT",
+    "outcome": "REJECT",
+    "ok": true
+   },
+   {
+    "label": "Empty policy {} (unbounded)",
+    "expected": "REJECT",
+    "outcome": "REJECT",
+    "ok": true
+   },
+   {
+    "label": "Malformed policy",
+    "expected": "REJECT",
+    "outcome": "REJECT",
+    "ok": true
+   },
+   {
+    "label": "Missing policy (empty string)",
+    "expected": "REJECT",
+    "outcome": "REJECT",
+    "ok": true
+   },
+   {
+    "label": "DirectCoreRustVerifier, roster maps this DID to a depth-1 role",
+    "expected": "REJECT",
+    "outcome": "REJECT",
+    "ok": true
+   },
+   {
+    "label": "DirectCoreRustVerifier, correct roster, presenter orchestrator",
+    "expected": "ACCEPT",
+    "outcome": "ACCEPT depth=0",
+    "ok": true
+   }
+  ],
+  "persistent": [
+   {
+    "label": "PoC policy derived from the roster (Gateway JSON)",
+    "expected": "ACCEPT",
+    "outcome": "ACCEPT depth=0",
+    "ok": true
+   },
+   {
+    "label": "max_depth 0, no role entries",
+    "expected": "ACCEPT",
+    "outcome": "ACCEPT depth=0",
+    "ok": true
+   },
+   {
+    "label": "Orchestrator configured at exact depth 1 (role mismatch, within max 1)",
+    "expected": "REJECT",
+    "outcome": "REJECT",
+    "ok": true
+   },
+   {
+    "label": "Orchestrator not listed, unlisted presenters denied",
+    "expected": "REJECT",
+    "outcome": "REJECT",
+    "ok": true
+   },
+   {
+    "label": "Empty policy {} (unbounded)",
+    "expected": "REJECT",
+    "outcome": "REJECT",
+    "ok": true
+   },
+   {
+    "label": "Malformed policy",
+    "expected": "REJECT",
+    "outcome": "REJECT",
+    "ok": true
+   },
+   {
+    "label": "Missing policy (empty string)",
+    "expected": "REJECT",
+    "outcome": "REJECT",
+    "ok": true
+   },
+   {
+    "label": "DirectCoreRustVerifier, roster maps this DID to a depth-1 role",
+    "expected": "REJECT",
+    "outcome": "REJECT",
+    "ok": true
+   },
+   {
+    "label": "DirectCoreRustVerifier, correct roster, presenter orchestrator",
+    "expected": "ACCEPT",
+    "outcome": "ACCEPT depth=0",
+    "ok": true
+   }
+  ]
+ },
+ "resolver_bench": {
+  "reps": 30,
+  "dids": 3,
+  "mismatches": 0,
+  "service_cold_ready_ms": 179.61,
+  "service_first_request_ms": 42.93,
+  "median_ms": {
+   "original": 508.74,
+   "service": 12.46,
+   "inproc": 10.73,
+   "ipc_overhead": 1.31
+  }
+ },
+ "mcp_micro": {
+  "reps": 3,
+  "rows": [
+   {
+    "mode": "per-operation",
+    "n": 1,
+    "wall_ms_median": 189.3,
+    "warm_op_ms_median": null,
+    "peak_rss_mb_median": 76
+   },
+   {
+    "mode": "session",
+    "n": 1,
+    "wall_ms_median": 167.8,
+    "warm_op_ms_median": null,
+    "peak_rss_mb_median": 76
+   },
+   {
+    "mode": "per-operation",
+    "n": 5,
+    "wall_ms_median": 951.5,
+    "warm_op_ms_median": 200.11,
+    "peak_rss_mb_median": 80
+   },
+   {
+    "mode": "session",
+    "n": 5,
+    "wall_ms_median": 188.4,
+    "warm_op_ms_median": 1.77,
+    "peak_rss_mb_median": 80
+   },
+   {
+    "mode": "per-operation",
+    "n": 10,
+    "wall_ms_median": 1833.8,
+    "warm_op_ms_median": 184.87,
+    "peak_rss_mb_median": 80
+   },
+   {
+    "mode": "session",
+    "n": 10,
+    "wall_ms_median": 227.5,
+    "warm_op_ms_median": 1.59,
+    "peak_rss_mb_median": 78
+   },
+   {
+    "mode": "per-operation",
+    "n": 25,
+    "wall_ms_median": 4806.1,
+    "warm_op_ms_median": 179.93,
+    "peak_rss_mb_median": 80
+   },
+   {
+    "mode": "session",
+    "n": 25,
+    "wall_ms_median": 232.8,
+    "warm_op_ms_median": 0.99,
+    "peak_rss_mb_median": 80
+   },
+   {
+    "mode": "per-operation",
+    "n": 50,
+    "wall_ms_median": 9415.0,
+    "warm_op_ms_median": 189.9,
+    "peak_rss_mb_median": 81
+   },
+   {
+    "mode": "session",
+    "n": 50,
+    "wall_ms_median": 262.3,
+    "warm_op_ms_median": 0.88,
+    "peak_rss_mb_median": 81
+   },
+   {
+    "mode": "per-operation",
+    "n": 100,
+    "wall_ms_median": 19308.5,
+    "warm_op_ms_median": 195.5,
+    "peak_rss_mb_median": 81
+   },
+   {
+    "mode": "session",
+    "n": 100,
+    "wall_ms_median": 329.9,
+    "warm_op_ms_median": 0.88,
+    "peak_rss_mb_median": 80
+   },
+   {
+    "mode": "per-operation",
+    "n": 200,
+    "wall_ms_median": 38312.3,
+    "warm_op_ms_median": 186.07,
+    "peak_rss_mb_median": 81
+   },
+   {
+    "mode": "session",
+    "n": 200,
+    "wall_ms_median": 421.8,
+    "warm_op_ms_median": 0.77,
+    "peak_rss_mb_median": 85
+   }
+  ],
+  "process_count_check": [
+   {
+    "mode": "per-operation",
+    "n": 1,
+    "processes": 1,
+    "left_after_close": 0
+   },
+   {
+    "mode": "session",
+    "n": 1,
+    "processes": 1,
+    "left_after_close": 0
+   },
+   {
+    "mode": "per-operation",
+    "n": 5,
+    "processes": 5,
+    "left_after_close": 0
+   },
+   {
+    "mode": "session",
+    "n": 5,
+    "processes": 1,
+    "left_after_close": 0
+   },
+   {
+    "mode": "per-operation",
+    "n": 10,
+    "processes": 10,
+    "left_after_close": 0
+   },
+   {
+    "mode": "session",
+    "n": 10,
+    "processes": 1,
+    "left_after_close": 0
+   },
+   {
+    "mode": "per-operation",
+    "n": 25,
+    "processes": 25,
+    "left_after_close": 0
+   },
+   {
+    "mode": "session",
+    "n": 25,
+    "processes": 1,
+    "left_after_close": 0
+   },
+   {
+    "mode": "per-operation",
+    "n": 50,
+    "processes": 50,
+    "left_after_close": 0
+   },
+   {
+    "mode": "session",
+    "n": 50,
+    "processes": 1,
+    "left_after_close": 0
+   },
+   {
+    "mode": "per-operation",
+    "n": 100,
+    "processes": 100,
+    "left_after_close": 0
+   },
+   {
+    "mode": "session",
+    "n": 100,
+    "processes": 1,
+    "left_after_close": 0
+   },
+   {
+    "mode": "per-operation",
+    "n": 200,
+    "processes": 200,
+    "left_after_close": 0
+   },
+   {
+    "mode": "session",
+    "n": 200,
+    "processes": 1,
+    "left_after_close": 0
+   }
+  ]
+ },
+ "multi_permission_in_memory": {
+  "MPB_N": 128,
+  "reps": 10,
+  "trials": 480,
+  "all_ok_at_expected_depth": true,
+  "rows": [
+   {
+    "config": "child",
+    "mode": "multi",
+    "k": 1,
+    "verify_ms_median": 6.6
+   },
+   {
+    "config": "child",
+    "mode": "multi",
+    "k": 2,
+    "verify_ms_median": 9.6
+   },
+   {
+    "config": "child",
+    "mode": "multi",
+    "k": 5,
+    "verify_ms_median": 21.7
+   },
+   {
+    "config": "child",
+    "mode": "multi",
+    "k": 10,
+    "verify_ms_median": 36.6
+   },
+   {
+    "config": "child",
+    "mode": "multi",
+    "k": 15,
+    "verify_ms_median": 49.0
+   },
+   {
+    "config": "child",
+    "mode": "multi",
+    "k": 32,
+    "verify_ms_median": 109.3
+   },
+   {
+    "config": "child",
+    "mode": "multi",
+    "k": 64,
+    "verify_ms_median": 206.4
+   },
+   {
+    "config": "child",
+    "mode": "multi",
+    "k": 128,
+    "verify_ms_median": 409.3
+   },
+   {
+    "config": "child",
+    "mode": "single",
+    "k": 1,
+    "verify_ms_median": 8.5
+   },
+   {
+    "config": "child",
+    "mode": "single",
+    "k": 2,
+    "verify_ms_median": 13.5
+   },
+   {
+    "config": "child",
+    "mode": "single",
+    "k": 5,
+    "verify_ms_median": 33.2
+   },
+   {
+    "config": "child",
+    "mode": "single",
+    "k": 10,
+    "verify_ms_median": 66.1
+   },
+   {
+    "config": "child",
+    "mode": "single",
+    "k": 15,
+    "verify_ms_median": 112.3
+   },
+   {
+    "config": "child",
+    "mode": "single",
+    "k": 32,
+    "verify_ms_median": 217.8
+   },
+   {
+    "config": "child",
+    "mode": "single",
+    "k": 64,
+    "verify_ms_median": 450.0
+   },
+   {
+    "config": "child",
+    "mode": "single",
+    "k": 128,
+    "verify_ms_median": 897.5
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "multi",
+    "k": 1,
+    "verify_ms_median": 6.6
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "multi",
+    "k": 2,
+    "verify_ms_median": 12.0
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "multi",
+    "k": 5,
+    "verify_ms_median": 19.3
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "multi",
+    "k": 10,
+    "verify_ms_median": 34.3
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "multi",
+    "k": 15,
+    "verify_ms_median": 49.4
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "multi",
+    "k": 32,
+    "verify_ms_median": 107.3
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "multi",
+    "k": 64,
+    "verify_ms_median": 266.3
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "multi",
+    "k": 128,
+    "verify_ms_median": 457.5
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "single",
+    "k": 1,
+    "verify_ms_median": 6.9
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "single",
+    "k": 2,
+    "verify_ms_median": 14.7
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "single",
+    "k": 5,
+    "verify_ms_median": 34.1
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "single",
+    "k": 10,
+    "verify_ms_median": 80.6
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "single",
+    "k": 15,
+    "verify_ms_median": 109.9
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "single",
+    "k": 32,
+    "verify_ms_median": 247.6
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "single",
+    "k": 64,
+    "verify_ms_median": 489.8
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "single",
+    "k": 128,
+    "verify_ms_median": 1011.3
+   },
+   {
+    "config": "root",
+    "mode": "multi",
+    "k": 1,
+    "verify_ms_median": 4.3
+   },
+   {
+    "config": "root",
+    "mode": "multi",
+    "k": 2,
+    "verify_ms_median": 6.1
+   },
+   {
+    "config": "root",
+    "mode": "multi",
+    "k": 5,
+    "verify_ms_median": 11.6
+   },
+   {
+    "config": "root",
+    "mode": "multi",
+    "k": 10,
+    "verify_ms_median": 19.6
+   },
+   {
+    "config": "root",
+    "mode": "multi",
+    "k": 15,
+    "verify_ms_median": 30.7
+   },
+   {
+    "config": "root",
+    "mode": "multi",
+    "k": 32,
+    "verify_ms_median": 59.0
+   },
+   {
+    "config": "root",
+    "mode": "multi",
+    "k": 64,
+    "verify_ms_median": 118.8
+   },
+   {
+    "config": "root",
+    "mode": "multi",
+    "k": 128,
+    "verify_ms_median": 228.1
+   },
+   {
+    "config": "root",
+    "mode": "single",
+    "k": 1,
+    "verify_ms_median": 4.5
+   },
+   {
+    "config": "root",
+    "mode": "single",
+    "k": 2,
+    "verify_ms_median": 9.1
+   },
+   {
+    "config": "root",
+    "mode": "single",
+    "k": 5,
+    "verify_ms_median": 18.9
+   },
+   {
+    "config": "root",
+    "mode": "single",
+    "k": 10,
+    "verify_ms_median": 44.2
+   },
+   {
+    "config": "root",
+    "mode": "single",
+    "k": 15,
+    "verify_ms_median": 65.6
+   },
+   {
+    "config": "root",
+    "mode": "single",
+    "k": 32,
+    "verify_ms_median": 122.5
+   },
+   {
+    "config": "root",
+    "mode": "single",
+    "k": 64,
+    "verify_ms_median": 271.0
+   },
+   {
+    "config": "root",
+    "mode": "single",
+    "k": 128,
+    "verify_ms_median": 514.6
+   }
+  ],
+  "negatives": {
+   "required_not_delegated:rejected": 27,
+   "operation_escalation:rejected": 27,
+   "unheld_permission_requested:rejected": 27,
+   "forged_permission_reused_witness:rejected": 27,
+   "wrong_challenge:rejected": 27,
+   "revoked_root:rejected": 27,
+   "control_valid_batch:accepted": 27,
+   "required_not_disclosed:rejected": 18,
+   "witness_swap:rejected": 18,
+   "batch_over_128:rejected": 9,
+   "revoked_child:rejected": 18
+  }
+ },
+ "multi_permission_evm": {
+  "MPB_N": 16,
+  "reps": 3,
+  "did_resolver": "process",
+  "trials": 72,
+  "all_ok": true,
+  "rows": [
+   {
+    "config": "child",
+    "mode": "multi",
+    "k": 1,
+    "verify_ms_median": 1568.0
+   },
+   {
+    "config": "child",
+    "mode": "multi",
+    "k": 5,
+    "verify_ms_median": 1494.1
+   },
+   {
+    "config": "child",
+    "mode": "multi",
+    "k": 15,
+    "verify_ms_median": 1547.4
+   },
+   {
+    "config": "child",
+    "mode": "single",
+    "k": 1,
+    "verify_ms_median": 1440.3
+   },
+   {
+    "config": "child",
+    "mode": "single",
+    "k": 5,
+    "verify_ms_median": 7231.8
+   },
+   {
+    "config": "child",
+    "mode": "single",
+    "k": 15,
+    "verify_ms_median": 22366.0
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "multi",
+    "k": 1,
+    "verify_ms_median": 1500.8
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "multi",
+    "k": 5,
+    "verify_ms_median": 1574.3
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "multi",
+    "k": 15,
+    "verify_ms_median": 1643.3
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "single",
+    "k": 1,
+    "verify_ms_median": 1538.6
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "single",
+    "k": 5,
+    "verify_ms_median": 7492.6
+   },
+   {
+    "config": "child_dirscope",
+    "mode": "single",
+    "k": 15,
+    "verify_ms_median": 22313.0
+   },
+   {
+    "config": "root",
+    "mode": "multi",
+    "k": 1,
+    "verify_ms_median": 962.3
+   },
+   {
+    "config": "root",
+    "mode": "multi",
+    "k": 5,
+    "verify_ms_median": 1041.8
+   },
+   {
+    "config": "root",
+    "mode": "multi",
+    "k": 15,
+    "verify_ms_median": 1028.7
+   },
+   {
+    "config": "root",
+    "mode": "single",
+    "k": 1,
+    "verify_ms_median": 997.1
+   },
+   {
+    "config": "root",
+    "mode": "single",
+    "k": 5,
+    "verify_ms_median": 4991.5
+   },
+   {
+    "config": "root",
+    "mode": "single",
+    "k": 15,
+    "verify_ms_median": 14829.6
+   }
+  ],
+  "negatives": {
+   "required_not_delegated:rejected": 3,
+   "wrong_challenge:rejected": 3,
+   "revoked_root_onchain:rejected": 3,
+   "control_valid_batch:accepted": 3
+  }
+ }
+}
