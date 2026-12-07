@@ -459,24 +459,39 @@ export class GatewayControlledToolClient {
    * per-file evidence. Contents come from the model; paths and operations
    * must be exactly the signed writes (checked by the Gateway and owner).
    */
-  async writeFiles(branch:string,changes:readonly {path:string;operation:"update_file"|"create_file";
-    content:string}[]):Promise<{commit_sha:string;files:{path:string;operation:string}[]}>{
-    this.#signal?.throwIfAborted();
+  /**
+   * Local, synchronous checks of a write-set (no network, no effect). The
+   * write_files tool runs them BEFORE consuming its single attempt, so a
+   * request refused here can be corrected; writeFiles runs them again.
+   */
+  checkWriteSet(changes:readonly {path:string;operation:"update_file"|"create_file";content:string}[]):void{
     const port=this.#trustedEffectStager;
     if(!this.supportsBatchWrites||!port?.stageWriteSet||!port.attestWriteSet)
       throw new ControlledToolError("authorization_denied",
         "Batch writes require an owner-staged signed write-set Task");
-    if(!Array.isArray(changes)||changes.length<2||changes.length>8||
-       new Set(changes.map(c=>c?.path)).size!==changes.length||
-       changes.some(c=>!c||typeof c.path!=="string"||typeof c.content!=="string"||
+    if(!Array.isArray(changes)||changes.length<2||changes.length>8)
+      throw new ControlledToolError("invalid_tool_call",
+        "write_files needs 2-8 distinct {path, operation, content} changes",{reason:"write_set_size_out_of_range"});
+    if(changes.some(c=>!c||typeof c.path!=="string"||typeof c.content!=="string"||
         (c.operation!=="update_file"&&c.operation!=="create_file")))
       throw new ControlledToolError("invalid_tool_call",
-        "write_files needs 2-8 distinct {path, operation, content} changes");
+        "write_files needs 2-8 distinct {path, operation, content} changes",{reason:"invalid_arguments"});
+    if(new Set(changes.map(c=>c.path)).size!==changes.length)
+      throw new ControlledToolError("invalid_tool_call",
+        "write_files needs 2-8 distinct {path, operation, content} changes",{reason:"write_set_duplicate_path"});
     for(const c of changes)
       if(c.operation==="update_file"&&this.#readContentSha256.get(c.path)===
          createHash("sha256").update(c.content,"utf8").digest("hex"))
         throw new ControlledToolError("invalid_tool_call",
-          `The new content of ${c.path} is identical to the file read: every signed file must change`);
+          `The new content of ${c.path} is identical to the file read: every signed file must change`,
+          {reason:"write_set_unchanged_content"});
+  }
+
+  async writeFiles(branch:string,changes:readonly {path:string;operation:"update_file"|"create_file";
+    content:string}[]):Promise<{commit_sha:string;files:{path:string;operation:string}[]}>{
+    this.#signal?.throwIfAborted();
+    this.checkWriteSet(changes);
+    const port=this.#trustedEffectStager!;
     const timeout=()=>this.#signal
       ?AbortSignal.any([this.#signal,AbortSignal.timeout(this.#timeoutMs)])
       :AbortSignal.timeout(this.#timeoutMs);

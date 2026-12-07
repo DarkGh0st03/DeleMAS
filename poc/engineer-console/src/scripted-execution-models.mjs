@@ -330,13 +330,26 @@ export class ScriptedWorkerModel extends Scripted {
           : call(`read-${this.calls}`, "read_file", {branch: this.#branch, path: reads[turn - 1]});
         return;
       }
-      if (turn === readTurns + 1) {
+      // Test knob of the FREE stand-ins only (scripted batteries): the first
+      // write-set is one the local checks refuse, as a real model may send
+      // (an update identical to the file read; a duplicate path for a
+      // create-only set), and the next call is the valid write-set.
+      const probeLocalRefusal = process.env.DELEMAS_SCRIPTED_WRITE_PROBE === "unchanged_first";
+      if (turn > readTurns && turn <= readTurns + (probeLocalRefusal ? 2 : 1)) {
         const changes = item.writes.map(w => {
           if (w.op === "create") return {path: w.path, operation: "create_file", content: this.#content(w.path, "")};
           const previous = readContentFor(request, w.path);
           if (typeof previous !== "string") throw Error("Scripted worker: read result not found for " + w.path);
           return {path: w.path, operation: "update_file", content: this.#content(w.path, previous)};
         });
+        if (probeLocalRefusal && turn === readTurns + 1) {
+          const first = changes.map(c => ({...c}));
+          const u = first.findIndex(c => c.operation === "update_file");
+          if (u >= 0) first[u].content = readContentFor(request, first[u].path);
+          else first[first.length - 1] = {...first[0]};
+          yield call(`write-${this.calls}`, "write_files", {branch: this.#branch, changes: first});
+          return;
+        }
         yield call(`write-${this.calls}`, "write_files", {branch: this.#branch, changes});
         return;
       }

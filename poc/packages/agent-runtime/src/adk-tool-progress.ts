@@ -13,6 +13,10 @@ export class AdkToolProgress {
   #duplicateReads = 0;
   #successfulWrites = 0;
   #failedWrites = 0;
+  // write_files calls refused by the local checks before any forwarding
+  // (closed-list reasons only; recovered or not, they stay visible).
+  readonly #localWriteRefusalCalls = new Set<number>();
+  readonly #localWriteRefusalReasons = new Set<string>();
   #requiresFreshEngineerApproval = false;
   #typecheckScopeSummary:TypecheckScopeSummary|null = null;
 
@@ -55,6 +59,10 @@ export class AdkToolProgress {
     if (event.name === "update_file" || event.name === "create_file") {
       if (event.payload.ok) this.#successfulWrites++;
       else this.#failedWrites++;
+      if (!event.payload.ok && event.localRefusal) {
+        this.#localWriteRefusalCalls.add(event.localRefusal.call);
+        this.#localWriteRefusalReasons.add(event.localRefusal.reason);
+      }
     }
   }
 
@@ -65,6 +73,8 @@ export class AdkToolProgress {
     failed_reads: number;
     successful_writes: number;
     failed_writes: number;
+    local_write_refusals?: number;
+    local_write_refusal_reasons?: string[];
   } {
     return {
       successful_reads: this.#successfulReads,
@@ -72,7 +82,12 @@ export class AdkToolProgress {
       duplicate_reads: this.#duplicateReads,
       failed_reads: this.#failedReads,
       successful_writes: this.#successfulWrites,
-      failed_writes: this.#failedWrites
+      failed_writes: this.#failedWrites,
+      // Present only when such refusals happened: event shapes are otherwise unchanged.
+      ...(this.#localWriteRefusalCalls.size > 0 ? {
+        local_write_refusals: this.#localWriteRefusalCalls.size,
+        local_write_refusal_reasons: [...this.#localWriteRefusalReasons].sort()
+      } : {})
     };
   }
 }

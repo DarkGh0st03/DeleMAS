@@ -38,7 +38,26 @@ const SCHEMAS = {
   }).strict()
 } as const satisfies Record<SpecializedToolName, z.ZodObject<z.ZodRawShape>>;
 
-export type AdkControlledToolOutcome = { name: SpecializedToolName; arguments: Record<string, unknown>; payload: {ok: true; result: unknown} | ReturnType<typeof controlledToolErrorPayload> };
+export type AdkControlledToolOutcome = { name: SpecializedToolName; arguments: Record<string, unknown>; payload: {ok: true; result: unknown} | ReturnType<typeof controlledToolErrorPayload>;
+  /**
+   * Set ONLY by the trusted write_files tool, on the per-file failed outcomes
+   * of a call refused by its LOCAL checks while no write-set had yet been
+   * forwarded in this Task: the single attempt was not consumed, nothing
+   * reached the Gateway, no presentation was made, no effect exists. Never
+   * model-provided. The A2A handler may disregard such an outcome only for a
+   * path that a LATER Gateway-confirmed outcome of the same Task published.
+   */
+  localRefusal?: {readonly call: number; readonly reason: string} };
+
+/**
+ * Local write_files refusals the model can correct (closed list). Excluded:
+ * write_set_already_used (a write-set was already forwarded), and any
+ * non-invalid_tool_call refusal (configuration, abort, Gateway/owner errors).
+ */
+const RECOVERABLE_LOCAL_WRITE_REFUSALS: ReadonlySet<string> = new Set([
+  "branch_mismatch", "write_set_duplicate_path", "path_outside_signed_scope",
+  "operation_not_granted", "invalid_arguments", "write_set_incomplete",
+  "write_set_unchanged_content", "write_set_size_out_of_range"]);
 
 /**
  * MCP read/write/create go through ADK's afterToolCallback, not FunctionTool.
@@ -211,7 +230,7 @@ export function createAdkSpecializedAgent(
     ...(batchWrites?[
       (batchReads?"Call read_files exactly ONCE, first: it returns EVERY approved readable file. ":
        readablePaths.length?"Read EVERY approved readable file once with read_file, first. ":"")+
-      "Then call write_files exactly ONCE with ALL the approved writes together: every approved writable file (operation update_file, its complete new content) and every approved creatable file (operation create_file, its complete content). They are published together in one commit, or none is. A partial set is refused. After write_files, call no more tools and reply only with a short report."
+      "Then call write_files exactly ONCE with ALL the approved writes together: every approved writable file (operation update_file, its complete new content) and every approved creatable file (operation create_file, its complete content). They are published together in one commit, or none is. A partial set is refused, and so is a file whose new content is identical to the file read: EVERY approved writable file must change. If one approved file really needs no change, do not call write_files: reply with a short report naming that file and why. If write_files is refused by its local checks, the error says why and nothing was written: correct the call and send it again. After a successful write_files, call no more tools and reply only with a short report."
     ]:batchReads?[
       "Call read_files exactly ONCE, first: in one authorized step it returns EVERY approved readable file (the file to edit and the files it depends on). Then make the single write (update_file or create_file). After the write, call no more tools and reply only with a short report: repeated, extra or out-of-order tool calls are refused and make the Task fail."
     ]:[
@@ -403,6 +422,8 @@ export function createAdkSpecializedAgent(
   if(batchWrites){
     const name="write_files";
     let used=false;
+    // Numbering of the calls refused by the local checks (diagnostics only).
+    let localRefusalCalls=0;
     const writePaths=signedWrites.map(w=>w.path) as [string,...string[]];
     tools.push(new FunctionTool({
       name,
@@ -415,19 +436,38 @@ export function createAdkSpecializedAgent(
         let success=false;
         let errorKind:ControlledToolErrorKind|null=null;
         let failureReason:string|undefined;
+        let attemptConsumed=false;
+        let recoverableLocalRefusal=false;
+        // Whether a write-set of this Task had already been forwarded when this call started.
+        const forwardedBefore=used;
         const a=args as {branch?:unknown;changes?:{path:string;operation:"update_file"|"create_file";content:string}[]};
         const changes=Array.isArray(a.changes)?a.changes:[];
         try{
+          // Local validation first: synchronous, no network, no effect. A
+          // request refused here does NOT consume the Task's single write_files.
           config.signal?.throwIfAborted();
-          if(used)throw new ControlledToolError("invalid_tool_call","write_files was already used in this Task");
-          used=true;
-          if(a.branch!==branch)throw new ControlledToolError("invalid_tool_call","Branch differs from the signed Task branch");
+          if(used)throw new ControlledToolError("invalid_tool_call","write_files was already used in this Task",
+            {reason:"write_set_already_used"});
+          if(a.branch!==branch)throw new ControlledToolError("invalid_tool_call","Branch differs from the signed Task branch",
+            {reason:"branch_mismatch"});
           // D5: exactly the signed write-set, each file once with its signed operation.
           const want=new Map(signedWrites.map(w=>[w.path,w.operation]));
-          if(changes.length!==signedWrites.length||new Set(changes.map(c=>c.path)).size!==changes.length||
-             changes.some(c=>want.get(c.path)!==c.operation||typeof c.content!=="string"))
-            throw new ControlledToolError("invalid_tool_call",
-              "write_files must contain exactly every approved write, each once with its approved operation");
+          const exactly="write_files must contain exactly every approved write, each once with its approved operation";
+          if(new Set(changes.map(c=>c?.path)).size!==changes.length)
+            throw new ControlledToolError("invalid_tool_call",exactly,{reason:"write_set_duplicate_path"});
+          if(changes.some(c=>!want.has(c?.path)))
+            throw new ControlledToolError("invalid_tool_call",exactly,{reason:"path_outside_signed_scope"});
+          if(changes.some(c=>want.get(c.path)!==c.operation))
+            throw new ControlledToolError("invalid_tool_call",exactly,{reason:"operation_not_granted"});
+          if(changes.some(c=>typeof c.content!=="string"))
+            throw new ControlledToolError("invalid_tool_call",exactly,{reason:"invalid_arguments"});
+          if(changes.length!==signedWrites.length)
+            throw new ControlledToolError("invalid_tool_call",exactly,{reason:"write_set_incomplete"});
+          config.gatewayClient.checkWriteSet?.(changes);
+          // Consumed atomically (same synchronous step, no await since the
+          // check above) and BEFORE forwarding: after this point no retry is
+          // possible, whatever the outcome (refusal, timeout, uncertain).
+          used=true;attemptConsumed=true;
           const result=await config.gatewayClient.writeFiles(branch,changes);
           config.signal?.throwIfAborted();
           success=true;
@@ -443,8 +483,18 @@ export function createAdkSpecializedAgent(
             new ControlledToolError("tool_unavailable","Controlled tool failed");
           errorKind=e.kind;failureReason=e.reason;
           const payload=controlledToolErrorPayload(e);
+          // Recoverable only if refused by the LOCAL checks (closed list),
+          // without consuming the attempt, while no write-set of this Task had
+          // been forwarded. Every error after forwarding (Gateway denial,
+          // timeout, uncertain outcome, evidence mismatch) stays unrecoverable.
+          recoverableLocalRefusal=!attemptConsumed&&!forwardedBefore&&
+            e.kind==="invalid_tool_call"&&typeof e.reason==="string"&&
+            RECOVERABLE_LOCAL_WRITE_REFUSALS.has(e.reason);
+          const localRefusal=recoverableLocalRefusal
+            ?{call:++localRefusalCalls,reason:e.reason as string}:undefined;
           for(const w of signedWrites)
-            config.onToolOutcome?.({name:w.operation,arguments:{branch,path:w.path},payload});
+            config.onToolOutcome?.({name:w.operation,arguments:{branch,path:w.path},payload,
+              ...(localRefusal?{localRefusal}:{})});
           return payload;
         }finally{
           process.stdout.write(JSON.stringify({
@@ -452,7 +502,8 @@ export function createAdkSpecializedAgent(
             ...(taskRef?{task_ref:taskRef}:{}),
             success,error_kind:errorKind,
             ...(failureReason?{reason:failureReason}:{}),
-            batch_size:signedWrites.length,
+            ...(recoverableLocalRefusal?{recoverable_local_refusal:true}:{}),
+            batch_size:signedWrites.length,attempt_consumed:attemptConsumed,
             duration_ms:Math.round(performance.now()-started)
           })+"\n");
         }

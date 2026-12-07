@@ -507,8 +507,20 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
     let testedCommitSha: string | undefined;
     let runnerProfile: "poc-default" | undefined;
     let projectTests: "pass" | "fail" | undefined;
+    // Per-file failed outcomes of a write_files call refused by its LOCAL
+    // checks before any write-set of this Task was forwarded (marked only by
+    // the trusted tool: attempt not consumed, no Gateway request, no effect).
+    // Such an outcome is set aside, and cleared ONLY by a LATER outcome of the
+    // same path carrying a Gateway-confirmed commit. Whatever is not cleared
+    // becomes an error exactly as before. Every other failure is unchanged.
+    const unrecoveredLocalRefusals = new Map<string, string>();
     for (const event of events) {
       if (!event.payload.ok) {
+        if(event.localRefusal&&(event.name==="update_file"||event.name==="create_file")&&
+           typeof event.arguments.path==="string"){
+          unrecoveredLocalRefusals.set(event.arguments.path,event.payload.error.kind);
+          continue;
+        }
         if(event.name==="run_tests"&&
            event.payload.error.kind==="tests_failed"&&
            context.role==="test"&&mayRunTests){
@@ -546,6 +558,7 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
         if (event.name === "update_file") filesModified.add(path);
         else filesCreated.add(path);
         revision = commitSha;
+        unrecoveredLocalRefusals.delete(path);
       }
       if (event.name === "run_tests") {
         const sha = result.tested_commit_sha;
@@ -563,6 +576,7 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
         // A synthetic later PASS never clears this Task's prior FAIL.
       }
     }
+    for(const kind of unrecoveredLocalRefusals.values())errors.push(kind);
     if(outstandingTestFailure)errors.push("tests_failed");
     // Unlike a file mutation, read-only work does not produce a new commit.
     // It must still return one consistent provider-authenticated revision.

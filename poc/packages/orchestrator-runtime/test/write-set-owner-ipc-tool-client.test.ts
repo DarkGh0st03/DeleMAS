@@ -134,3 +134,18 @@ test("W3 chain: a write batch that is not the exact signed set is refused at own
   assert.deepEqual(c.routes,["prepare_write_batch"]);
  }finally{await c.close();}
 });
+
+test("W3 chain: a write-set refused by the local checks reaches nothing; the corrected one then publishes",async()=>{
+ const c=await chain();
+ try{
+  const dup=[{path:N1,operation:"create_file" as const,content:"a\n"},{path:N1,operation:"create_file" as const,content:"b\n"}];
+  assert.throws(()=>c.client.checkWriteSet(dup),(e:{reason?:string})=>e.reason==="write_set_duplicate_path");
+  await assert.rejects(c.client.writeFiles(branch,dup),(e:{reason?:string})=>e.reason==="write_set_duplicate_path");
+  assert.deepEqual(c.routes,[],"no Gateway request for a locally refused write-set");
+  assert.equal(c.signed.length,0,"no presentation signed");
+  const out=await c.client.writeFiles(branch,[{path:N1,operation:"create_file",content:"n1\n"},
+   {path:N2,operation:"create_file",content:"n2\n"}]);
+  assert.match(out.commit_sha,/^[a-f0-9]{40}$/u);
+  assert.deepEqual(c.routes,["prepare_write_batch","execute","execute"]);
+ }finally{await c.close();}
+});
