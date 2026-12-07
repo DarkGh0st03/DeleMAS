@@ -342,6 +342,9 @@ export class ScriptedWorkerModel extends Scripted {
           if (typeof previous !== "string") throw Error("Scripted worker: read result not found for " + w.path);
           return {path: w.path, operation: "update_file", content: this.#content(w.path, previous)};
         });
+        // Test knob of the FREE stand-ins only (scripted batteries): send the
+        // write-set in reverse, non-canonical order, as a real model may.
+        if (process.env.DELEMAS_SCRIPTED_WRITE_ORDER === "reverse") changes.reverse();
         if (probeLocalRefusal && turn === readTurns + 1) {
           const first = changes.map(c => ({...c}));
           const u = first.findIndex(c => c.operation === "update_file");

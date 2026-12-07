@@ -137,6 +137,23 @@ export function prepareWriteBatch(raw:unknown,
    items.push({request_id:prepared.request_id,path:c.path,operation:c.operation,
     required_permission:prepared.required_permission});
   }
+  // ONE canonical order (by resource) for the whole write-set: the batch
+  // (request_ids, required_permissions), the items returned for the
+  // presentation and therefore Execute and the reverification all follow it.
+  // Each item stays bound to its own record (request_id, path, operation,
+  // permission): the pairs are reordered together, never re-associated.
+  // The DeleMAS verifier compares the disclosed permissions as a set; one
+  // order across Prepare, presentation and Execute keeps the batch records
+  // and the presented items aligned for any verifier, including a positional
+  // one.
+  const order=records.map((_,i)=>i).sort((x,y)=>{
+   const a=records[x]!.required_permission.resource,b=records[y]!.required_permission.resource;
+   return a<b?-1:a>b?1:0;});
+  const sortedRecords=order.map(i=>records[i]!),sortedItems=order.map(i=>items[i]!);
+  records.splice(0,records.length,...sortedRecords);items.splice(0,items.length,...sortedItems);
+  if(items.some((it,i)=>it.request_id!==records[i]!.request_id||it.required_permission.resource!==records[i]!.required_permission.resource||
+     it.required_permission.operation!==records[i]!.required_permission.operation))
+   throw Error("Write batch item and record binding broken");
   const first=records[0]!;
   if(records.some(r=>r.task_id!==first.task_id||r.agent_role!==first.agent_role||r.challenge!==challenge||
      r.audience!==first.audience||!r.authority_only_digest||r.authority_only_digest!==first.authority_only_digest||
@@ -151,8 +168,7 @@ export function prepareWriteBatch(raw:unknown,
    challenge,audience:first.audience,pinned_revision:first.pinned_revision!,
    expires_at_ms:expiresAt,state:"prepared"};
   dependencies.batches.register(batch);
-  // Canonical order (by resource): the order Execute must follow.
-  items.sort((a,b)=>a.required_permission.resource<b.required_permission.resource?-1:1);
+  // items are already in the canonical order of the batch (above).
   return {batch_id:batch.batch_id,audience:batch.audience,challenge,
    expires_at:new Date(expiresAt).toISOString(),items};
  }catch(error){
