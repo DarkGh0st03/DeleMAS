@@ -323,6 +323,11 @@ export class EngineerSessions {
         // Paid runs may repair after up to two verified test failures (as in the
         // earlier real pilots); free runs stop at the first one.
         executionBudget: {maxDecisions: Math.min(childCount + 1, 25), maxVerifiedFailures},
+        // Optional A2A polling (owner environment, both backends): absent keeps
+        // the runtime defaults. Validated fail-closed by the owner deployment.
+        ...(projectEnv("A2A_POLL_INITIAL_MS") || projectEnv("A2A_POLL_MAX_MS")
+          ? {a2aPolling: {initialIntervalMs: Number(projectEnv("A2A_POLL_INITIAL_MS")),
+                          maxIntervalMs: Number(projectEnv("A2A_POLL_MAX_MS"))}} : {}),
         ...(createEnabled ? {enableNativeCreateFile: true} : {}),
         // Phase R: one VP for all signed reads of a Task (opt-out for the
         // single-read baseline with DELEMAS_BATCH_READS=0).

@@ -1,3 +1,4 @@
+import {modelCallContext} from "./model-call-context.ts";
 import {
   BaseLlm,
   InMemorySessionService,
@@ -448,6 +449,8 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
       }) + "\n");
     };
     try {
+      // Telemetry: model calls of this run are attributed to role and Task.
+      await modelCallContext.run({role: context.role, task_id: context.subtask?.subtask_id ?? context.task_id ?? null}, async () => {
       for await (const event of runner.runAsync({
         userId, sessionId: context.task_id,
         newMessage: {role: "user", parts: [{text: JSON.stringify({task:visible})}]},
@@ -461,6 +464,7 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
           eventErrorCategory = eventErrorDiagnostic.category;
         }
       }
+      });
     } catch (error) {
       if(context.role==="test"&&progress.requiresFreshEngineerApproval)
         failForFreshReview();
@@ -647,7 +651,14 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
     }) + "\n");
     return {
       role: context.role,
-      summary: "ADK " + context.role + " task completed with Gateway-confirmed operations",
+      // Deterministic summary of the operations actually performed (Gateway
+      // evidence), never model text.
+      summary: "ADK " + context.role + " task completed with Gateway-confirmed operations: " +
+        [filesModified.size ? `updated ${[...filesModified].join(", ")}` : "",
+         filesCreated.size ? `created ${[...filesCreated].join(", ")}` : "",
+         readEvidenceCount ? `${readEvidenceCount} verified read(s)` : "",
+         testOutcome !== "not_run" ? `tests ${testOutcome}` : "",
+         `revision ${String(revision).slice(0, 12)}`].filter(Boolean).join("; "),
       files_modified: [...filesModified],
       files_created: [...filesCreated],
       branch: context.subtask.branch,

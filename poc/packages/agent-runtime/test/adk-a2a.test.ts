@@ -154,7 +154,7 @@ for (const role of ["backend","frontend","test"] as const) {
     assert.equal(response.task.history.length,0);
     assert.equal(executions,1);
     assert.equal(serverContext?.delegation_evidence.credential,SECRET);
-    assert.equal(model.requests.length,2);
+    assert.equal(model.requests.length,1);
     const visible=JSON.stringify(model.requests.map(x=>({contents:x.contents,config:x.config})));
     assert.equal(visible.includes(SECRET),false);
     assert.equal(visible.includes("phase3-service-token"),false);
@@ -171,7 +171,7 @@ for (const role of ["backend","frontend","test"] as const) {
       assert.equal(part.value.revision,SHA);
       assert.equal(part.value.commit_sha,SHA);
       assert.equal(part.value.model_id,"phase3-adk-scripted-effective");
-      assert.equal(part.value.model_iterations,2);
+      assert.equal(part.value.model_iterations,1);
       assert.deepEqual(part.value.errors,[]);
       if(role==="test"){
         assert.equal(part.value.test_outcome,"pass");
@@ -457,8 +457,10 @@ test("Phase 3 Gateway denial never becomes a completed authorized A2A Artifact",
 });
 
 test("Phase 3 per-task model budget fails closed before a successful Artifact",async()=>{
-  const boundary=fakeBoundary("backend");
-  const model=new OneToolModel("update_file",{branch:BRANCH,path:PATHS.backend,content:"bounded"},true);
+  // A successful terminal write now ends the run, so the over-budget Task is
+  // one whose model keeps asking for (non-terminal) reads.
+  const boundary=fakeBoundary("backend",false,true);
+  const model=new OneToolModel("read_file",{branch:BRANCH,path:PATHS.backend},true);
   const server=await startSpecializedAgentServer({
     role:"backend",port:43375,
     adk:withFakeSigner({model,maxModelTurns:1,fetchFn:boundary.fetchFn as typeof fetch,
@@ -477,6 +479,27 @@ test("Phase 3 per-task model budget fails closed before a successful Artifact",a
     }catch{}
     assert.equal(completed,false);
     assert.equal(model.requests.length,1);
+    assert.deepEqual(boundary.counts(),{prepareCalls:1,executeCalls:1});
+  }finally{await server.close();}
+});
+
+test("A single terminal write completes within a one-turn model budget",async()=>{
+  const boundary=fakeBoundary("backend");
+  const model=new OneToolModel("update_file",{branch:BRANCH,path:PATHS.backend,content:"bounded"},true);
+  const server=await startSpecializedAgentServer({
+    role:"backend",port:43391,
+    adk:withFakeSigner({model,maxModelTurns:1,fetchFn:boundary.fetchFn as typeof fetch,
+      gatewayBaseUrl:"http://gateway.local",adapterToken:"phase3-service-token"})
+  });
+  try {
+    const response=await new DeterministicA2AOrchestrator().sendProtectedTask({
+      agent_base_url:server.baseUrl,
+      ...signedTask("bounded-terminal","backend"),
+      delegation_evidence:{credential:SECRET,credential_id:"urn:phase3:child:backend",presenter_id:"did:thesis:backend-agent"}
+    });
+    assert.equal(response.task.status?.state,TaskState.TASK_STATE_COMPLETED);
+    assert.equal(model.requests.length,1);
+    assert.deepEqual(boundary.counts(),{prepareCalls:1,executeCalls:1});
   }finally{await server.close();}
 });
 
@@ -488,7 +511,7 @@ test("Phase 3 explicit backend generation cap survives the real protected A2A/AD
   const {response}=await send("backend",model,boundary.fetchFn as typeof fetch,
     43376,{maxOutputTokens:1024,temperature:0});
   assert.equal(response.task.status?.state,TaskState.TASK_STATE_COMPLETED);
-  assert.equal(model.requests.length,2);
+  assert.equal(model.requests.length,1);
   for (const request of model.requests) {
     const diagnostic=safeAdkRequestShape(request);
     assert.equal(diagnostic.max_output_tokens,1024);
@@ -506,10 +529,12 @@ test("Protected non-streaming ADK preserves Gemini tool thought signature across
     override async *generateContentAsync(request:LlmRequest):
       AsyncGenerator<LlmResponse,void>{
       this.requests.push(request);
+      // The signed call is a (non-terminal) read: a successful terminal
+      // write would end the run and leave no subsequent turn to inspect.
       if(this.requests.length===1){
         yield {content:{role:"model",parts:[{
-          functionCall:{id:"signed-file-edit",name:"update_file",args:{
-            branch:BRANCH,path:PATHS.backend,content:"authorized edit"
+          functionCall:{id:"signed-file-read",name:"read_file",args:{
+            branch:BRANCH,path:PATHS.backend
           }},
           thoughtSignature:signature
         }]}};
@@ -521,7 +546,7 @@ test("Protected non-streaming ADK preserves Gemini tool thought signature across
       return Promise.reject(new Error("No provider connection"));
     }
   }
-  const boundary=fakeBoundary("backend");
+  const boundary=fakeBoundary("backend",false,true);
   const model=new SignatureModel();
   const {response}=await send("backend",model,boundary.fetchFn as typeof fetch,
     43377);

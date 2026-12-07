@@ -22,7 +22,7 @@ import {AuthenticatedGiteaCreateCompletionObserver}
  from "../../gateway/src/trusted-authority-only-gitea-create-evidence.ts";
 import {provisionedSpecialists} from "../../../packages/plan-contracts/src/agent-roles.mjs";
 
-// Diagnostic check code (addendum): the message prefix is unchanged; the code
+// Diagnostic check code: the message prefix is unchanged; the code
 // only names WHICH fail-closed check refused the configuration.
 function deny(check){
  throw Error("Protected canonical deployment configuration denied"+(check?` [check: ${check}]`:""));
@@ -96,6 +96,7 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
   ...(Object.hasOwn(c??{},"baseBranch")?["baseBranch"]:[]),
   ...(requireVerifiedRepairDiagnostic?["requireVerifiedRepairDiagnostic"]:[]),
   ...(Object.hasOwn(c??{},"executionBudget")?["executionBudget"]:[]),
+  ...(Object.hasOwn(c??{},"a2aPolling")?["a2aPolling"]:[]),
   ...(Object.hasOwn(c??{},"internalHttpHosts")?["internalHttpHosts"]:[])];
  // Specialist roster: the required roles plus the optional ones (Documentation,
  // Data, DevOps) the owner provisioned with a token and a port.
@@ -126,6 +127,18 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
  if(!Array.isArray(internalHosts)||internalHosts.length>8||
     internalHosts.some(h=>typeof h!=="string"||!INTERNAL_HOST.test(h)))
   deny("internal_hosts");
+ // Optional, owner-config only: A2A polling of the Orchestrator. Absent: the runtime defaults (500 ms initial, 3000 ms max).
+ // It changes only how often the terminal Task state is fetched, never the
+ // completion conditions or the deadline.
+ let a2aPolling;
+ if(Object.hasOwn(c,"a2aPolling")){
+  const p=c.a2aPolling;
+  if(!exact(p,["initialIntervalMs","maxIntervalMs"])||
+     !Number.isSafeInteger(p.initialIntervalMs)||!Number.isSafeInteger(p.maxIntervalMs)||
+     p.initialIntervalMs<50||p.maxIntervalMs>5000||p.maxIntervalMs<p.initialIntervalMs)
+   deny("a2a_polling");
+  a2aPolling=Object.freeze({initialIntervalMs:p.initialIntervalMs,maxIntervalMs:p.maxIntervalMs});
+ }
  const giteaUrl=endpoint(c.giteaUrl,internalHosts),runnerUrl=endpoint(c.runnerUrl,internalHosts),
   opaUrl=endpoint(c.opaUrl,internalHosts);
  const [writer,reader,runnerKey,key,...workerTokens]=await Promise.all([
@@ -246,6 +259,7 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
    installAuthorization(deps){authorization=Object.freeze({...rootGateway,...deps,repository,
     ...(readBatches?{readBatches}:{})});}},
   localWorkers:{directory:c.directory,projectTestSourceProfile:testSourceProfileOf(projectProfile),
+   ...(a2aPolling?{a2aPolling}:{}),
    workers:Object.fromEntries(roles.map((role,i)=>[
    role,{port:c.workerPorts[role],adk:{model:model(),gatewayBaseUrl:gatewayUrl,
     adapterToken:workerTokens[i],fetchFn:workerFetch(role),

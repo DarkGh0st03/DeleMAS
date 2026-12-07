@@ -176,6 +176,16 @@ export function repairPermissions(task, target) {
 }
 
 const say = text => ({content: {role: "model", parts: [{text}]}});
+/**
+ * First model turn of a Task: each A2A Task runs in a fresh ADK session, so its
+ * first request carries no function call or response yet. Used by the stateful
+ * scripted stand-ins: since the specialist run ends right after a successful
+ * terminal tool (no report turn), the next Task's first turn closes the
+ * previous item.
+ */
+export function isFirstTaskTurn(request) {
+  return !(request?.contents ?? []).some(c => (c?.parts ?? []).some(p => p?.functionCall || p?.functionResponse));
+}
 const call = (id, name, args) => ({content: {role: "model", parts: [{functionCall: {id, name, args}}]}});
 
 /** Last read_file tool result content in an ADK request. */
@@ -272,6 +282,12 @@ export class ScriptedWorkerModel extends Scripted {
     this.#planned = [...this.#queue];
   }
   #planned = [];
+  /** Close the current item (after its report turn, or at the next Task's start). */
+  #advance() { this.#queue.shift(); this.#turn = 0; this.onAdvance(); }
+  /** Hook for subclasses (one call per closed item). */
+  onAdvance() {}
+  /** At a Task's first turn, an item left open by a terminal tool is closed. */
+  syncTaskBoundary(request) { if (this.#turn > 0 && isFirstTaskTurn(request)) this.#advance(); }
   /** A repair Task edits an already planned file again (same signed reads). */
   requeue(path) {
     const item = this.#planned.find(f => f.path === path) ??
@@ -293,13 +309,14 @@ export class ScriptedWorkerModel extends Scripted {
   }
   async *generateContentAsync(request) {
     this.calls++;
+    this.syncTaskBoundary(request);
     const item = this.#queue[0];
     if (!item) { yield say("Nessun file assegnato a questo ruolo."); return; }
     const {path, op} = item, turn = ++this.#turn;
     const label = "modifica SIMULATA";
     if (op === "read") {
       if (turn === 1) { yield call(`read-${this.calls}`, "read_file", {branch: this.#branch, path}); return; }
-      this.#queue.shift(); this.#turn = 0;
+      this.#advance();
       yield say(`Letto ${path}: il comportamento nuovo verrà coperto dai test.`);
       return;
     }
@@ -323,7 +340,7 @@ export class ScriptedWorkerModel extends Scripted {
         yield call(`write-${this.calls}`, "write_files", {branch: this.#branch, changes});
         return;
       }
-      this.#queue.shift(); this.#turn = 0;
+      this.#advance();
       yield say(`Scritti insieme ${item.writes.map(w => w.path).join(", ")} (${label}).`);
       return;
     }
@@ -343,7 +360,7 @@ export class ScriptedWorkerModel extends Scripted {
         yield call(`update-${this.calls}`, "update_file", {branch: this.#branch, path, content: this.#content(path, previous)});
         return;
       }
-      this.#queue.shift(); this.#turn = 0;
+      this.#advance();
       yield say(`${op === "create" ? "Creato" : "Aggiornato"} ${path} (${label}).`);
       return;
     }
@@ -358,7 +375,7 @@ export class ScriptedWorkerModel extends Scripted {
           {branch: this.#branch, path, content: this.#content(path, "")});
         return;
       }
-      this.#queue.shift(); this.#turn = 0;
+      this.#advance();
       yield say(`Creato ${path} (${label}).`);
       return;
     }
@@ -373,7 +390,7 @@ export class ScriptedWorkerModel extends Scripted {
       yield call(`update-${this.calls}`, "update_file", {branch: this.#branch, path, content: this.#content(path, previous)});
       return;
     }
-    this.#queue.shift(); this.#turn = 0;
+    this.#advance();
     yield say(`Aggiornato ${path} (${label}).`);
   }
 }
@@ -387,6 +404,10 @@ export class ScriptedTestModel extends Scripted {
   }
   async *generateContentAsync(request) {
     this.calls++;
+    // A successful run_tests (terminal) ends the run with no report turn:
+    // the next Task's first turn starts from a clean state.
+    this.#files.syncTaskBoundary(request);
+    if (this.#turn > 0 && isFirstTaskTurn(request)) this.#turn = 0;
     // A repair Task from the Orchestrator edits its test file again.
     const repairs = [...JSON.stringify(request?.contents ?? request ?? "")
       .matchAll(/Correggi (\S+) dopo il FAIL dei test \(riparazione \d+\)/gu)];
@@ -410,12 +431,7 @@ export class ScriptedTestFileWorker extends ScriptedWorkerModel {
   constructor(options) { super(options); this.#remaining = options.files.length; }
   get pending() { return this.#remaining > 0; }
   requeue(path) { const ok = super.requeue(path); if (ok) this.#remaining++; return ok; }
-  async *generateContentAsync(request) {
-    for await (const event of super.generateContentAsync(request)) {
-      if (event.content?.parts?.[0]?.text) this.#remaining--;
-      yield event;
-    }
-  }
+  onAdvance() { this.#remaining--; }
 }
 
 /** Orchestrator decisions: delegate the planned Tasks in order, then stop. */

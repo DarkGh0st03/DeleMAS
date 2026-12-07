@@ -281,7 +281,7 @@ test("genuine SDK A2A HTTP -> ADK -> private Unix stage, completion gated indepe
    "native_child_transferred","gateway_prepare","owner_private_stage",
    "private_vp","gateway_execute"
   ]);
-  assert.equal(model.requests.length,2);
+  assert.equal(model.requests.length,1);
   const prompts=JSON.stringify(model.requests);
   for(const forbidden of [secret,vp,childId,requestId,
    "FORGED_A2A_DATA","OFFLINE_FIXTURE_NOT_NATIVE"])

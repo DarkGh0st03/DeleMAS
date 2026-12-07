@@ -352,7 +352,7 @@ test("Backend -> Frontend -> Test: independent ADK/A2A agents, per-role binding 
    }
    assert.equal(completed.has(role),false);
    assert.equal(transferred.has(role),true);
-   assert.equal(models[role].requests.length,2);
+   assert.equal(models[role].requests.length,1);
    const prompts=JSON.stringify(models[role].requests);
    for(const secret of [c.secret,c.vp,c.credentialId,c.requestId,
     "OFFLINE_ONLY"])

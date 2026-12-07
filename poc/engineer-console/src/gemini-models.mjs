@@ -12,6 +12,49 @@
  */
 import {SPECIALIST_ROLES} from "../../packages/plan-contracts/src/agent-roles.mjs";
 import {BaseLlm} from "@google/adk";
+import {currentModelCallContext} from "../../packages/agent-runtime/src/model-call-context.ts";
+
+/**
+ * Official list prices of the validated model (USD per 1M tokens), read on
+ * 05/12/2026 from the Gemini Developer API pricing page; thinking tokens are
+ * billed as output, cached prompt tokens at the context-caching rate. The rate
+ * applicable on the call date is used; it must be re-confirmed before a paid
+ * session (the record states which rate was applied).
+ */
+export const GEMINI_RATES = Object.freeze([
+  {model: "gemini-3.8-flash", until: "2026-12-31", label: "introductory until 2026-12-31",
+   input: 0.75, output: 3.75, cached: 0.075},
+  {model: "gemini-3.8-flash", from: "2027-01-01", label: "standard from 2027-01-01",
+   input: 1.50, output: 7.50, cached: 0.15}
+]);
+export function rateFor(model, date = new Date()) {
+  const day = date.toISOString().slice(0, 10);
+  return GEMINI_RATES.find(r => r.model === model && (!r.until || day <= r.until) && (!r.from || day >= r.from)) ?? null;
+}
+/**
+ * Token accounting from Gemini usageMetadata (semantics of @google/genai):
+ * promptTokenCount INCLUDES cachedContentTokenCount; totalTokenCount =
+ * prompt + candidates + toolUsePrompt + thoughts. Output billed = candidates
+ * + thoughts; input billed = prompt - cached (+ toolUsePrompt) at the input
+ * rate and cached at the cache rate. A field the provider did not return
+ * stays null (never assumed zero); the cost then lists the missing fields.
+ */
+export function usageRecord(usage, model, date = new Date()) {
+  const n = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
+  const r = {input_tokens: n(usage?.promptTokenCount), cached_tokens: n(usage?.cachedContentTokenCount),
+    output_tokens: n(usage?.candidatesTokenCount), thinking_tokens: n(usage?.thoughtsTokenCount),
+    tool_use_prompt_tokens: n(usage?.toolUsePromptTokenCount), total_tokens: n(usage?.totalTokenCount)};
+  const rate = rateFor(model, date);
+  const missing = ["input_tokens", "output_tokens", "thinking_tokens", "cached_tokens"].filter(k => r[k] === null);
+  let cost = null;
+  if (rate && r.input_tokens !== null && r.output_tokens !== null) {
+    const cached = r.cached_tokens ?? 0, thinking = r.thinking_tokens ?? 0, toolUse = r.tool_use_prompt_tokens ?? 0;
+    cost = ((r.input_tokens - cached + toolUse) * rate.input + cached * rate.cached +
+      (r.output_tokens + thinking) * rate.output) / 1e6;
+  }
+  return {...r, estimated_cost_usd: cost === null ? null : Number(cost.toFixed(6)),
+    cost_rate: rate ? rate.label : null, cost_fields_missing: missing};
+}
 
 const KEY_PATTERN = /AIza[0-9A-Za-z_-]{20,}/gu;
 
@@ -61,7 +104,7 @@ export async function preflightGemini({apiKey, model, fetchFn = fetch}) {
   throw Error(`Controllo Gemini fallito (HTTP ${response.status}): ${body}`);
 }
 
-function summarize(responses) {
+function summarize(responses, model) {
   let usage, finish, tools = [], text = "";
   for (const r of responses) {
     if (r?.usageMetadata) usage = r.usageMetadata;
@@ -72,8 +115,7 @@ function summarize(responses) {
     }
     if (r?.errorCode || r?.errorMessage) finish = `ERRORE ${r.errorCode ?? ""} ${r.errorMessage ?? ""}`;
   }
-  return {input_tokens: usage?.promptTokenCount ?? null, output_tokens: usage?.candidatesTokenCount ?? null,
-    total_tokens: usage?.totalTokenCount ?? null, finish: finish ?? null, tools,
+  return {...(usage ? usageRecord(usage, model) : {usage_unavailable: true}), finish: finish ?? null, tools,
     preview: text ? scrub(text).slice(0, 240) : null};
 }
 
@@ -86,6 +128,11 @@ class ObservedModel extends BaseLlm {
   }
   async *generateContentAsync(request, stream, signal) {
     const started = Date.now(), seen = [];
+    // Attribution (measurement only): role/Task from the ADK run context,
+    // model and thinking level from the actual request.
+    const ctx = currentModelCallContext();
+    const attribution = {model: this.model, role: ctx?.role ?? null, task_id: ctx?.task_id ?? null,
+      thinking_level: request?.config?.thinkingConfig?.thinkingLevel ?? null};
     let recorded = false;
     try {
       for await (const response of this.#delegate.generateContentAsync(request, stream, signal)) {
@@ -95,21 +142,21 @@ class ObservedModel extends BaseLlm {
           // discarding consumer may abandon this stream without closing it.
           if (response?.finishReason && !recorded) {
             recorded = true;
-            this.#record({phase: this.#phase, ok: true, ms: Date.now() - started, ...summarize(seen)});
+            this.#record({phase: this.#phase, ...attribution, ok: true, provider_ms: Date.now() - started, ms: Date.now() - started, ...summarize(seen, this.model)});
           }
         }
         yield response;
       }
     } catch (error) {
       recorded = true;
-      this.#record({phase: this.#phase, ok: false, layer: this.#layer, ms: Date.now() - started,
-        error: scrub(error?.message ?? error), ...(seen.length ? summarize(seen) : {})});
+      this.#record({phase: this.#phase, ...attribution, ok: false, layer: this.#layer, ms: Date.now() - started,
+        error: scrub(error?.message ?? error), ...(seen.length ? summarize(seen, this.model) : {})});
       throw error;
     } finally {
       // Also when the consumer stops reading mid-stream (e.g. the budget
       // layer discarding a truncated answer): keep what the provider said.
       if (!recorded && this.#layer === "provider")
-        this.#record({phase: this.#phase, ok: true, ms: Date.now() - started, ...summarize(seen)});
+        this.#record({phase: this.#phase, ...attribution, ok: true, provider_ms: Date.now() - started, ms: Date.now() - started, ...summarize(seen, this.model)});
     }
   }
   connect() { throw Error("Streaming connections are disabled"); }

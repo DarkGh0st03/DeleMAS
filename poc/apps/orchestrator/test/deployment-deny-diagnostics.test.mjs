@@ -1,5 +1,5 @@
 /**
- * Addendum diagnostics: each fail-closed check of the owner deployment names
+ * Diagnostics: each fail-closed check of the owner deployment names
  * itself in the (unchanged) refusal message. Duplicate worker ports and
  * colliding status indices are refused, and are distinguishable.
  */
@@ -30,4 +30,11 @@ test("a status index equal to the preliminary Root index is refused as status_in
 
 test("the refusal prefix is unchanged for existing matchers", async () => {
   await assert.rejects(assemble(base({backend: 1, frontend: 1, test: 2})), /configuration denied/u);
+});
+
+test("optional a2aPolling is validated fail-closed", async () => {
+  const ok = {backend: 40001, frontend: 40002, test: 40003};
+  for (const bad of [{initialIntervalMs: 10, maxIntervalMs: 500}, {initialIntervalMs: 500, maxIntervalMs: 100},
+                     {initialIntervalMs: 100, maxIntervalMs: 9000}, {initialIntervalMs: 100}, {initialIntervalMs: "100", maxIntervalMs: 500}])
+    await assert.rejects(assemble({...base(ok), a2aPolling: bad}), /\[check: a2a_polling\]/u);
 });

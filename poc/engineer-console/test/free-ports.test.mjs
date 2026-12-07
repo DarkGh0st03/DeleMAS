@@ -1,4 +1,4 @@
-/** Addendum regression: worker ports allocated together are always distinct. */
+/** Regression: worker ports allocated together are always distinct. */
 import test from "node:test";
 import assert from "node:assert/strict";
 import {freePorts} from "../src/sessions.mjs";

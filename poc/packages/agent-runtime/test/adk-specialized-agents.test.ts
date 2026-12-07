@@ -165,11 +165,15 @@ test("Test ADK agent can invoke controlled run_tests and receives exact-SHA outc
     researcher_acceptance:{status:"pass"}
   }));
   assert.deepEqual(calls,[{name:"run_tests",args:{branch:BRANCH,profile:"poc-default"}}]);
-  const second=JSON.stringify(model.requests[1]?.contents);
-  assert.match(second,/tested_commit_sha/u);
-  assert.match(second,/researcher_acceptance/u);
-  assert.doesNotMatch(second,/NEVER_EXPOSE_DELEGATION_EVIDENCE/u);
+  // A passing run_tests is the Test Task's terminal tool: the run ends with
+  // no report turn; the exact-SHA outcome reaches the handler as evidence.
+  assert.equal(model.requests.length,1);
+  assert.doesNotMatch(JSON.stringify(model.requests),/NEVER_EXPOSE_DELEGATION_EVIDENCE/u);
 });
+
+// A FAILED run_tests is not terminal: through the real GatewayToolClient it
+// raises tests_failed and the model gets a further turn (covered end to end in
+// adk-a2a.test.ts, "Test A2A FAIL cannot be turned into same-task PASS").
 
 test("Unconfigured Backend ADK first-turn request has two declared tools and no output cap",async()=>{
   const {model}=await exercise("backend","read_file",{

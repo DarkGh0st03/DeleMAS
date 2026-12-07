@@ -129,14 +129,14 @@ test("owner-prebound A2A Task uses actual ADK Runner without sharing signer or s
  assert.deepEqual(x.calls,[
   "gateway_prepare","owner_stage","private_vp","gateway_execute"
  ]);
- assert.equal(x.model.requests.length,2);
+ assert.equal(x.model.requests.length,1);
  const modelData=JSON.stringify(x.model.requests);
  for(const secret of [SECRET,VP,CHILD,
   "PRIVATE_CHILD_DC_NOT_FOR_MODEL","r321-prepared-request"])
   assert.equal(modelData.includes(secret),false);
  await assert.rejects(x.handler(context()),
   /not prebound or was already dispatched/u);
- assert.equal(x.model.requests.length,2);
+ assert.equal(x.model.requests.length,1);
 });
 test("malicious A2A task metadata cannot select owner effect port or trigger model",async()=>{
  for(const forged of [
@@ -162,7 +162,7 @@ test("original Gateway-confirmed signed A2A Task produces one owner call window"
  const result=await x.handler(context());
  assert.equal(result.commit_sha,SHA);
  assert.deepEqual(seen,[{task_id:PLAN,credential_id:CHILD,
-  runtime_task_id:RUNTIME,role:"backend",call_index_before:0,call_index_after:2}]);
+  runtime_task_id:RUNTIME,role:"backend",call_index_before:0,call_index_after:1}]);
  assert.equal(Object.isFrozen(seen[0]),true);
  assert.deepEqual(x.calls,["gateway_prepare","owner_stage","private_vp","gateway_execute"]);
  for(const secret of [SECRET,VP,"PRIVATE_CHILD_DC_NOT_FOR_MODEL"])
@@ -182,6 +182,6 @@ test("forged Child cannot record original model call window",async()=>{
 test("owner call-window store failure makes authenticated A2A Task incomplete",async()=>{
  const x=fixture(()=>{throw Error("Owner call window store unavailable");});
  await assert.rejects(x.handler(context()),/Owner call window store unavailable/u);
- assert.equal(x.model.requests.length,2);
+ assert.equal(x.model.requests.length,1);
  assert.deepEqual(x.calls,["gateway_prepare","owner_stage","private_vp","gateway_execute"]);
 });

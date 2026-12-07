@@ -56,11 +56,15 @@ class ScriptedCreate extends BaseLlm{
  override async *generateContentAsync(req:LlmRequest):
  AsyncGenerator<LlmResponse,void>{
   this.requests.push(req);
-  if(this.requests.length===1||(this.repeat&&this.requests.length===2)){
-   yield {content:{role:"model",parts:[{functionCall:{
-    id:"r3841-create-"+this.requests.length,
+  // A successful CREATE ends the ADK run (no report turn), so the repeated
+  // attempt is two CREATE calls in the SAME model response: the second
+  // must still be rejected before reaching the owner.
+  if(this.requests.length===1){
+   const call=(n:number)=>({functionCall:{
+    id:"r3841-create-"+n,
     name:"create_file",args:{branch:BRANCH,path:PATH,content:CONTENT}
-   }}]}};
+   }});
+   yield {content:{role:"model",parts:this.repeat?[call(1),call(2)]:[call(1)]}};
   }else yield {content:{role:"model",parts:[
    {text:"The exact approved source file was created."}
   ]}};
@@ -173,14 +177,14 @@ test("actual ADK/Local-MCP FunctionTool CREATE runs only on original A2A Task",a
  assert.deepEqual(f.calls,[
   "gateway_prepare","owner_stage","gateway_execute"
  ]);
- assert.equal(f.model.requests.length,2);
+ assert.equal(f.model.requests.length,1);
  const visible=JSON.stringify(f.model.requests);
  for(const secret of [SIGNED,CHILD,"R3841_PRIVATE_CHILD_DC_NEVER_FOR_MODEL",
   "r3841-owner-secret-signer-token",REQUEST])
   assert.equal(visible.includes(secret),false);
  await assert.rejects(f.handler(context()),
   /not prebound or was already dispatched/u);
- assert.equal(f.model.requests.length,2);
+ assert.equal(f.model.requests.length,1);
 });
 test("signed A2A cannot swap role, Child or create file hint to gain owner port",async t=>{
  nativeEnvironment(t);

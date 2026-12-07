@@ -297,6 +297,18 @@ export function createAdkSpecializedAgent(
   // One failed Runner result terminates this signed Test Task's
   // ability to call Docker again; shared MCP and FunctionTools share it.
   let terminalTestFailure:AdkControlledToolOutcome["payload"]|null=null;
+  // After the Task's TERMINAL tool succeeds, the run ends
+  // without a further model turn (the final "short report" text was never
+  // used: the Task result is built from Gateway evidence by the handler).
+  // Terminal = run_tests, or the write when this Task has no run_tests.
+  // Failures and every non-terminal tool are unchanged (the model answers).
+  const runTestsInTask=config.trustedRunTestsAllowed===true;
+  const endAfterSuccess=(name:string,ctx:unknown)=>{
+    const terminal=name==="run_tests"||
+      (!runTestsInTask&&(name==="write_files"||name==="update_file"||name==="create_file"));
+    const actions=(ctx as {actions?:{skipSummarization?:boolean}}|undefined)?.actions;
+    if(terminal&&actions)actions.skipSummarization=true;
+  };
   const tools = registry.modelTools
     // A signed Test-only Task advertises run_tests, not unrelated repo
     // reads/writes. No empty enum can turn into a broad string schema.
@@ -320,7 +332,7 @@ export function createAdkSpecializedAgent(
       name,
       description: definition.description,
       parameters,
-      execute: async (args) => {
+      execute: async (args, toolContext) => {
         const started = performance.now();
         let success = false;
         let errorKind: ControlledToolErrorKind | null = null;
@@ -356,6 +368,7 @@ export function createAdkSpecializedAgent(
           const payload = { ok: true as const, result };
           success = true;
           config.onToolOutcome?.({ name, arguments: args as Record<string, unknown>, payload });
+          endAfterSuccess(name, toolContext);
           return payload;
         } catch (error) {
           // Return a controlled result to the model. Denials cannot bypass Gateway.
@@ -397,7 +410,7 @@ export function createAdkSpecializedAgent(
       parameters:z.object({branch:z.literal(branch),changes:z.array(z.object({
         path:z.enum(writePaths),operation:z.enum(["update_file","create_file"]),
         content:z.string()})).min(2).max(8)}),
-      execute:async(args)=>{
+      execute:async(args,toolContext)=>{
         const started=performance.now();
         let success=false;
         let errorKind:ControlledToolErrorKind|null=null;
@@ -423,6 +436,7 @@ export function createAdkSpecializedAgent(
             config.onToolOutcome?.({name:f.operation as "update_file"|"create_file",
               arguments:{branch,path:f.path},payload:{ok:true as const,result:{provider:"gitea",performed:true,
                tool:f.operation,branch,path:f.path,commit_sha:result.commit_sha}}});
+          endAfterSuccess(name,toolContext);
           return {ok:true as const,result};
         }catch(error){
           const e=error instanceof ControlledToolError?error:
