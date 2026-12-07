@@ -194,6 +194,9 @@ services:
       # Child issuance or presentation, original) or "session" (one worker per
       # wallet for the execution session). See docs/MCP_SESSION_LIFECYCLE.md.
       DELEMAS_MCP_LIFECYCLE: ${DELEMAS_MCP_LIFECYCLE:-per-operation}
+      # Free scripted models only: count delegation-material markers in the
+      # model requests (counts only, never the matched text).
+      DELEMAS_SECRET_PROBE: ${DELEMAS_SECRET_PROBE:-0}
       # Optional A2A polling of the Orchestrator (ms; set both, 50 <= initial
       # <= max <= 5000). Unset: runtime defaults 500/3000 ms.
       DELEMAS_A2A_POLL_INITIAL_MS: ${DELEMAS_A2A_POLL_INITIAL_MS:-}

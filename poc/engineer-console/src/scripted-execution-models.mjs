@@ -259,8 +259,45 @@ export function completedTaskIds(request) {
   return ids;
 }
 
+/**
+ * Opt-in secret probe (DELEMAS_SECRET_PROBE=1, free scripted models only).
+ * The scripted models receive exactly the ADK request a real LLM would get
+ * (instructions, history, tool calls and tool responses, Task results). The
+ * probe COUNTS markers of delegation material in it and prints only the
+ * counts, never the matched text:
+ *   hex_key        a 32-byte hex value under a "key" field
+ *   vc_credential  a credential body (credentialSubject)
+ *   jwt            a compact JWS/JWT (VC/VP)
+ */
+const PROBE = {
+  hex_key: /[\\"]key[\\"]+\s*:\s*[\\"]+[0-9a-f]{64}/gu,
+  vc_credential: /credentialSubject/gu,
+  jwt: /eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/gu
+};
+export function secretProbeCounts(request) {
+  let text;
+  try { text = JSON.stringify(request) ?? ""; } catch { text = String(request); }
+  return Object.fromEntries(Object.entries(PROBE).map(([k, re]) => [k, (text.match(re) ?? []).length]));
+}
+function probe(model, request) {
+  if (process.env.DELEMAS_SECRET_PROBE !== "1") return;
+  process.stderr.write(JSON.stringify({event: "secret_probe", model, bytes: (JSON.stringify(request) ?? "").length,
+    hits: secretProbeCounts(request)}) + "\n");
+}
+export {probe as secretProbe};
+
 class Scripted extends BaseLlm {
   calls = 0;
+  constructor(options) {
+    super(options);
+    if (process.env.DELEMAS_SECRET_PROBE === "1") {
+      const original = this.generateContentAsync;
+      this.generateContentAsync = async function* (request, ...rest) {
+        probe(this.model, request);
+        yield* original.call(this, request, ...rest);
+      };
+    }
+  }
   connect() { throw Error("Scripted model has no live connection"); }
 }
 
