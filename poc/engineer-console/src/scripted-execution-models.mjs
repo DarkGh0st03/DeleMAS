@@ -468,8 +468,13 @@ export class ScriptedDecisionModel extends Scripted {
       const previous = tasks.slice(0, this.#index).map(t => t.task_id).reverse()
         .find(id => done.has(id)) ?? this.#branchTaskId;
       this.#index++;
+      // Test knob of the FREE stand-ins only (choice diagnostics check): the first
+      // specialist choice repeats one permission, a structural error a real
+      // model can make; the owner must deny it and record the failed check.
+      const permissions = process.env.DELEMAS_SCRIPTED_CHOICE_PROBE === "duplicate_permission" &&
+        this.#index === 1 ? [...task.permissions, task.permissions[0]] : task.permissions;
       yield say(JSON.stringify({action: "delegate", task: {task_id: task.task_id,
-        agent_id: task.agent_id, depends_on: [previous], permissions: task.permissions,
+        agent_id: task.agent_id, depends_on: [previous], permissions,
         instruction: task.instruction}}));
       return;
     }

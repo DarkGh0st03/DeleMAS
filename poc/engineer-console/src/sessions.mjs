@@ -14,6 +14,7 @@ import {join} from "node:path";
 import {readEnvFile, projectEnv} from "./env.mjs";
 import {MAX_PRELIMINARY_ROOT_SECONDS} from "../../packages/plan-contracts/src/planning-limits.mjs";
 import {projectProfileDigest, testSourceProfileOf} from "../../packages/plan-contracts/src/project-profile.mjs";
+import {choiceDenialOf} from "../../packages/orchestrator-runtime/src/trusted-authority-only-choice-diagnostic.mjs";
 import {APPLICATION_ROLES, SPECIALIST_ROLES, TEST_ROLE, roleEnvKey}
   from "../../packages/plan-contracts/src/agent-roles.mjs";
 import {repositoryDefaultPolicy, validatePolicy, profileChanges} from "./policy.mjs";
@@ -209,6 +210,15 @@ export class EngineerSessions {
     this.#runExecution(session, live).catch(error => {
       if (live.stopRequested) return; // the Engineer's stop records the outcome
       session.phase = "failed";
+      // Diagnostics only: a denied Orchestrator choice carries the failed
+      // check and the redacted proposal; stored with the session, error unchanged.
+      const denial = choiceDenialOf(error);
+      if (denial) {
+        session.orchestrator_choice_denial = denial;
+        this.#log(session, "Orchestrator choice denied by the owner check \"" + denial.check + "\"" +
+          (denial.detail ? " " + JSON.stringify(denial.detail).slice(0, 300) : "") +
+          "; the proposal is recorded in the session data");
+      }
       // The canonical launcher's last error can hide the first cause (e.g.
       // "PR forbidden" after a failed test): show the recorded cause too.
       const cause = [...session.log].reverse()

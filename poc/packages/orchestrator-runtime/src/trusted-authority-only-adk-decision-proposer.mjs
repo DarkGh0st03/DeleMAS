@@ -13,6 +13,7 @@ import {giteaPermissionCovers,isProjectTestRepairGrant,isTestAgentReadGrant,read
  readsWriteSetGrantShape,isProjectTestWriteSetGrant}
  from '../../plan-contracts/src/gitea-permission-containment.mjs';
 import {ROLE_SKILLS} from "../../plan-contracts/src/agent-roles.mjs";
+import {recordOrchestratorChoiceDenial} from './trusted-authority-only-choice-diagnostic.mjs';
 const ID=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 // The reason is for the Engineer's console only (never sent to a model).
 const fail=reason=>{throw Error('Authority-only model Task choice denied'+(reason?': '+reason:''));};
@@ -249,10 +250,19 @@ export class TrustedAuthorityOnlyAdkDecisionProposer{
  async propose(){
   if(this.#attempted)fail();
   this.#attempted=true;
+  // Diagnostics only: what this single decision observed, read AFTER a
+  // denial to record the exact failed check and the redacted proposal. The
+  // same error is rethrown; no verdict, message or authority changes.
+  const observed={stage:'model'};
+  try{return await this.#decide(observed);}
+  catch(error){recordOrchestratorChoiceDenial(this,observed,error);throw error;}
+ }
+ async #decide(observed){
   const {modelCallMs,decisionMs}=
    originalAuthorityOnlyDecisionTimeouts(this.model.model);
   const deadline=AbortSignal.timeout(decisionMs);
   const model=new SingleDecisionModel(this.model,deadline,modelCallMs);
+  observed.live={model,deadline};
   const agent=new LlmAgent({
    name:'owner_authority_only_task_decider',
    description:'Suggest one Task; trusted Coordinator validates and owns all grants',
@@ -346,12 +356,15 @@ export class TrustedAuthorityOnlyAdkDecisionProposer{
   for await(const event of runner.runAsync({userId,sessionId,
    newMessage:{role:'user',parts:[{text:JSON.stringify(context)}]}})){
    if(deadline.aborted||event.errorCode||event.errorMessage)failed=true;
+   if(event.errorCode||event.errorMessage)observed.event_error=true;
    if(event.author===agent.name&&event.content?.role==='model')
     for(const part of event.content.parts??[]){
      if(part.functionCall||part.functionResponse)failed=true;
+     if(part.functionCall||part.functionResponse)observed.tool_call=true;
      if(typeof part.text==='string'&&part.text.trim())text=part.text.trim();
     }
   }
+  Object.assign(observed,{stage:'response',text,failed,deadline:deadline.aborted,calls:model.calls});
   if(failed||deadline.aborted||model.calls!==1||!text||text.length>16000)fail();
   let raw;
   // One JSON value, optionally wrapped in a single Markdown code fence
@@ -360,6 +373,7 @@ export class TrustedAuthorityOnlyAdkDecisionProposer{
   // validated exactly as any other choice.
   const fenced=/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```$/u.exec(text);
   if(fenced)text=fenced[1].trim();
+  Object.assign(observed,{stage:'validation',fenced:!!fenced,value_text:text});
   try{raw=JSON.parse(text);}catch{fail();}
   if(this.decisionKind==='adaptive'){
    if(exact(raw,['action','reason'])&&['ready_for_pr','blocked'].includes(raw.action)&&
