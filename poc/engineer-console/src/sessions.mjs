@@ -38,12 +38,24 @@ const AUTHORITY = "gitea.local";
 const STATUS_LIST = "https://status.delemas.local/engineer/revocation";
 const isoSeconds = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/u, "Z");
 
-async function freePort() {
-  const server = createNetServer();
-  await new Promise((ok, bad) => { server.once("error", bad); server.listen(0, "127.0.0.1", ok); });
-  const {port} = server.address();
-  await new Promise(ok => server.close(ok));
-  return port;
+/**
+ * Distinct free ports: every listener stays open until all ports are known,
+ * so the kernel cannot hand the same ephemeral port out twice. (Sequential
+ * listen/close calls could return a port that was just released; the owner
+ * deployment then fail-closes on the duplicate worker ports.)
+ */
+export async function freePorts(count) {
+  const servers = [];
+  try {
+    for (let i = 0; i < count; i++) {
+      const server = createNetServer();
+      await new Promise((ok, bad) => { server.once("error", bad); server.listen(0, "127.0.0.1", ok); });
+      servers.push(server);
+    }
+    return servers.map(server => server.address().port);
+  } finally {
+    await Promise.all(servers.map(server => new Promise(ok => server.close(ok))));
+  }
 }
 
 /** Plain-language reason for the canonical fail-closed stops. */
@@ -255,7 +267,8 @@ export class EngineerSessions {
     const childCount = scripted ? Math.min(24, plan.tasks.length + 2 * (maxVerifiedFailures - 1)) : 24;
     const childIndices = Array.from({length: childCount}, () => String(this.#nextStatus++));
     const workerPorts = {};
-    for (const role of roles) workerPorts[role] = await freePort();
+    const ports = await freePorts(roles.length);
+    roles.forEach((role, i) => { workerPorts[role] = ports[i]; });
     const createEnabled = approved.some(p => p.operation === "create_file");
 
     const {assembleCanonicalOperationalDeployment} = await import(

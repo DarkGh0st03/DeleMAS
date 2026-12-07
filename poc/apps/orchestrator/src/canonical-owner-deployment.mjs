@@ -22,7 +22,11 @@ import {AuthenticatedGiteaCreateCompletionObserver}
  from "../../gateway/src/trusted-authority-only-gitea-create-evidence.ts";
 import {provisionedSpecialists} from "../../../packages/plan-contracts/src/agent-roles.mjs";
 
-function deny(){throw Error("Protected canonical deployment configuration denied");}
+// Diagnostic check code (addendum): the message prefix is unchanged; the code
+// only names WHICH fail-closed check refused the configuration.
+function deny(check){
+ throw Error("Protected canonical deployment configuration denied"+(check?` [check: ${check}]`:""));
+}
 
 /** Default lifetime of a Task's Child DC, and the minimum left to do work. */
 export const CHILD_VALIDITY_SECONDS=1200;
@@ -35,7 +39,7 @@ const MIN_CHILD_SECONDS=60,CLOCK_MARGIN_SECONDS=30;
  */
 export function childValiditySeconds(notAfter,nowMs=Date.now()){
  const end=Date.parse(notAfter);
- if(typeof notAfter!=="string"||!Number.isFinite(end))deny();
+ if(typeof notAfter!=="string"||!Number.isFinite(end))deny("child_not_after_invalid");
  const left=Math.floor((end-nowMs)/1000)-CLOCK_MARGIN_SECONDS;
  if(left<MIN_CHILD_SECONDS)
   throw Error("The operational Root is about to expire: no new Task can be delegated. "+
@@ -50,27 +54,27 @@ function exact(value,keys){
 // only on the private container network, never through public DNS.
 const INTERNAL_HOST=/^[a-z][a-z0-9-]{0,62}$/u;
 function endpoint(value,internalHosts=[]){
- if(typeof value!=="string"||!URL.canParse(value))deny();
+ if(typeof value!=="string"||!URL.canParse(value))deny("endpoint_unparsable");
  const url=new URL(value);
  if(url.username||url.password||url.hash||url.search||url.pathname!=="/"||
     (url.protocol!=="https:"&&!(url.protocol==="http:"&&
      (url.hostname==="127.0.0.1"||internalHosts.includes(url.hostname)))))
-  deny();
+  deny("endpoint_not_allowed");
  return url.origin;
 }
 async function token(file){
  const value=(await readProtectedCanonicalOwnerFile(file,8192)).trim();
- if(value.length<8||/\s/u.test(value))deny();
+ if(value.length<8||/\s/u.test(value))deny("secret_file_invalid");
  return value;
 }
 
 /** Shared in-process composition. Model construction does not perform inference. */
 export async function assembleCanonicalOperationalDeployment({pins,config:c,loadModelFactory,
  experimentWriteSetProbe}){
- if(typeof loadModelFactory!=="function")deny();
+ if(typeof loadModelFactory!=="function")deny("model_factory_missing");
  // Phase W4 experiment only: an in-process owner probe (never from a manifest,
  // an environment variable read here, an agent or a model).
- if(experimentWriteSetProbe!==undefined&&typeof experimentWriteSetProbe!=="function")deny();
+ if(experimentWriteSetProbe!==undefined&&typeof experimentWriteSetProbe!=="function")deny("probe_invalid");
  const standardKeys=["directory","giteaUrl","giteaWriterFile","giteaReaderFile",
   "runnerUrl","runnerTokenFile","opaUrl","evidenceKeyFile","orchestratorTokenFile",
   "workerTokens","workerPorts","rootIndex","childIndices","draftTitle","draftBody",
@@ -101,7 +105,7 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
     !exact(c.workerTokens,roles)||!exact(c.workerPorts,roles)||
     !Array.isArray(c.childIndices)||c.childIndices.length<1||c.childIndices.length>24||
     typeof c.draftTitle!=="string"||typeof c.draftBody!=="string")
-  deny();
+  deny("config_shape");
  // Only the protected 0600 owner manifest may select these bounded budgets.
  const executionBudget=resolveTrustedAuthorityOnlyExecutionBudgets({
   childCount:c.childIndices.length,ownerBudget:c.executionBudget
@@ -109,25 +113,28 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
  const indices=[c.rootIndex,...c.childIndices];
  if(indices.some(i=>typeof i!=="string"||!/^(0|[1-9][0-9]{0,7})$/u.test(i)||
     Number(i)===Number(pins.preliminaryRoot.credential_status.statusListIndex))||
-    new Set(indices).size!==indices.length||
-    new Set(Object.values(c.workerPorts)).size!==roles.length||
-    Object.values(c.workerPorts).some(port=>!Number.isSafeInteger(port)||port<1||port>65535))
-  deny();
+    new Set(indices).size!==indices.length)
+  deny("status_indices");
+ // Split from the index check (same conditions, same fail-closed outcome) so
+ // that the diagnostic code distinguishes the two causes.
+ if(new Set(Object.values(c.workerPorts)).size!==roles.length)deny("worker_ports_not_unique");
+ if(Object.values(c.workerPorts).some(port=>!Number.isSafeInteger(port)||port<1||port>65535))
+  deny("worker_port_range");
  // Optional, owner-config only: plain HTTP to named services of the private
 // container network (Compose). Never a dotted or public host name.
  const internalHosts=c.internalHttpHosts??[];
  if(!Array.isArray(internalHosts)||internalHosts.length>8||
     internalHosts.some(h=>typeof h!=="string"||!INTERNAL_HOST.test(h)))
-  deny();
+  deny("internal_hosts");
  const giteaUrl=endpoint(c.giteaUrl,internalHosts),runnerUrl=endpoint(c.runnerUrl,internalHosts),
   opaUrl=endpoint(c.opaUrl,internalHosts);
  const [writer,reader,runnerKey,key,...workerTokens]=await Promise.all([
   token(c.giteaWriterFile),token(c.giteaReaderFile),token(c.runnerTokenFile),
   token(c.evidenceKeyFile),...roles.map(role=>token(c.workerTokens[role]))
  ]);
- if(writer===reader||!/^[a-f0-9]{64}$/u.test(key))deny();
+ if(writer===reader||!/^[a-f0-9]{64}$/u.test(key))deny("token_separation_or_evidence_key");
  const model=await loadModelFactory();
- if(typeof model!=="function")deny();
+ if(typeof model!=="function")deny("model_invalid");
  const repository=pins.snapshot.repository,branch=pins.workBranch;
  const resource=canonicalRepositoryUri(repository);
  const repoName=repository.owner+"/"+repository.repository;
@@ -174,17 +181,17 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
     case "create_file":
      // CREATE has no old blob. Never accept the UPDATE receipt schema for
      // an effect which must independently prove old-file absence.
-     if(!createObserver)deny();
+     if(!createObserver)deny("create_observer_missing");
      return createObserver.observe(expected);
     case "update_file":return mutationObserver.observe(expected);
-    default:deny();
+    default:deny("completion_tool_unknown");
    }
   }
  });
  let authorization;
  const gatewayUrl=new URL(pins.gateway.gatewayBaseUrl).origin;
  const workerFetch=role=>async(url,init)=>{
-  if(!authorization||init?.method!=="POST")deny();
+  if(!authorization||init?.method!=="POST")deny("worker_fetch_before_authorization");
   const body=JSON.parse(String(init.body));
   if(String(url)===gatewayUrl+"/v1/authorization/prepare"&&body.agent_role===role)
    return Response.json(prepareAuthorization(body,{
@@ -206,7 +213,7 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
   if(String(url)===gatewayUrl+"/v1/authorization/execute"&&
      store.get(body.request_id)?.agent_role===role)
    return Response.json(await executeAuthorization(body,{...authorization,signal:init.signal}));
-  deny();
+  deny("worker_route_or_role");
  };
  const reservationDirectory=join(c.directory,"status-reservations");
  const list=pins.preliminaryRoot.credential_status.statusListCredential;
@@ -254,7 +261,7 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
     async nextChildParameters(task){
     const validity_seconds=childValiditySeconds(task?.not_after);
     const index=c.childIndices[nextIndex++];
-    if(index===undefined)deny();
+    if(index===undefined)deny("child_indices_exhausted");
     const credential_id="urn:operational-child:"+randomUUID();
     await persistStatusIndexReservation(reservationDirectory,list,index,{
      version:1,session_id:pins.snapshot.session_id,credential_id,status_list:list,index
