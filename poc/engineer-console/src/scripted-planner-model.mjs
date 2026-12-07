@@ -8,6 +8,7 @@
  * The proposal states explicitly that it was simulated.
  */
 import {BaseLlm} from "@google/adk";
+import {secretProbe} from "./scripted-execution-models.mjs";
 
 // Code, documentation, data and build/CI configuration (each has its
 // specialist); lockfiles are never edited by hand.
@@ -100,7 +101,8 @@ export class ScriptedPlannerModel extends BaseLlm {
   }
   get selectedFiles() { return [...this.#files]; }
 
-  async *generateContentAsync() {
+  async *generateContentAsync(request) {
+    secretProbe(this.model, request);
     this.calls++;
     if (this.calls === 1 && this.#readTarget) {
       yield {content: {role: "model", parts: [{functionCall: {
