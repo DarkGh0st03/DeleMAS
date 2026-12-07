@@ -559,7 +559,7 @@ async function nativeGatewayCreate(t:import("node:test").TestContext,
  };
  let rustCalls=0,opaCalls=0,legacyCalls=0;
  const verifier=new DirectCoreRustVerifier({
-  verify_verifiable_presentation:async(json,signedVp)=>{
+  verify_verifiable_presentation_with_depth_policy:async(json,signedVp)=>{
    rustCalls++;
    const ctx=JSON.parse(json);
    assert.equal(ctx.presenter_id,identities.backend);

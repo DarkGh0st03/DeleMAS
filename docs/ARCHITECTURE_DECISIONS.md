@@ -163,3 +163,17 @@ revision, and a Runner PASS of the project's tests on the exact commit
 proposed for the Draft PR. Agents accept only signed Tasks (Gateway dispatch
 ID, exact file grants, Runner flag). Merge remains human.
 
+## ADR-015 — The Rust verifier enforces the delegation depth
+
+**Status:** Accepted
+
+The maximum delegation depth and the exact depth of each presenter role are
+trusted verifier configuration (`DelegationDepthPolicy`), checked inside
+`DelegationVerifier` on both the single- and multi-permission paths. The
+library default stays unrestricted for general chains; the PoC configures
+Orchestrator = 0, specialists = 1 and nothing deeper, derived from the trusted
+identity roster in the Adapter runtime and in the Gateway. The Gateway's native
+verifier requires a bounded policy on every call. OPA and Gateway admissions
+keep their depth checks as extra layers. Details:
+[DELEGATION_DEPTH_POLICY.md](DELEGATION_DEPTH_POLICY.md).
+

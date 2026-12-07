@@ -10,6 +10,7 @@ use crate::delegation::status::model::bitstring_status_list_entry::BitstringStat
 use crate::delegation::status::model::status_purpose::StatusPurpose;
 use crate::delegation::status::resolver::status_list_resolver_trait::StatusListResolverRef;
 use crate::delegation::trust::resolver::trust_resolver_trait::TrustResolverRef;
+use crate::delegation::verification::depth_policy::DelegationDepthPolicy;
 use crate::delegation::verification::timing::verify_timings;
 use crate::delegation::verification::verifier_trait::Verifier;
 use ark_ec::pairing::Pairing;
@@ -19,6 +20,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub struct DelegationVerifier<E: Pairing> {
     trust_resolver: TrustResolverRef<E>,
     status_list_resolver: StatusListResolverRef,
+    /// Trusted verifier configuration; unrestricted unless configured.
+    depth_policy: DelegationDepthPolicy,
 }
 
 impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
@@ -40,6 +43,7 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
         Ok(DelegationVerifier {
             trust_resolver,
             status_list_resolver,
+            depth_policy: DelegationDepthPolicy::unrestricted(),
         })
     }
 
@@ -125,6 +129,12 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
         //    delegatee in the previous credential
         //  - every timing constraint is respected
         let hierarchy = dc.hierarchy();
+        // Trusted depth policy of this verifier (configuration, never derived
+        // from the credential): the depth is the number of ancestors in the
+        // presented chain. A violation rejects the whole request before any
+        // VerifiedDelegation exists. A forged chain length cannot pass anyway:
+        // every ancestor is verified below.
+        self.depth_policy.check(presenter_id, hierarchy.len())?;
         let mut previous: &String;
         let mut current: &String = vp.issuer();
         // !!! It's in reverse order !!!
@@ -210,6 +220,18 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
 }
 
 impl<E: Pairing> DelegationVerifier<E> {
+    /// Configure the trusted delegation-depth policy of this verifier
+    /// (deployment configuration). The default is unrestricted, preserving
+    /// general multi-hop delegation.
+    pub fn with_depth_policy(mut self, depth_policy: DelegationDepthPolicy) -> Self {
+        self.depth_policy = depth_policy;
+        self
+    }
+
+    pub fn depth_policy(&self) -> &DelegationDepthPolicy {
+        &self.depth_policy
+    }
+
     /// Private function useful to verify an DelegationCredential.
     fn verify_delegation<D: DelegationEvidence>(
         &self,
@@ -1633,6 +1655,381 @@ mod tests {
             .verify_verifiable_presentation(context, signed_vp)
             .expect_err("descendant of revoked issuer identity must be rejected");
         assert!(error.contains("revoked"));
+        Ok(())
+    }
+
+    // ---- Trusted delegation-depth policy -------------------------------------
+
+    const DEPTH_AUDIENCE: &str = "cloud-access-gateway";
+    const DEPTH_CHALLENGE: &str = "challenge-depth";
+
+    fn depth_permissions() -> Vec<Permission> {
+        vec![
+            permission(Operation::ReadFile),
+            permission(Operation::WriteFile),
+        ]
+    }
+
+    /// One real, signed presentation: no mocked verification shortcut.
+    struct DepthPresentation {
+        trust_registry: Rc<InMemoryTrustStore<Bn254>>,
+        status: Rc<TestStatusListResolver>,
+        presenter_id: String,
+        signed_vp: String,
+    }
+
+    impl DepthPresentation {
+        fn verifier(
+            &self,
+            policy: DelegationDepthPolicy,
+        ) -> Result<DelegationVerifier<Bn254>, String> {
+            Ok(
+                DelegationVerifier::new(self.trust_registry.clone(), self.status.clone())?
+                    .with_depth_policy(policy),
+            )
+        }
+
+        fn single_context(&self) -> Result<AuthorizationContext, String> {
+            AuthorizationContext::new(
+                self.presenter_id.clone(),
+                String::from(DEPTH_AUDIENCE),
+                String::from(DEPTH_CHALLENGE),
+                permission(Operation::ReadFile),
+            )
+        }
+
+        fn multiple_context(&self) -> Result<AuthorizationContext, String> {
+            AuthorizationContext::new_multiple(
+                self.presenter_id.clone(),
+                String::from(DEPTH_AUDIENCE),
+                String::from(DEPTH_CHALLENGE),
+                depth_permissions(),
+            )
+        }
+
+        fn verify_single(
+            &self,
+            policy: DelegationDepthPolicy,
+        ) -> Result<VerifiedDelegation, String> {
+            self.verifier(policy)?
+                .verify_verifiable_presentation(self.single_context()?, self.signed_vp.clone())
+        }
+
+        fn verify_multiple(
+            &self,
+            policy: DelegationDepthPolicy,
+        ) -> Result<VerifiedDelegation, String> {
+            self.verifier(policy)?
+                .verify_verifiable_presentation(self.multiple_context()?, self.signed_vp.clone())
+        }
+    }
+
+    /// Builds a trusted root `{tag}-0` and a chain in which every presenter has
+    /// exactly `depth` ancestors. The last delegator fans out to `siblings`
+    /// distinct presenters; each presenter gets its own real VP.
+    fn depth_chain(
+        tag: &str,
+        depth: usize,
+        siblings: usize,
+    ) -> Result<Vec<DepthPresentation>, String> {
+        let trust_registry = Rc::new(InMemoryTrustStore::<Bn254>::new());
+        let node = |level: usize| format!("https://vc.example/depth/{tag}-{level}");
+        let mut status_index = 300_u64;
+        let mut next_status = || {
+            status_index += 1;
+            test_status(status_index)
+        };
+
+        let mut delegator = prepared_issuer(node(0), trust_registry.clone())?;
+        trust_registry.set_trust_anchor(delegator.holder_id(), true)?;
+        let mut previous_vc: Option<VerifiableCredential<DelegationCredential>> = None;
+        for level in 1..=depth {
+            let vc = delegator.issue_delegation_verifiable_credential(
+                vec![String::from("https://www.w3.org/ns/credentials/v2")],
+                format!("http://delegation.example/credentials/{tag}-{level}"),
+                next_status(),
+                String::from("2026-01-01T00:00:00Z"),
+                node(level),
+                Duration::new(3600, 0),
+                depth_permissions(),
+                previous_vc.take(),
+            )?;
+            previous_vc = Some(vc);
+            delegator = prepared_issuer(node(level), trust_registry.clone())?;
+        }
+
+        let mut presentations = Vec::new();
+        for sibling in 0..siblings {
+            let presenter_id = format!("{}-leaf-{sibling}", node(depth + 1));
+            let vc = delegator.issue_delegation_verifiable_credential(
+                vec![String::from("https://www.w3.org/ns/credentials/v2")],
+                format!("http://delegation.example/credentials/{tag}-leaf-{sibling}"),
+                next_status(),
+                String::from("2026-01-01T00:00:00Z"),
+                presenter_id.clone(),
+                Duration::new(3600, 0),
+                depth_permissions(),
+                previous_vc.clone(),
+            )?;
+            assert_eq!(vc.credential().hierarchy().len(), depth);
+            let status = resolver_for_vc(&vc)?;
+            let holder = prepared_issuer(presenter_id.clone(), trust_registry.clone())?;
+            let signed_vp = holder.issue_delegation_verifiable_presentation(
+                vc,
+                depth_permissions(),
+                String::from(DEPTH_AUDIENCE),
+                String::from(DEPTH_CHALLENGE),
+            )?;
+            presentations.push(DepthPresentation {
+                trust_registry: trust_registry.clone(),
+                status,
+                presenter_id,
+                signed_vp,
+            });
+        }
+        Ok(presentations)
+    }
+
+    /// PoC-shaped policy: one depth-0 presenter, depth-1 presenters, max 1.
+    fn poc_depth_policy(depth0: &str, depth1: &[&str]) -> DelegationDepthPolicy {
+        let mut policy = DelegationDepthPolicy::bounded(1)
+            .unwrap()
+            .with_exact_depth(depth0, 0)
+            .unwrap();
+        for presenter in depth1 {
+            policy = policy.with_exact_depth(presenter, 1).unwrap();
+        }
+        policy.deny_unlisted_presenters().unwrap()
+    }
+
+    fn assert_depth_rejection(result: Result<VerifiedDelegation, String>, needle: &str) {
+        match result {
+            Ok(_) => panic!("presentation must be rejected by the depth policy"),
+            Err(error) => assert!(error.contains(needle), "unexpected error: {error}"),
+        }
+    }
+
+    #[test]
+    fn default_verifier_is_unrestricted_and_accepts_general_chains() -> Result<(), String> {
+        let chain = depth_chain("default", 3, 1)?;
+        let verifier =
+            DelegationVerifier::new(chain[0].trust_registry.clone(), chain[0].status.clone())?;
+        assert!(verifier.depth_policy().is_unrestricted());
+        let verified = verifier.verify_verifiable_presentation(
+            chain[0].single_context()?,
+            chain[0].signed_vp.clone(),
+        )?;
+        assert_eq!(verified.hierarchy_depth(), 3);
+        Ok(())
+    }
+
+    #[test]
+    fn depth_policy_accepts_root_and_child_presenters_in_the_poc_shape() -> Result<(), String> {
+        let root = depth_chain("poc-root", 0, 1)?;
+        let children = depth_chain("poc-child", 1, 2)?;
+        // Two independent deployments' rosters would list their own identities;
+        // here one policy lists the root presenter of one chain and the two
+        // fan-out children of the other.
+        let policy = poc_depth_policy(
+            &root[0].presenter_id,
+            &[&children[0].presenter_id, &children[1].presenter_id],
+        );
+        assert_eq!(root[0].verify_single(policy.clone())?.hierarchy_depth(), 0);
+        for child in &children {
+            assert_eq!(child.verify_single(policy.clone())?.hierarchy_depth(), 1);
+            assert_eq!(child.verify_multiple(policy.clone())?.hierarchy_depth(), 1);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn depth_policy_maximum_is_inclusive_and_rejects_deeper_chains() -> Result<(), String> {
+        let at_max = depth_chain("at-max", 2, 1)?;
+        let above = depth_chain("above-max", 3, 1)?;
+        let bounded = DelegationDepthPolicy::bounded(2)?;
+        assert_eq!(
+            at_max[0].verify_single(bounded.clone())?.hierarchy_depth(),
+            2
+        );
+        assert_eq!(
+            at_max[0]
+                .verify_multiple(bounded.clone())?
+                .hierarchy_depth(),
+            2
+        );
+        assert_depth_rejection(
+            above[0].verify_single(bounded.clone()),
+            "exceeds the configured maximum 2",
+        );
+        assert_depth_rejection(
+            above[0].verify_multiple(bounded),
+            "exceeds the configured maximum 2",
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn depth_policy_rejects_further_subdelegation_in_the_poc_shape() -> Result<(), String> {
+        // A depth-2 presenter has a valid chain (all other checks pass under the
+        // unrestricted policy), but the PoC policy rejects it, whether or not
+        // its identity is listed.
+        let grandchild = depth_chain("poc-grandchild", 2, 1)?;
+        assert_eq!(
+            grandchild[0]
+                .verify_single(DelegationDepthPolicy::unrestricted())?
+                .hierarchy_depth(),
+            2
+        );
+        let listed = poc_depth_policy(
+            "https://vc.example/depth/orchestrator",
+            &[&grandchild[0].presenter_id],
+        );
+        assert_depth_rejection(
+            grandchild[0].verify_single(listed.clone()),
+            "exceeds the configured maximum 1",
+        );
+        assert_depth_rejection(
+            grandchild[0].verify_multiple(listed),
+            "exceeds the configured maximum 1",
+        );
+        let unlisted = poc_depth_policy(
+            "https://vc.example/depth/orchestrator",
+            &["https://vc.example/depth/backend"],
+        );
+        assert_depth_rejection(
+            grandchild[0].verify_single(unlisted),
+            "exceeds the configured maximum 1",
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn depth_policy_rejects_role_specific_depth_mismatch_within_the_maximum() -> Result<(), String>
+    {
+        let root = depth_chain("mismatch-root", 0, 1)?;
+        let child = depth_chain("mismatch-child", 1, 1)?;
+        // The root-level presenter is configured as a depth-1 role, and the
+        // child as the depth-0 role: both depths are within the maximum 1.
+        let policy = poc_depth_policy(&child[0].presenter_id, &[&root[0].presenter_id]);
+        for result in [
+            root[0].verify_single(policy.clone()),
+            root[0].verify_multiple(policy.clone()),
+        ] {
+            assert_depth_rejection(result, "differs from the depth 1 required");
+        }
+        for result in [
+            child[0].verify_single(policy.clone()),
+            child[0].verify_multiple(policy),
+        ] {
+            assert_depth_rejection(result, "differs from the depth 0 required");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn depth_policy_rejects_unlisted_presenter_when_configured() -> Result<(), String> {
+        let child = depth_chain("unlisted", 1, 1)?;
+        let policy = poc_depth_policy(
+            "https://vc.example/depth/orchestrator",
+            &["https://vc.example/depth/backend"],
+        );
+        assert_depth_rejection(
+            child[0].verify_single(policy.clone()),
+            "no configured delegation depth",
+        );
+        assert_depth_rejection(
+            child[0].verify_multiple(policy),
+            "no configured delegation depth",
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn different_verifier_configurations_decide_the_same_chain_differently() -> Result<(), String> {
+        let chain = depth_chain("configs", 2, 1)?;
+        let presenter = chain[0].presenter_id.clone();
+        let accepting = [
+            DelegationDepthPolicy::unrestricted(),
+            DelegationDepthPolicy::bounded(2)?,
+            DelegationDepthPolicy::bounded(5)?.with_exact_depth(&presenter, 2)?,
+            DelegationDepthPolicy::bounded(2)?
+                .with_exact_depth(&presenter, 2)?
+                .deny_unlisted_presenters()?,
+        ];
+        for policy in accepting {
+            assert_eq!(
+                chain[0].verify_single(policy.clone())?.hierarchy_depth(),
+                2,
+                "{policy:?}"
+            );
+            assert_eq!(
+                chain[0].verify_multiple(policy.clone())?.hierarchy_depth(),
+                2,
+                "{policy:?}"
+            );
+        }
+        let rejecting = [
+            DelegationDepthPolicy::bounded(1)?,
+            DelegationDepthPolicy::bounded(0)?,
+            DelegationDepthPolicy::bounded(3)?.with_exact_depth(&presenter, 3)?,
+            DelegationDepthPolicy::bounded(2)?
+                .with_exact_depth("https://vc.example/depth/other", 2)?
+                .deny_unlisted_presenters()?,
+        ];
+        for policy in rejecting {
+            assert!(
+                chain[0].verify_single(policy.clone()).is_err(),
+                "{policy:?}"
+            );
+            assert!(
+                chain[0].verify_multiple(policy.clone()).is_err(),
+                "{policy:?}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn depth_policy_preserves_multi_hop_fan_out_under_a_general_bound() -> Result<(), String> {
+        let leaves = depth_chain("fanout", 3, 3)?;
+        let policy = DelegationDepthPolicy::bounded(3)?;
+        for leaf in &leaves {
+            assert_eq!(leaf.verify_single(policy.clone())?.hierarchy_depth(), 3);
+            assert_eq!(leaf.verify_multiple(policy.clone())?.hierarchy_depth(), 3);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn depth_policy_does_not_weaken_existing_checks() -> Result<(), String> {
+        // An accepted depth never overrides the presenter binding or the challenge.
+        let child = depth_chain("existing-checks", 1, 1)?;
+        let policy = DelegationDepthPolicy::bounded(1)?;
+        let wrong_presenter = AuthorizationContext::new(
+            String::from("https://vc.example/depth/someone-else"),
+            String::from(DEPTH_AUDIENCE),
+            String::from(DEPTH_CHALLENGE),
+            permission(Operation::ReadFile),
+        )?;
+        assert!(child[0]
+            .verifier(policy.clone())?
+            .verify_verifiable_presentation(wrong_presenter, child[0].signed_vp.clone())
+            .is_err());
+        let wrong_challenge = AuthorizationContext::new(
+            child[0].presenter_id.clone(),
+            String::from(DEPTH_AUDIENCE),
+            String::from("other-challenge"),
+            permission(Operation::ReadFile),
+        )?;
+        assert!(child[0]
+            .verifier(policy.clone())?
+            .verify_verifiable_presentation(wrong_challenge, child[0].signed_vp.clone())
+            .is_err());
+        // Untrusted root: same depth, root no longer a trust anchor.
+        child[0]
+            .trust_registry
+            .set_trust_anchor("https://vc.example/depth/existing-checks-0", false)?;
+        assert!(child[0].verify_single(policy).is_err());
         Ok(())
     }
 }

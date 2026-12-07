@@ -22,6 +22,7 @@ use delegation::delegation::trust::material::verification_key_provider::Verifica
 use delegation::delegation::trust::resolver::evm_trust_resolver::EvmTrustResolver;
 use delegation::delegation::trust::resolver::trust_resolver_trait::TrustResolverRef;
 use delegation::delegation::verification::delegation_verifier::DelegationVerifier;
+use delegation::delegation::verification::depth_policy::DelegationDepthPolicy;
 use delegation::delegation::verification::verifier_trait::Verifier;
 use napi::bindgen_prelude::AsyncTask;
 use napi::{Env, Error, Result, Status, Task};
@@ -32,6 +33,23 @@ use std::rc::Rc;
 
 const MAX_CONTEXT_BYTES: usize = 64 * 1024;
 const MAX_VP_BYTES: usize = 2_000_000;
+const MAX_DEPTH_POLICY_BYTES: usize = 16 * 1024;
+
+/// The depth policy is trusted Gateway configuration (derived from the
+/// Gateway's own presenter identity roster), never agent input. This binding
+/// serves a bounded deployment, so the policy is mandatory and must set a
+/// maximum: a missing, malformed or unbounded policy fails closed instead of
+/// silently disabling the depth restriction.
+fn parse_depth_policy(policy_json: &str) -> std::result::Result<DelegationDepthPolicy, String> {
+    if policy_json.is_empty() || policy_json.len() > MAX_DEPTH_POLICY_BYTES {
+        return Err(String::from("Invalid delegation depth policy length"));
+    }
+    let policy = DelegationDepthPolicy::from_trusted_json(policy_json)?;
+    if policy.max_depth().is_none() {
+        return Err(String::from("Delegation depth policy must set max_depth"));
+    }
+    Ok(policy)
+}
 
 struct Config {
     rpc_url: String,
@@ -109,7 +127,12 @@ impl Config {
     }
 }
 
-fn verify_real(context_json: &str, signed_vp: &str) -> std::result::Result<String, String> {
+fn verify_real(
+    context_json: &str,
+    signed_vp: &str,
+    depth_policy_json: &str,
+) -> std::result::Result<String, String> {
+    let depth_policy = parse_depth_policy(depth_policy_json)?;
     if context_json.is_empty()
         || context_json.len() > MAX_CONTEXT_BYTES
         || signed_vp.is_empty()
@@ -142,7 +165,7 @@ fn verify_real(context_json: &str, signed_vp: &str) -> std::result::Result<Strin
         status_chain,
     ));
 
-    let verifier = DelegationVerifier::<Bn254>::new(trust, status)?;
+    let verifier = DelegationVerifier::<Bn254>::new(trust, status)?.with_depth_policy(depth_policy);
     let verified = verifier.verify_verifiable_presentation(context, signed_vp.to_owned())?;
 
     // Return expiration in decimal string form to preserve the u128 value
@@ -156,6 +179,7 @@ fn verify_real(context_json: &str, signed_vp: &str) -> std::result::Result<Strin
 pub struct VerifyTask {
     context_json: String,
     signed_vp: String,
+    depth_policy_json: String,
 }
 
 impl Task for VerifyTask {
@@ -163,7 +187,7 @@ impl Task for VerifyTask {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        verify_real(&self.context_json, &self.signed_vp).map_err(|_| {
+        verify_real(&self.context_json, &self.signed_vp, &self.depth_policy_json).map_err(|_| {
             Error::new(
                 Status::GenericFailure,
                 "Core Rust verification rejected".to_owned(),
@@ -197,14 +221,18 @@ pub fn assert_verification_ready() -> Result<()> {
 
 /// The only exposed verifier operation. Executes real Rust Core logic
 /// on libuv's worker pool and resolves a Promise<String> in Node.
-#[napi(js_name = "verify_verifiable_presentation")]
-pub fn verify_verifiable_presentation(
+/// The previous two-argument export is intentionally removed, so a stale
+/// addon fails the Gateway loader's ABI check instead of skipping the policy.
+#[napi(js_name = "verify_verifiable_presentation_with_depth_policy")]
+pub fn verify_verifiable_presentation_with_depth_policy(
     authorization_context_json: String,
     signed_vp: String,
+    delegation_depth_policy_json: String,
 ) -> AsyncTask<VerifyTask> {
     AsyncTask::new(VerifyTask {
         context_json: authorization_context_json,
         signed_vp,
+        depth_policy_json: delegation_depth_policy_json,
     })
 }
 
@@ -212,10 +240,37 @@ pub fn verify_verifiable_presentation(
 mod tests {
     use super::*;
 
+    const POC_POLICY: &str = r#"{"max_depth":1,"exact_depth_by_presenter":{"did:thesis:orchestrator":0,"did:thesis:backend":1},"deny_unlisted_presenters":true}"#;
+
     #[test]
     fn core_native_never_treats_random_jwt_or_context_as_verified() {
-        assert!(verify_real("{}", "header.payload.signature").is_err());
-        assert!(verify_real("", "header.payload.signature").is_err());
-        assert!(verify_real(&"a".repeat(MAX_CONTEXT_BYTES + 1), "a.b.c").is_err());
+        assert!(verify_real("{}", "header.payload.signature", POC_POLICY).is_err());
+        assert!(verify_real("", "header.payload.signature", POC_POLICY).is_err());
+        assert!(verify_real(&"a".repeat(MAX_CONTEXT_BYTES + 1), "a.b.c", POC_POLICY).is_err());
+    }
+
+    #[test]
+    fn core_native_requires_a_bounded_trusted_depth_policy() {
+        let policy = parse_depth_policy(POC_POLICY).unwrap();
+        assert_eq!(policy.max_depth(), Some(1));
+        assert_eq!(policy.exact_depth_for("did:thesis:orchestrator"), Some(0));
+        assert!(policy.denies_unlisted_presenters());
+        for bad in [
+            String::new(),
+            String::from("{}"),
+            String::from("null"),
+            String::from(r#"{"exact_depth_by_presenter":{"did:thesis:backend":1}}"#),
+            String::from(r#"{"max_depth":65}"#),
+            String::from(r#"{"max_depth":1,"exact_depth_by_presenter":{"did:thesis:backend":2}}"#),
+            String::from(r#"{"max_depth":1,"disabled":true}"#),
+            format!(
+                r#"{{"max_depth":1,"pad":"{}"}}"#,
+                "a".repeat(MAX_DEPTH_POLICY_BYTES)
+            ),
+        ] {
+            let refused = parse_depth_policy(&bad).expect_err(&bad);
+            // The policy is checked before any input or network access.
+            assert_eq!(verify_real("{}", "a.b.c", &bad).unwrap_err(), refused);
+        }
     }
 }

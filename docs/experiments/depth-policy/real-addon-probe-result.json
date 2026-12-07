@@ -1,0 +1,73 @@
+{
+ "credential_id": "urn:delegation:s-859c3d4a8676:preliminary",
+ "permission": {
+  "resource": "gitea://gitea.local/thesis/campus-library",
+  "operation": "read_repository"
+ },
+ "roster_roles": [
+  "orchestrator",
+  "backend",
+  "frontend",
+  "test",
+  "docs",
+  "data",
+  "devops"
+ ],
+ "poc_policy_presenters": 7,
+ "results": [
+  {
+   "label": "PoC policy derived from the roster (Gateway JSON)",
+   "expected": "ACCEPT",
+   "outcome": "ACCEPT depth=0",
+   "ok": true
+  },
+  {
+   "label": "max_depth 0, no role entries",
+   "expected": "ACCEPT",
+   "outcome": "ACCEPT depth=0",
+   "ok": true
+  },
+  {
+   "label": "Orchestrator configured at exact depth 1 (role mismatch, within max 1)",
+   "expected": "REJECT",
+   "outcome": "REJECT (Core Rust verification rejected)",
+   "ok": true
+  },
+  {
+   "label": "Orchestrator not listed, unlisted presenters denied",
+   "expected": "REJECT",
+   "outcome": "REJECT (Core Rust verification rejected)",
+   "ok": true
+  },
+  {
+   "label": "Empty policy {} (unbounded)",
+   "expected": "REJECT",
+   "outcome": "REJECT (Core Rust verification rejected)",
+   "ok": true
+  },
+  {
+   "label": "Malformed policy",
+   "expected": "REJECT",
+   "outcome": "REJECT (Core Rust verification rejected)",
+   "ok": true
+  },
+  {
+   "label": "Missing policy (empty string)",
+   "expected": "REJECT",
+   "outcome": "REJECT (Core Rust verification rejected)",
+   "ok": true
+  },
+  {
+   "label": "DirectCoreRustVerifier, roster maps this DID to a depth-1 role",
+   "expected": "REJECT",
+   "outcome": "REJECT (VerificationRejectedError)",
+   "ok": true
+  },
+  {
+   "label": "DirectCoreRustVerifier, correct roster, presenter orchestrator",
+   "expected": "ACCEPT",
+   "outcome": "ACCEPT depth=0",
+   "ok": true
+  }
+ ]
+}

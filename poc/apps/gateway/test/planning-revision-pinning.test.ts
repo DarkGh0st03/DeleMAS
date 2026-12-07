@@ -225,7 +225,7 @@ test("native ancestor proof covers only original pinned read-only Planning, neve
     operation:"read_file" as const
   };
   const native={
-    verify_verifiable_presentation(context:string){
+    verify_verifiable_presentation_with_depth_policy(context:string){
       const scope=JSON.parse(context) as {
         presenter_id:string;required_permission:{resource:string;operation:string}
       };
@@ -283,7 +283,7 @@ test("native ancestor proof covers only original pinned read-only Planning, neve
     "scoped Root cannot bypass the bound original Planning registry");
   const invalid=build();
   const other=new DirectCoreRustVerifier({
-    verify_verifiable_presentation(context:string){
+    verify_verifiable_presentation_with_depth_policy(context:string){
       const v=JSON.parse(context) as {presenter_id:string};
       return JSON.stringify({
         presenter_id:v.presenter_id,

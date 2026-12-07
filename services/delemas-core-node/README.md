@@ -44,11 +44,20 @@ same EVM chain as the issuers.
 
 The addon validates the source configuration and connects to the EVM
 chain at Gateway startup. It has no fallback verifier.
+
+Its only verification export is
+`verify_verifiable_presentation_with_depth_policy(context_json, signed_vp,
+depth_policy_json)`. The Gateway derives the depth policy from its trusted
+presenter identity roster (Orchestrator depth 0, specialists depth 1,
+`max_depth` 1, unlisted presenters denied). A missing, malformed or unbounded
+policy is refused. See
+[`docs/DELEGATION_DEPTH_POLICY.md`](../../docs/DELEGATION_DEPTH_POLICY.md).
 Each verification runs as an N-API worker pool task, creates its own Core
 Rust trust and status resolvers, and checks:
 
 1. Signed VP against the current DID assertion key;
 2. Presenter/audience/challenge and required permission(s);
+   and the delegation depth against the trusted depth policy;
 3. Delegation witnesses and EVM-trusted issuer identity/accumulator data;
 4. Signed Status List JWT and its **current** EVM commitment.
 

@@ -24,12 +24,36 @@ import {SPECIALIST_ROLES,REQUIRED_SPECIALISTS} from "../../../packages/plan-cont
 
 export type CoreRustIdentityMap = Readonly<Record<string,string>>;
 
-/** Method signature mirrors Rust Verifier::verify_verifiable_presentation. */
+/** Mirrors Rust Verifier::verify_verifiable_presentation on a verifier
+ * configured with the trusted DelegationDepthPolicy (third argument). */
 export interface CoreRustBinding {
-  verify_verifiable_presentation(
+  verify_verifiable_presentation_with_depth_policy(
     authorization_context_json: string,
-    signed_vp: string
+    signed_vp: string,
+    delegation_depth_policy_json: string
   ): string | Promise<string>;
+}
+
+/** Wire shape of the Rust DelegationDepthPolicy (trusted configuration). */
+export type CoreRustDepthPolicy = Readonly<{
+  max_depth:number;
+  exact_depth_by_presenter:Readonly<Record<string,number>>;
+  deny_unlisted_presenters:boolean;
+}>;
+
+/** PoC topology, derived only from the trusted presenter identity roster:
+ * the Orchestrator presents the Engineer-issued Root (depth 0), every
+ * specialist presents an Orchestrator-issued Child (depth 1), deeper chains
+ * and presenters outside the roster are rejected by the Rust verifier. */
+export function pocCoreRustDepthPolicy(identities:CoreRustIdentityMap):CoreRustDepthPolicy {
+  const exact:Record<string,number>=Object.create(null);
+  for(const role of Object.keys(identities))
+    exact[identities[role]]=role==="orchestrator"?0:1;
+  return Object.freeze({
+    max_depth:1,
+    exact_depth_by_presenter:Object.freeze(exact),
+    deny_unlisted_presenters:true
+  });
 }
 
 const ROLES:readonly AgentRole[]=["orchestrator",...SPECIALIST_ROLES];
@@ -98,11 +122,14 @@ function validateRustResult(
 export class DirectCoreRustVerifier implements VerifierPort {
   readonly #binding: CoreRustBinding;
   readonly #identities:CoreRustIdentityMap;
+  readonly #depthPolicy:CoreRustDepthPolicy;
+  readonly #depthPolicyJson:string;
   readonly #allowGiteaScopeCoverage:boolean;
 
   constructor(binding:CoreRustBinding, identities:CoreRustIdentityMap,
     options?:Readonly<{allowGiteaScopeCoverage?:boolean}>) {
-    if(!binding || typeof binding.verify_verifiable_presentation!=="function") {
+    if(!binding ||
+       typeof binding.verify_verifiable_presentation_with_depth_policy!=="function") {
       throw new Error("A loaded native Rust Core verifier binding is required");
     }
     const roles=identities&&typeof identities==="object"&&!Array.isArray(identities)
@@ -125,7 +152,15 @@ export class DirectCoreRustVerifier implements VerifierPort {
     }
     this.#binding=binding;
     this.#identities=Object.freeze({...identities});
+    // Fixed for the verifier's lifetime; no request field can change it.
+    this.#depthPolicy=pocCoreRustDepthPolicy(this.#identities);
+    this.#depthPolicyJson=JSON.stringify(this.#depthPolicy);
     this.#allowGiteaScopeCoverage=options?.allowGiteaScopeCoverage===true;
+  }
+
+  /** Trusted depth policy passed to Rust Core on every verification. */
+  get depthPolicy():CoreRustDepthPolicy {
+    return this.#depthPolicy;
   }
 
   /** Must be explicitly enabled by the trusted authority-only owner. */
@@ -175,8 +210,8 @@ export class DirectCoreRustVerifier implements VerifierPort {
     };
     let nativeResult:unknown;
     try {
-      nativeResult=await this.#binding.verify_verifiable_presentation(
-        JSON.stringify(context),signedVp
+      nativeResult=await this.#binding.verify_verifiable_presentation_with_depth_policy(
+        JSON.stringify(context),signedVp,this.#depthPolicyJson
       );
     }catch{
       // A native error is not evidence of a successful verification. Do not

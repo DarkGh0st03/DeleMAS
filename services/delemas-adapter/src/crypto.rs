@@ -22,6 +22,7 @@ use delegation::delegation::trust::registry::trust_publisher_trait::{
 };
 use delegation::delegation::trust::resolver::trust_resolver_trait::TrustResolverRef;
 use delegation::delegation::verification::delegation_verifier::DelegationVerifier;
+use delegation::delegation::verification::depth_policy::DelegationDepthPolicy;
 use delegation::delegation::verification::verifier_trait::Verifier;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -225,6 +226,27 @@ impl StatusListResolver for AdapterStatusResolver {
     }
 }
 
+/// Trusted PoC delegation-depth policy, derived only from the Adapter's
+/// authoritative caller registry (never from a credential or an agent):
+/// the Orchestrator presents the Engineer-issued Root (depth 0), every
+/// provisioned specialist presents an Orchestrator-issued Child (depth 1),
+/// nothing deeper is accepted and unlisted presenters are rejected. The
+/// Engineer and the Gateway never present and are not listed.
+pub fn poc_depth_policy(callers: &CallerRegistry) -> Result<DelegationDepthPolicy, String> {
+    let mut policy = DelegationDepthPolicy::bounded(1)?;
+    for role in callers.managed_identity_roles()? {
+        let depth = if role == CallerRole::Orchestrator {
+            0
+        } else if role.is_specialist() {
+            1
+        } else {
+            continue;
+        };
+        policy = policy.with_exact_depth(callers.identity_for_role(role)?, depth)?;
+    }
+    policy.deny_unlisted_presenters()
+}
+
 pub struct CryptoRuntime {
     status_resolver: Option<Rc<AdapterStatusResolver>>,
     evm_profile: Option<EvmAdapterProfile>,
@@ -300,7 +322,8 @@ impl CryptoRuntime {
         let status_resolver = Rc::new(AdapterStatusResolver::default());
         let status_ref: StatusListResolverRef = status_resolver.clone();
         let trust_resolver: TrustResolverRef<Curve> = trust_store.clone();
-        let verifier = DelegationVerifier::<Curve>::new(trust_resolver, status_ref)?;
+        let verifier = DelegationVerifier::<Curve>::new(trust_resolver, status_ref)?
+            .with_depth_policy(poc_depth_policy(callers)?);
 
         Ok(Self {
             status_resolver: Some(status_resolver),
@@ -320,6 +343,7 @@ impl CryptoRuntime {
 
         let (evm_profile, verifier) =
             EvmAdapterProfile::initialize(config, callers, trust_store.clone(), &issuers)?;
+        let verifier = verifier.with_depth_policy(poc_depth_policy(callers)?);
 
         Ok(Self {
             status_resolver: None,
@@ -2068,5 +2092,243 @@ mod tests {
             )
             .unwrap();
         assert_eq!(child.credential().delegatee_id(), "did:thesis:backend");
+    }
+
+    // ---- Trusted PoC delegation-depth policy --------------------------------
+
+    #[test]
+    fn adapter_verifier_carries_the_poc_depth_policy_from_the_caller_registry() {
+        let registry = reviewer_callers();
+        let runtime = CryptoRuntime::new(&registry).unwrap();
+        let policy = runtime.verifier.depth_policy();
+        assert_eq!(policy, &poc_depth_policy(&registry).unwrap());
+        assert_eq!(policy.max_depth(), Some(1));
+        assert!(policy.denies_unlisted_presenters());
+        assert_eq!(policy.exact_depth_for("did:thesis:orchestrator"), Some(0));
+        for specialist in [
+            "did:thesis:backend",
+            "did:thesis:frontend",
+            "did:thesis:test",
+            "did:thesis:reviewer",
+        ] {
+            assert_eq!(policy.exact_depth_for(specialist), Some(1), "{specialist}");
+        }
+        assert_eq!(policy.exact_depth_for("did:thesis:engineer"), None);
+        assert_eq!(policy.exact_depth_for("urn:thesis:gateway"), None);
+    }
+
+    /// Issue a real credential outside the Adapter's issuance API (which
+    /// cannot produce these shapes) with a runtime-held key and status.
+    fn craft_credential(
+        runtime: &mut CryptoRuntime,
+        registry: &CallerRegistry,
+        issuer_role: CallerRole,
+        delegatee: CallerRole,
+        credential_id: &str,
+        status_index: u64,
+        parent: Option<&str>,
+    ) {
+        runtime
+            .register_active_status(issuer_role, registry, &status(status_index))
+            .unwrap();
+        let parent = parent.map(|id| runtime.credentials.get(id).cloned().unwrap());
+        let credential = runtime.issuers[&issuer_role]
+            .issue_delegation_verifiable_credential(
+                vec![String::from(VC_CONTEXT)],
+                String::from(credential_id),
+                status(status_index),
+                String::from("2026-10-05T00:00:00Z"),
+                registry.identity_for_role(delegatee).unwrap().to_string(),
+                Duration::from_secs(1800),
+                vec![permission(Operation::ReadFile)],
+                parent,
+            )
+            .unwrap();
+        runtime
+            .credentials
+            .insert(String::from(credential_id), credential);
+    }
+
+    fn present_and_verify(
+        runtime: &CryptoRuntime,
+        registry: &CallerRegistry,
+        presenter: CallerRole,
+        credential_id: &str,
+    ) -> (
+        Result<VerifiedDelegation, String>,
+        Result<VerifiedDelegation, String>,
+    ) {
+        let signer = registry.record_for_role(presenter).unwrap();
+        let gateway = registry.record_for_role(CallerRole::Gateway).unwrap();
+        let signed_vp = runtime
+            .create_presentation(
+                signer,
+                CreatePresentationRequest {
+                    credential_id: String::from(credential_id),
+                    disclosed_permissions: vec![permission(Operation::ReadFile)],
+                    audience: String::from("cloud-access-gateway"),
+                    challenge: String::from("depth-policy-challenge"),
+                    credential: None,
+                },
+            )
+            .unwrap()
+            .signed_vp;
+        let single = runtime.verify_presentation(
+            gateway,
+            registry,
+            VerifyPresentationRequest {
+                presenter,
+                audience: String::from("cloud-access-gateway"),
+                challenge: String::from("depth-policy-challenge"),
+                required_permission: permission(Operation::ReadFile),
+                signed_vp: signed_vp.clone(),
+            },
+        );
+        let multiple = runtime.verify_multiple_presentation(
+            gateway,
+            registry,
+            VerifyMultiplePresentationRequest {
+                presenter,
+                audience: String::from("cloud-access-gateway"),
+                challenge: String::from("depth-policy-challenge"),
+                required_permissions: vec![permission(Operation::ReadFile)],
+                signed_vp,
+            },
+        );
+        (single, multiple)
+    }
+
+    fn assert_both_rejected(
+        results: (
+            Result<VerifiedDelegation, String>,
+            Result<VerifiedDelegation, String>,
+        ),
+        needle: &str,
+    ) {
+        for result in [results.0, results.1] {
+            match result {
+                Ok(_) => panic!("depth policy must reject the presentation"),
+                Err(error) => assert!(error.contains(needle), "unexpected error: {error}"),
+            }
+        }
+    }
+
+    #[test]
+    fn adapter_accepts_root_and_child_on_both_verification_paths() {
+        let registry = callers();
+        let mut runtime = CryptoRuntime::new(&registry).unwrap();
+        issue_root(&mut runtime, &registry);
+        let orchestrator = registry.record_for_role(CallerRole::Orchestrator).unwrap();
+        runtime
+            .issue_child(
+                orchestrator,
+                &registry,
+                IssueChildRequest {
+                    parent_credential_id: String::from("urn:credential:root"),
+                    credential_id: String::from("urn:credential:backend"),
+                    delegatee: CallerRole::Backend,
+                    valid_from: String::from("2026-10-05T00:00:00Z"),
+                    validity_seconds: 1800,
+                    credential_status: status(2),
+                    permissions: vec![permission(Operation::ReadFile)],
+                },
+            )
+            .unwrap();
+        let (single, multiple) = present_and_verify(
+            &runtime,
+            &registry,
+            CallerRole::Orchestrator,
+            "urn:credential:root",
+        );
+        assert_eq!(single.unwrap().hierarchy_depth(), 0);
+        assert_eq!(multiple.unwrap().hierarchy_depth(), 0);
+        let (single, multiple) = present_and_verify(
+            &runtime,
+            &registry,
+            CallerRole::Backend,
+            "urn:credential:backend",
+        );
+        assert_eq!(single.unwrap().hierarchy_depth(), 1);
+        assert_eq!(multiple.unwrap().hierarchy_depth(), 1);
+    }
+
+    #[test]
+    fn adapter_rejects_further_subdelegation_on_both_verification_paths() {
+        let registry = callers();
+        let mut runtime = CryptoRuntime::new(&registry).unwrap();
+        issue_root(&mut runtime, &registry);
+        craft_credential(
+            &mut runtime,
+            &registry,
+            CallerRole::Orchestrator,
+            CallerRole::Backend,
+            "urn:credential:depth-backend",
+            401,
+            Some("urn:credential:root"),
+        );
+        // Backend sub-delegates to Frontend: a cryptographically valid depth-2 chain.
+        craft_credential(
+            &mut runtime,
+            &registry,
+            CallerRole::Backend,
+            CallerRole::Frontend,
+            "urn:credential:depth-grandchild",
+            402,
+            Some("urn:credential:depth-backend"),
+        );
+        assert_both_rejected(
+            present_and_verify(
+                &runtime,
+                &registry,
+                CallerRole::Frontend,
+                "urn:credential:depth-grandchild",
+            ),
+            "exceeds the configured maximum 1",
+        );
+    }
+
+    #[test]
+    fn adapter_rejects_role_specific_depth_mismatch_on_both_verification_paths() {
+        let registry = callers();
+        let mut runtime = CryptoRuntime::new(&registry).unwrap();
+        issue_root(&mut runtime, &registry);
+        // A specialist holding an Engineer-issued (depth-0) credential.
+        craft_credential(
+            &mut runtime,
+            &registry,
+            CallerRole::Engineer,
+            CallerRole::Backend,
+            "urn:credential:depth-backend-root",
+            403,
+            None,
+        );
+        assert_both_rejected(
+            present_and_verify(
+                &runtime,
+                &registry,
+                CallerRole::Backend,
+                "urn:credential:depth-backend-root",
+            ),
+            "differs from the depth 1 required",
+        );
+        // The Orchestrator holding a depth-1 credential issued under its Root.
+        craft_credential(
+            &mut runtime,
+            &registry,
+            CallerRole::Orchestrator,
+            CallerRole::Orchestrator,
+            "urn:credential:depth-orchestrator-child",
+            404,
+            Some("urn:credential:root"),
+        );
+        assert_both_rejected(
+            present_and_verify(
+                &runtime,
+                &registry,
+                CallerRole::Orchestrator,
+                "urn:credential:depth-orchestrator-child",
+            ),
+            "differs from the depth 0 required",
+        );
     }
 }

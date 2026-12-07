@@ -69,9 +69,9 @@ export function loadDirectCoreRustVerifier(
     );
   }
   if(native===null || typeof native!=="object" ||
-     !("verify_verifiable_presentation" in native) ||
+     !("verify_verifiable_presentation_with_depth_policy" in native) ||
      !("assert_verification_ready" in native) ||
-     typeof (native as CoreRustBinding).verify_verifiable_presentation!=="function" ||
+     typeof (native as CoreRustBinding).verify_verifiable_presentation_with_depth_policy!=="function" ||
      typeof (native as {assert_verification_ready?:unknown}).assert_verification_ready!=="function") {
     throw new Error("Native Rust Core addon does not expose the required verifier ABI");
   }

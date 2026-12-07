@@ -44,7 +44,7 @@ function result(permissions:Permission[],presenter_id:string=ids.backend){
 }
 function fakeBinding(handler:(context:Record<string,unknown>,jwt:string)=>string):CoreRustBinding {
   return {
-    verify_verifiable_presentation(ctx,jwt){
+    verify_verifiable_presentation_with_depth_policy(ctx,jwt){
       return handler(JSON.parse(ctx) as Record<string,unknown>,jwt);
     }
   };
@@ -75,6 +75,53 @@ test("direct Core wrapper builds Rust-compatible AuthorizationContext for single
 });
 
 
+
+test("trusted depth policy is derived from the identity roster and sent on every native call",async()=>{
+  const policies:string[]=[];
+  const core=new DirectCoreRustVerifier({
+    verify_verifiable_presentation_with_depth_policy(ctx,_jwt,policy){
+      policies.push(policy);
+      const c=JSON.parse(ctx) as Record<string,unknown>;
+      return result(c.required_permission ?
+        [c.required_permission as Permission] : c.required_permissions as Permission[]);
+    }
+  },ids);
+  const expected={
+    max_depth:1,
+    exact_depth_by_presenter:{
+      [ids.orchestrator]:0,[ids.backend]:1,[ids.frontend]:1,[ids.test]:1,
+      [ids.docs]:1,[ids.data]:1,[ids.devops]:1
+    },
+    deny_unlisted_presenters:true
+  };
+  assert.deepEqual(JSON.parse(JSON.stringify(core.depthPolicy)),expected);
+  assert.ok(Object.isFrozen(core.depthPolicy));
+  assert.ok(Object.isFrozen(core.depthPolicy.exact_depth_by_presenter));
+  await core.verify(legacy);
+  await core.verifyMultiple(multi);
+  // Request fields cannot alter the policy: same exact JSON on both paths.
+  await core.verify({...legacy,presenter:"orchestrator",
+    ...({depth_policy:{max_depth:9}} as object)} as VerificationRequest).catch(()=>undefined);
+  assert.equal(policies.length,3);
+  for(const policy of policies) assert.deepEqual(JSON.parse(policy),expected);
+  assert.equal(new Set(policies).size,1);
+});
+
+test("additional specialists receive depth 1; Engineer and Gateway are never listed",()=>{
+  const core=new DirectCoreRustVerifier(fakeBinding(()=>result([read])),
+    {...ids,reviewer:"did:thesis:reviewer"});
+  const exact=core.depthPolicy.exact_depth_by_presenter;
+  assert.equal(exact["did:thesis:reviewer"],1);
+  assert.equal(exact[ids.orchestrator],0);
+  assert.equal(Object.keys(exact).length,8);
+  assert.ok(!Object.values(exact).some(depth=>depth>1));
+});
+
+test("a stale two-argument native binding is refused at construction",()=>{
+  assert.throws(()=>new DirectCoreRustVerifier({
+    verify_verifiable_presentation(){return result([read]);}
+  } as unknown as CoreRustBinding,ids),/native Rust Core verifier binding/);
+});
 
 test("trusted Rust root ancestry is forwarded and malformed provenance fails closed",async()=>{
   const rootId="urn:authority:operational";
@@ -116,7 +163,7 @@ test("invalid, duplicate and empty authorization requirements reject before nati
 
 test("native binding failure denies; inconsistent result never permits execution",async()=>{
   const rejects=new DirectCoreRustVerifier({
-    verify_verifiable_presentation(){throw Error("internal trust resolver unavailable");}
+    verify_verifiable_presentation_with_depth_policy(){throw Error("internal trust resolver unavailable");}
   },ids);
   await assert.rejects(rejects.verify(legacy),VerificationRejectedError);
   for(const malformed of [

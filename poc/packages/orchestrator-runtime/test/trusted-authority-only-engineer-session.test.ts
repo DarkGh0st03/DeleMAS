@@ -2161,7 +2161,7 @@ for(const mode of ['pass','no-stage','foreign-root','child-depth','opa-denied','
     assert.equal(posts,0);return;
    }
    if(mode!=='no-stage')await executor.stage(record);
-   const verifier=new DirectCoreRustVerifier({verify_verifiable_presentation:async()=>{
+   const verifier=new DirectCoreRustVerifier({verify_verifiable_presentation_with_depth_policy:async()=>{
     if(mode==='vp-denied')throw new VerificationRejectedError('fixture denied');
     return JSON.stringify({presenter_id:'did:thesis:orchestrator',issuer_id:did,
      credential_id:mode==='foreign-root'?'urn:foreign:root':operational.credential_id,
