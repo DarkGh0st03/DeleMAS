@@ -27,6 +27,11 @@ development results quoted in the optimization documents. Summarized data:
 
 Test-by-test differential of the Node suites against `ceccba37`: 1082 of
 1082 existing tests with the same outcome, none removed, 105 added.
+CI (`Tests` workflow, Node 22.15.0) on the final commit: Node suites and OPA
+green. The first CI run of the branch found the console import defect fixed
+in `53b7a64d` (see the port log); the E2E battery below ran on `873e77a3`
+and its optimized block was repeated on `53b7a64d` with identical outcomes,
+decisions and timings within ±0.3 s.
 
 ## Scripted end-to-end runs on the real stack
 

@@ -42,6 +42,12 @@ switches and their defaults.
 | Secret probe of the scripted models | validation | `3e443425` (part), `66b5879b` | `e115f79e`, `a52b5d71` | `scripted-execution-models.mjs`, `scripted-planner-model.mjs` | `DELEMAS_SECRET_PROBE` (`0`) | `secret-probe.test.mjs` |
 | Multi-permission verification benchmarks | benchmark | `60cee548` (without the CapAgent level-1 bench), `98375daf` | `e8625181` | `examples/multi_permission_benchmark{,_evm}.rs`, `docs/experiments/multi-permission-verification/` | `MPB_N`, `BENCH_MODES`, `BENCH_DID_RESOLVER_*` | built and run (quick check) |
 
+Found during the validation of the port (3.11, general fix):
+
+| Defect | DeleMAS commit | Fix |
+|---|---|---|
+| The archive's `model-call-context.ts` was imported statically by the console (`gemini-models.mjs`); plain `node` on the pinned Node 22.15.0 does not strip types, so `console:test` and the local `npm run console` failed to load (the Docker image starts the console with `--experimental-strip-types` and was not affected) | `53b7a64d` | Module rewritten as `model-call-context.mjs`; console suite also run with `--no-experimental-strip-types` |
+
 Deviations from the archive, all deliberate:
 
 - the measurement hooks have an opt-in switch (`DELEMAS_EXPERIMENT_TIMING`)
