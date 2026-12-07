@@ -148,6 +148,33 @@ export function simulatedExecutionPlan(approved, sessionId, testSources, {batchW
 }
 const pick = p => ({resource: p.resource, operation: p.operation});
 
+/**
+ * The file a repair Task edits again and the reads it needs, for a planned
+ * test Task: a single-file Task (op update), or a Phase W write-set (the LAST
+ * updated file of the set, with the set's context reads only; created files of
+ * a set are not repaired: no update permission was granted for them). Pure.
+ */
+export function repairTarget(task) {
+  if (!task || task.agent_id !== "test") return undefined;
+  // Single-file Task: unchanged historical rule (any non-read test Task with a path).
+  if (task.op !== "write_set" && task.path && task.op !== "read")
+    return {path: task.path, reads: [...(task.reads ?? [])]};
+  if (task.op !== "write_set") return undefined;
+  const target = [...task.writes].reverse().find(w => w.op === "update");
+  if (!target) return undefined;
+  const written = new Set(task.writes.map(w => w.path));
+  return {path: target.path, reads: (task.reads ?? []).filter(r => !written.has(r))};
+}
+
+/** Permissions of a repair Task: exactly the granted reads and the update of the target. Pure. */
+export function repairPermissions(task, target) {
+  // Single-file Task: the Task's own permissions, as before Phase W.
+  if (task.op !== "write_set") return task.permissions;
+  const wanted = new Set([...target.reads.map(r => "read_file\0" + r),
+    "read_file\0" + target.path, "update_file\0" + target.path]);
+  return task.permissions.filter(p => wanted.has(p.operation + "\0" + permissionPath(p.resource)));
+}
+
 const say = text => ({content: {role: "model", parts: [{text}]}});
 const call = (id, name, args) => ({content: {role: "model", parts: [{functionCall: {id, name, args}}]}});
 
@@ -247,9 +274,14 @@ export class ScriptedWorkerModel extends Scripted {
   #planned = [];
   /** A repair Task edits an already planned file again (same signed reads). */
   requeue(path) {
-    const item = this.#planned.find(f => f.path === path);
+    const item = this.#planned.find(f => f.path === path) ??
+      this.#planned.find(f => f.op === "write_set" && f.writes?.some(w => w.path === path));
     if (!item) return false;
-    this.#queue.push({...item, op: "update", readOrder: [...(item.reads ?? []), item.path]});
+    // A write-set (Phase W) is repaired as ONE update of the named file.
+    const target = item.op === "write_set" ? repairTarget({...item, agent_id: "test"}) : undefined;
+    if (item.op === "write_set" && target?.path !== path) return false;
+    const reads = target ? target.reads : (item.reads ?? []);
+    this.#queue.push({...(target ? {} : item), path, op: "update", reads, readOrder: [...reads, path]});
     return true;
   }
   #content(path, previous) {
@@ -413,7 +445,9 @@ export class ScriptedDecisionModel extends Scripted {
     const completed = completedTaskIds(request);
     const lastDone = [...completed].pop() ?? this.#branchTaskId;
     const failed = /independent_runner_failure\\?"\s*:/u.test(context);
-    const testTask = [...this.#plan.tasks].reverse().find(t => t.agent_id === "test" && t.path && t.op !== "read");
+    // The last test Task that wrote a file: a single file, or a Phase W write-set.
+    const testTask = [...this.#plan.tasks].reverse().find(t => repairTarget(t));
+    const target = repairTarget(testTask);
     const run = this.#plan.tasks.find(t => t.task_id === "t99-test");
     // After a verified FAIL, like the real Orchestrator: hand the test file to
     // the Test agent, then run the tests again (the owner's budget ends it).
@@ -435,8 +469,8 @@ export class ScriptedDecisionModel extends Scripted {
       this.#repairs++; this.#retest = null;
       this.#repairId = `t98-repair-${this.#repairs}`;
       yield say(JSON.stringify({action: "delegate", task: {task_id: this.#repairId, agent_id: "test",
-        depends_on: [lastDone], permissions: testTask.permissions,
-        instruction: `Correggi ${testTask.path} dopo il FAIL dei test (riparazione ${this.#repairs})`}}));
+        depends_on: [lastDone], permissions: repairPermissions(testTask, target),
+        instruction: `Correggi ${target.path} dopo il FAIL dei test (riparazione ${this.#repairs})`}}));
       return;
     }
     if (this.#retest && completed.has(this.#retest)) {

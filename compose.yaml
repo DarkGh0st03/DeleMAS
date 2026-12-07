@@ -56,7 +56,7 @@ services:
     restart: "no"
 
   gitea-users:
-    image: ${GITEA_IMAGE:-gitea/gitea:28.0.0}
+    image: ${GITEA_IMAGE:-gitea/gitea:28.0.0@sha256:a9dc25679ebdd33356242d2e0667cc220043745e8339922879f187c20329a42e}
     user: "1000:1000"
     entrypoint: ["/bin/sh", "/deploy/gitea-users.sh"]
     volumes:
@@ -98,7 +98,7 @@ services:
 
   # ------------------------------------------------------- infrastructure --
   gitea:
-    image: ${GITEA_IMAGE:-gitea/gitea:28.0.0}
+    image: ${GITEA_IMAGE:-gitea/gitea:28.0.0@sha256:a9dc25679ebdd33356242d2e0667cc220043745e8339922879f187c20329a42e}
     environment:
       USER_UID: "1000"
       USER_GID: "1000"
@@ -125,7 +125,7 @@ services:
     restart: unless-stopped
 
   opa:
-    image: ${OPA_IMAGE:-openpolicyagent/opa:1.21.1}
+    image: ${OPA_IMAGE:-openpolicyagent/opa:1.21.1@sha256:d3a9a6bd4fbcb0f4403294b0d0b239b07be163ac118a46df7d50045b52e52053}
     command: ["run", "--server", "--addr=0.0.0.0:8181", "--log-format=json", "/policy"]
     volumes:
       - ./poc/opa:/policy:ro

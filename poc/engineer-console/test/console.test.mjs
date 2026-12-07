@@ -838,3 +838,36 @@ test("the signing dialog compares the test profile with the last approved one", 
     assert.equal(store.loadApprovedProfile("thesis", "app").sha256, "a".repeat(64));
   } finally { rmSync(dir, {recursive: true, force: true}); }
 });
+
+test("scripted repair: a Phase W test write-set is repaired as one update of its last updated file", async () => {
+  const {simulatedExecutionPlan, repairTarget, repairPermissions} = await import("../src/scripted-execution-models.mjs");
+  const R = "gitea://gitea.local/thesis/app/branches/feature%2Fx/files/";
+  const p = (path, operation) => ({resource: R + path.split("/").map(encodeURIComponent).join("/"), operation});
+  const approved = [p("src/a.js", "read_file"), p("src/a.js", "update_file"),
+    p("test/a.test.js", "read_file"), p("test/a.test.js", "update_file"),
+    p("test/b.test.js", "read_file"), p("test/b.test.js", "update_file"),
+    {resource: "gitea://gitea.local/thesis/app/branches/feature%2Fx", operation: "run_tests"}];
+  const profile = (await import("../../packages/plan-contracts/src/gitea-permission-containment.mjs"))
+    .createTrustedProjectTestSourceProfile({roots: ["test"], suffixes: [".test.js"]});
+  const plan = simulatedExecutionPlan(approved, "s-1", profile, {batchWrites: true});
+  const ws = plan.tasks.find(t => t.agent_id === "test" && t.op === "write_set");
+  assert.ok(ws, "test files grouped in one write-set");
+  const target = repairTarget(ws);
+  assert.deepEqual(target, {path: "test/b.test.js", reads: ["src/a.js"]});
+  const perms = repairPermissions(ws, target).map(x => x.operation + " " + x.resource.slice(R.length)).sort();
+  assert.deepEqual(perms, ["read_file src/a.js", "read_file test/b.test.js", "update_file test/b.test.js"]);
+  // Every repair permission was granted to the write-set Task.
+  assert.ok(repairPermissions(ws, target).every(x => ws.permissions.includes(x)));
+  // The worker's view of the same write-set (as built by sessions.mjs) carries
+  // path = first write: the repair still targets the LAST updated file.
+  const {ScriptedTestFileWorker} = await import("../src/scripted-execution-models.mjs");
+  const workerItem = {path: ws.writes[0].path, op: "write_set", writes: ws.writes, reads: ws.reads};
+  assert.deepEqual(repairTarget({...workerItem, agent_id: "test"}), target);
+  const worker = new ScriptedTestFileWorker({role: "test", files: [workerItem], branch: "feature/x", sessionId: "s-1"});
+  assert.equal(worker.requeue("test/b.test.js"), true);
+  assert.equal(worker.requeue("test/a.test.js"), false);
+  // Without W the historical rule is unchanged.
+  const single = simulatedExecutionPlan(approved, "s-1", profile).tasks.filter(t => t.agent_id === "test" && t.path && t.op !== "read").at(-1);
+  assert.equal(repairTarget(single).path, single.path);
+  assert.equal(repairPermissions(single, repairTarget(single)), single.permissions);
+});

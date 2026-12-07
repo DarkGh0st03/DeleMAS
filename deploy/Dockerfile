@@ -11,9 +11,11 @@
 # secret "extra_ca". Without it nothing changes.
 
 # Full (non-slim) image: it ships OpenSSL 3, required by the native Rust addons.
-ARG NODE_IMAGE=node:22.15.0-bookworm
-ARG RUST_IMAGE=rust:1.99.0-bookworm
-ARG CHAIN_BASE_IMAGE=buildpack-deps:bookworm-curl
+# Pinned by digest (official images; digests checked against the public
+# mirror mirror.gcr.io on 2026-12-04). Override the ARGs to update them.
+ARG NODE_IMAGE=node:22.15.0-bookworm@sha256:a1f1274dadd49738bcd4cf552af43354bb781a7e9e3bc984cfeedc55aba2ddd8
+ARG RUST_IMAGE=rust:1.99.0-bookworm@sha256:114c7a4425406451c2866b6aafe69fe29b1b298832db1277d411ac73c82d04d6
+ARG CHAIN_BASE_IMAGE=buildpack-deps:bookworm-curl@sha256:47829a8a72a39ce95fd43d0676572a3e6b7488caa2d6cadae9fe90b0ff77e755
 
 # ---------------------------------------------------------------- chain ----
 FROM ${CHAIN_BASE_IMAGE} AS chain
