@@ -1,8 +1,10 @@
 # Delegation depth policy in the Rust verifier
 
-**Status:** implemented on branch `feature/rust-depth-enforcement`, starting
-from `main` at `f1e8ac80`. The PoC topology, the credential format and the
-OPA policy are unchanged.
+**Status:** on `main` since `c4926957` (fast-forward of
+`feature/rust-depth-enforcement`: implementation `af48c732`, documentation
+precision `c4926957`; previous `main` `f1e8ac80`). The PoC topology, the
+credential format and the OPA policy are unchanged. Measurements taken before
+this checkpoint were collected without the verifier-side depth check.
 
 ## Problem
 
