@@ -1,4 +1,4 @@
-import {modelCallContext} from "./model-call-context.ts";
+import {modelCallContext} from "./model-call-context.mjs";
 import {
   BaseLlm,
   InMemorySessionService,

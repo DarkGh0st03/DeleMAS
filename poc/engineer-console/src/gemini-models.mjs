@@ -12,7 +12,7 @@
  */
 import {SPECIALIST_ROLES} from "../../packages/plan-contracts/src/agent-roles.mjs";
 import {BaseLlm} from "@google/adk";
-import {currentModelCallContext} from "../../packages/agent-runtime/src/model-call-context.ts";
+import {currentModelCallContext} from "../../packages/agent-runtime/src/model-call-context.mjs";
 
 /**
  * Official list prices of the validated model (USD per 1M tokens), read on
