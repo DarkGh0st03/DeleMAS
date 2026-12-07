@@ -155,12 +155,17 @@ impl EvmAdapterProfile {
                     store: issuance_store,
                 })
             };
-        let did_keys = Rc::new(DidEthrVerificationKeyProvider::new(
-            &config.did_resolver_script,
-            &config.rpc_url,
-            &config.did_registry_address,
-            config.chain_id,
-        ));
+        // Persistent resolver service when the trusted owner configured it
+        // (ADAPTER_DID_RESOLVER_SOCKET/TOKEN); otherwise the one-shot script.
+        let did_keys = Rc::new(
+            DidEthrVerificationKeyProvider::new(
+                &config.did_resolver_script,
+                &config.rpc_url,
+                &config.did_registry_address,
+                config.chain_id,
+            )
+            .with_resolver_service_from_env("ADAPTER")?,
+        );
         let verification_keys: VerificationKeyProviderRef = did_keys.clone();
 
         for role in callers.signing_identity_roles()? {

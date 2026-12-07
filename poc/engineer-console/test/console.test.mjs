@@ -388,6 +388,31 @@ test("each native process gets only its own secrets: Engineer core and one walle
   assert.throws(() => nativeEnvironment({local: incomplete, trust, anvilUrl: "x"}), /ROLE_DID_TEST/u);
 });
 
+test("DID resolver mode: original by default, persistent only by explicit owner choice", async () => {
+  const {didResolverMode, didResolverEnvironment, walletEnvironment, DID_RESOLVER_SOCKET} =
+    await import("../src/trusted-core.mjs");
+  assert.equal(didResolverMode({}), "process");
+  assert.equal(didResolverMode({DELEMAS_DID_RESOLVER: "process"}), "process");
+  assert.equal(didResolverMode({DELEMAS_DID_RESOLVER: "persistent"}), "persistent");
+  assert.throws(() => didResolverMode({DELEMAS_DID_RESOLVER: "cached"}), /Unknown DELEMAS_DID_RESOLVER/u);
+  // Process mode: no resolver-service variables at all (Rust keeps the original path).
+  assert.deepEqual(didResolverEnvironment(undefined), {});
+  const token = "f".repeat(64);
+  const vars = didResolverEnvironment(token);
+  assert.deepEqual(Object.keys(vars).sort(), ["ADAPTER_DID_RESOLVER_SOCKET", "ADAPTER_DID_RESOLVER_TOKEN",
+    "CORE_RUST_DID_RESOLVER_SOCKET", "CORE_RUST_DID_RESOLVER_TOKEN"]);
+  assert.ok(DID_RESOLVER_SOCKET.startsWith("/") && DID_RESOLVER_SOCKET.length <= 100);
+  // A wallet gets the resolver socket and token, and still none of the other roles' secrets.
+  const local = {ROLE_EVM_PRIVATE_KEY_TEST: "0x" + "1".repeat(64), ADAPTER_CALLER_TEST: "t"};
+  for (const role of ["ENGINEER", "ORCHESTRATOR", "BACKEND", "FRONTEND", "DOCS", "DATA", "DEVOPS", "TEST"])
+    local[`ROLE_DID_${role}`] = "did:ethr:0x7a69:0x" + role.length.toString(16).padStart(40, "0");
+  const trust = {DID_REGISTRY_ADDRESS: "0x1", ENTERPRISE_TRUST_REGISTRY_ADDRESS: "0x2", ISSUER_REGISTRY_ADDRESS: "0x3"};
+  const wallet = walletEnvironment({local, trust, anvilUrl: "http://anvil:8545", role: "TEST", didResolverToken: token});
+  assert.equal(wallet.ADAPTER_DID_RESOLVER_TOKEN, token);
+  assert.equal(wallet.ADAPTER_DID_RESOLVER_SOCKET, DID_RESOLVER_SOCKET);
+  assert.equal(walletEnvironment({local, trust, anvilUrl: "x", role: "TEST"}).ADAPTER_DID_RESOLVER_SOCKET, undefined);
+});
+
 test("saving a policy publishes the parameters to OPA as data, keyed by repository URI", async (t) => {
   const {OpaPolicyPublisher, opaDocument} = await import("../src/opa.mjs");
   const calls = [];

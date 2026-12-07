@@ -13,6 +13,7 @@ import {spawn} from "node:child_process";
 import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {readEnvFile} from "./env.mjs";
+import {randomBytes} from "node:crypto";
 import {SPECIALIST_ROLES, roleEnvKey} from "../../packages/plan-contracts/src/agent-roles.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -25,6 +26,28 @@ const need = (source, key) => {
   if (typeof value !== "string" || !value) throw Error("Configuration missing: " + key);
   return value;
 };
+
+/**
+ * DID resolution mode, chosen once at boot by the owner:
+ *   "process"    (default) one Node process per resolution (original);
+ *   "persistent" one resolver service process, reached over an owner-private
+ *                socket by the Gateway verifier, the Engineer core and every
+ *                wallet. Same libraries and chain; no caching.
+ */
+export const DID_RESOLVER_SOCKET = join(OWNER_DIR, "did-resolver.sock");
+export function didResolverMode(env = process.env) {
+  const mode = env.DELEMAS_DID_RESOLVER ?? "process";
+  if (mode !== "process" && mode !== "persistent") throw Error("Unknown DELEMAS_DID_RESOLVER: " + mode);
+  return mode;
+}
+/** Resolver-service variables for the native runtimes (empty in process mode). */
+export function didResolverEnvironment(token) {
+  if (!token) return {};
+  return {
+    CORE_RUST_DID_RESOLVER_SOCKET: DID_RESOLVER_SOCKET, CORE_RUST_DID_RESOLVER_TOKEN: token,
+    ADAPTER_DID_RESOLVER_SOCKET: DID_RESOLVER_SOCKET, ADAPTER_DID_RESOLVER_TOKEN: token
+  };
+}
 
 /** Roles that have their own MCP-wallet process (one signing key each). */
 export const WALLET_ROLES = ["ORCHESTRATOR", ...SPECIALIST_ROLES.map(roleEnvKey)];
@@ -85,10 +108,11 @@ export function nativeEnvironment({local, trust, anvilUrl, chainId = 31337}) {
  * own EVM account key and caller token, public data, nothing else. No
  * governance key, no Engineer key, no other role's key or token.
  */
-export function walletEnvironment({local, trust, anvilUrl, chainId = 31337, role}) {
+export function walletEnvironment({local, trust, anvilUrl, chainId = 31337, role, didResolverToken}) {
   if (!WALLET_ROLES.includes(role)) throw Error("Invalid wallet role: " + role);
   return {
     ...publicEnvironment({local, trust, anvilUrl, chainId}),
+    ...didResolverEnvironment(didResolverToken),
     ADAPTER_SIGNING_ROLE: role.toLowerCase(),
     DELEMAS_WALLET_SOCKET: walletSocketPath(role),
     [`ADAPTER_EVM_PRIVATE_KEY_${role}`]: need(local, `ROLE_EVM_PRIVATE_KEY_${role}`),
@@ -124,6 +148,19 @@ export async function startTrustedCore(config) {
   if (existsSync(env.ADAPTER_ENGINEER_NATIVE_SOCKET)) rmSync(env.ADAPTER_ENGINEER_NATIVE_SOCKET);
   mkdirSync(PUBLIC_ARTIFACT_DIR, {recursive: true, mode: 0o755});
 
+  // DID resolution mode, chosen once at boot by the owner.
+  let didResolverToken;
+  try {
+    if (didResolverMode() === "persistent") {
+      didResolverToken = randomBytes(32).toString("hex");
+      await startDidResolverService({trust, config, token: didResolverToken});
+      Object.assign(process.env, didResolverEnvironment(didResolverToken));
+      status.didResolver = "persistent";
+    } else status.didResolver = "process";
+  } catch (error) {
+    status.engineer = {ok: false, detail: "DID resolver service failed: " + (error?.message ?? error)};
+    return status;
+  }
   try {
     const {createTrustedEngineerCredentialPort} = await import(
       "../../packages/orchestrator-runtime/src/trusted-engineer-crypto-port.ts");
@@ -131,7 +168,7 @@ export async function startTrustedCore(config) {
       bearerToken: env.ADAPTER_CALLER_ENGINEER, timeoutMs: 60000});
     // One MCP-wallet process per role, each with ONLY its own key. Started
     // after the Engineer core, which admitted every identity on-chain.
-    await startRoleWallets({local, trust, config});
+    await startRoleWallets({local, trust, config, didResolverToken});
     status.credentials = deliverRootsToOrchestratorWallet(engineerPort,
       {socketPath: env.DELEMAS_WALLET_SOCKET_ORCHESTRATOR,
        token: need(local, "ADAPTER_CALLER_ORCHESTRATOR")});
@@ -152,17 +189,55 @@ export async function startTrustedCore(config) {
   return status;
 }
 
+/**
+ * Persistent DID resolver service, supervised: if it exits, resolutions fail
+ * closed (connection refused) until the respawned service is ready again.
+ */
+let didResolverChild;
+async function startDidResolverService({trust, config, token}) {
+  const script = join(ROOT, "blockchain/did-client/resolver-service.mjs");
+  const env = {
+    PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
+    RPC_URL: config.anvilUrl, CHAIN_ID: String(config.chainId ?? 31337),
+    REGISTRY_ADDRESS: need(trust, "DID_REGISTRY_ADDRESS"),
+    DID_RESOLVER_SOCKET: DID_RESOLVER_SOCKET, DID_RESOLVER_TOKEN: token
+  };
+  const spawnOnce = () => new Promise((resolveStart, rejectStart) => {
+    const child = spawn(process.execPath, [script], {env, stdio: ["ignore", "pipe", "pipe"]});
+    didResolverChild = child;
+    let output = "", ready = false;
+    const timer = setTimeout(() => rejectStart(Error("DID resolver service: start exceeded the time limit")), 60000);
+    child.stdout.on("data", chunk => {
+      output += chunk;
+      if (!ready && output.includes("DID_RESOLVER_READY")) { ready = true; clearTimeout(timer); resolveStart(); }
+    });
+    child.stderr.on("data", chunk => { output += chunk; });
+    child.on("exit", code => {
+      clearTimeout(timer);
+      if (!ready) return rejectStart(Error(`DID resolver service exited (code ${code}): ${output.trim().slice(-300)}`));
+      if (shuttingDown) return;
+      process.stderr.write(JSON.stringify({event: "did_resolver_exit", code}) + "\n");
+      setTimeout(() => spawnOnce().then(
+        () => process.stderr.write(JSON.stringify({event: "did_resolver_restarted"}) + "\n"),
+        error => process.stderr.write(JSON.stringify({event: "did_resolver_restart_failed", error: String(error?.message ?? error)}) + "\n")), 500);
+    });
+  });
+  await spawnOnce();
+}
+let shuttingDown = false;
+process.on("exit", () => { shuttingDown = true; didResolverChild?.kill("SIGTERM"); });
+
 const wallets = new Set();
 process.on("exit", () => { for (const child of wallets) child.kill("SIGTERM"); });
 
 /** Start the wallet process of every role and wait until each is serving. */
-async function startRoleWallets({local, trust, config}) {
+async function startRoleWallets({local, trust, config, didResolverToken}) {
   const script = join(dirname(fileURLToPath(import.meta.url)), "role-wallet.mjs");
   await Promise.all(WALLET_ROLES.map(role => new Promise((resolveStart, rejectStart) => {
     const socket = walletSocketPath(role);
     if (existsSync(socket)) rmSync(socket);
     const child = spawn(process.execPath, [script], {
-      env: walletEnvironment({local, trust, anvilUrl: config.anvilUrl, chainId: config.chainId, role}),
+      env: walletEnvironment({local, trust, anvilUrl: config.anvilUrl, chainId: config.chainId, role, didResolverToken}),
       stdio: ["ignore", "pipe", "pipe"]
     });
     wallets.add(child);

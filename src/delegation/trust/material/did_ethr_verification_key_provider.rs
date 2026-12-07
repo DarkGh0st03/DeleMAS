@@ -5,8 +5,24 @@ use josekit::jwk::Jwk;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashSet;
+use std::io::{Read, Write};
+use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::process::Command;
+use std::time::Duration;
+
+/// Upper bound of a resolver service response (a DID Document is ~1 KiB).
+const MAX_SERVICE_RESPONSE: u64 = 256 * 1024;
+
+/// Persistent resolver service (blockchain/did-client/resolver-service.mjs):
+/// the SAME did-resolver/ethr-did-resolver code, loaded once, reached over an
+/// owner-private Unix socket. It caches nothing between requests.
+#[derive(Clone)]
+struct ResolverService {
+    socket: PathBuf,
+    token: String,
+    timeout: Duration,
+}
 
 /// Resolves Ed25519 assertion keys from a did:ethr DID Document by invoking the
 /// official JavaScript `ethr-did-resolver` adapter shipped in `blockchain/did-client`.
@@ -19,6 +35,7 @@ pub struct DidEthrVerificationKeyProvider {
     rpc_url: String,
     registry_address: String,
     chain_id: u64,
+    service: Option<ResolverService>,
 }
 
 impl DidEthrVerificationKeyProvider {
@@ -34,6 +51,89 @@ impl DidEthrVerificationKeyProvider {
             rpc_url: rpc_url.into(),
             registry_address: registry_address.into(),
             chain_id,
+            service: None,
+        }
+    }
+
+    /// Resolve through the persistent resolver service instead of starting a
+    /// Node process per resolution. Selected by trusted configuration at start;
+    /// there is no fallback to the one-shot script: any service error fails
+    /// the resolution (and therefore the verification).
+    pub fn with_resolver_service(
+        mut self,
+        socket: impl Into<PathBuf>,
+        token: impl Into<String>,
+        timeout: Duration,
+    ) -> Self {
+        self.service = Some(ResolverService {
+            socket: socket.into(),
+            token: token.into(),
+            timeout,
+        });
+        self
+    }
+
+    /// Trusted environment selection, shared by the Gateway verifier and the
+    /// wallets: `<PREFIX>_DID_RESOLVER_SOCKET` and `<PREFIX>_DID_RESOLVER_TOKEN`
+    /// both set selects the service; neither set keeps the one-shot script;
+    /// only one of them set is a configuration error.
+    pub fn with_resolver_service_from_env(self, prefix: &str) -> Result<Self, String> {
+        let socket = std::env::var(format!("{prefix}_DID_RESOLVER_SOCKET")).ok();
+        let token = std::env::var(format!("{prefix}_DID_RESOLVER_TOKEN")).ok();
+        match (socket, token) {
+            (None, None) => Ok(self),
+            (Some(socket), Some(token)) if socket.starts_with('/') && token.len() >= 16 => {
+                Ok(self.with_resolver_service(socket, token, Duration::from_secs(10)))
+            }
+            _ => Err(format!(
+                "Incomplete or invalid {prefix}_DID_RESOLVER_SOCKET/{prefix}_DID_RESOLVER_TOKEN configuration"
+            )),
+        }
+    }
+
+    fn resolve_document(&self, identity_id: &str) -> Result<DidDocument, String> {
+        match &self.service {
+            Some(service) => Self::resolve_via_service(service, identity_id),
+            None => self.resolve_via_process(identity_id),
+        }
+    }
+
+    fn resolve_via_service(
+        service: &ResolverService,
+        identity_id: &str,
+    ) -> Result<DidDocument, String> {
+        let fail = |what: &str| format!("did:ethr resolver service {what} for {identity_id}");
+        let mut stream =
+            UnixStream::connect(&service.socket).map_err(|_| fail("unavailable"))?;
+        stream
+            .set_read_timeout(Some(service.timeout))
+            .and_then(|_| stream.set_write_timeout(Some(service.timeout)))
+            .map_err(|_| fail("unavailable"))?;
+        let request = serde_json::json!({"token": service.token, "did": identity_id});
+        stream
+            .write_all(request.to_string().as_bytes())
+            .and_then(|_| stream.shutdown(std::net::Shutdown::Write))
+            .map_err(|_| fail("unavailable"))?;
+        let mut bytes = Vec::new();
+        (&mut stream)
+            .take(MAX_SERVICE_RESPONSE + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| fail("timed out or failed"))?;
+        if bytes.is_empty() || bytes.len() as u64 > MAX_SERVICE_RESPONSE {
+            return Err(fail("returned an empty or oversized response"));
+        }
+        let response: ServiceResponse =
+            serde_json::from_slice(&bytes).map_err(|_| fail("returned a malformed response"))?;
+        match response {
+            ServiceResponse { ok: true, document: Some(document), .. } => {
+                serde_json::from_value::<DidDocument>(document).map_err(|err| {
+                    format!("Could not parse DID Document returned for {identity_id} [{err}]")
+                })
+            }
+            ServiceResponse { error, .. } => Err(format!(
+                "did:ethr resolver failed for {identity_id}: {}",
+                error.unwrap_or_else(|| String::from("no document"))
+            )),
         }
     }
 
@@ -42,7 +142,7 @@ impl DidEthrVerificationKeyProvider {
         self
     }
 
-    fn resolve_document(&self, identity_id: &str) -> Result<DidDocument, String> {
+    fn resolve_via_process(&self, identity_id: &str) -> Result<DidDocument, String> {
         let output = Command::new(&self.node_executable)
             .arg(&self.resolver_script)
             .env("RPC_URL", &self.rpc_url)
@@ -205,6 +305,15 @@ fn build_public_ed25519_jwk(x: &str) -> Result<Jwk, String> {
 }
 
 #[derive(Debug, Deserialize)]
+struct ServiceResponse {
+    ok: bool,
+    #[serde(default)]
+    document: Option<Value>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 struct DidDocument {
     id: String,
     #[serde(rename = "verificationMethod", default)]
@@ -278,5 +387,89 @@ mod tests {
 
         assert!(DidEthrVerificationKeyProvider::select_assertion_key(&document).is_err());
         Ok(())
+    }
+
+    /// A one-connection fake resolver service answering with `reply`
+    /// (after `delay`), returning the request it received.
+    fn fake_service(
+        reply: &'static str,
+        delay: std::time::Duration,
+    ) -> (std::path::PathBuf, std::thread::JoinHandle<String>) {
+        let dir = std::env::temp_dir().join(format!(
+            "did-svc-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("s.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = String::new();
+            std::io::Read::read_to_string(&mut stream, &mut request).unwrap();
+            std::thread::sleep(delay);
+            let _ = std::io::Write::write_all(&mut stream, reply.as_bytes());
+            request
+        });
+        (path, handle)
+    }
+
+    const DOC: &str = r#"{"ok":true,"document":{"id":"did:example:1","verificationMethod":[{"id":"did:example:1#k","type":"Ed25519VerificationKey2020","controller":"did:example:1","publicKeyMultibase":"z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"}],"assertionMethod":["did:example:1#k"]}}"#;
+
+    fn provider(path: &std::path::Path, timeout_ms: u64) -> DidEthrVerificationKeyProvider {
+        DidEthrVerificationKeyProvider::new("/nonexistent.mjs", "http://x", "0x0", 1)
+            .with_resolver_service(path, "token-0123456789abcdef", std::time::Duration::from_millis(timeout_ms))
+    }
+
+    #[test]
+    fn service_resolves_and_keeps_assertion_key_selection() -> Result<(), String> {
+        let (path, handle) = fake_service(DOC, std::time::Duration::ZERO);
+        let jwk = provider(&path, 2000).get_verification_key("did:example:1")?;
+        let request = handle.join().unwrap();
+        assert!(request.contains("\"did\":\"did:example:1\""));
+        assert!(request.contains("token-0123456789abcdef"));
+        assert_eq!(serde_json::to_value(jwk).unwrap()["crv"], "Ed25519");
+        Ok(())
+    }
+
+    #[test]
+    fn service_document_for_another_did_is_rejected() {
+        let (path, _h) = fake_service(DOC, std::time::Duration::ZERO);
+        assert!(provider(&path, 2000).get_verification_key("did:example:2").is_err());
+    }
+
+    #[test]
+    fn service_failures_fail_closed() {
+        for reply in [
+            r#"{"ok":false,"error":"DID resolution failed"}"#,
+            r#"{"ok":true}"#,
+            "not json",
+            "",
+            r#"{"ok":true,"document":{"id":"did:example:1","verificationMethod":[],"assertionMethod":[]}}"#,
+        ] {
+            let (path, _h) = fake_service(reply, std::time::Duration::ZERO);
+            assert!(provider(&path, 2000).get_verification_key("did:example:1").is_err(), "{reply}");
+        }
+        // Timeout: the service answers after the client deadline.
+        let (path, _h) = fake_service(DOC, std::time::Duration::from_millis(600));
+        assert!(provider(&path, 200).get_verification_key("did:example:1").is_err());
+        // Unavailable: no service listening.
+        assert!(provider(std::path::Path::new("/nonexistent/s.sock"), 200)
+            .get_verification_key("did:example:1").is_err());
+    }
+
+    #[test]
+    fn env_selection_requires_both_socket_and_token() {
+        let base = || DidEthrVerificationKeyProvider::new("/x.mjs", "http://x", "0x0", 1);
+        // SAFETY-free: the prefix is unique to this test.
+        unsafe {
+            std::env::set_var("T1_DID_RESOLVER_SOCKET", "/tmp/s.sock");
+            std::env::remove_var("T1_DID_RESOLVER_TOKEN");
+        }
+        assert!(base().with_resolver_service_from_env("T1").is_err());
+        assert!(base().with_resolver_service_from_env("T2_UNSET").is_ok_and(|p| p.service.is_none()));
     }
 }

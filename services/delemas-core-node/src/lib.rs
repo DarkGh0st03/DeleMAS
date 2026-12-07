@@ -121,12 +121,17 @@ impl Config {
             &self.issuer_registry,
             self.chain_id,
         )?);
-        let did_keys = Rc::new(DidEthrVerificationKeyProvider::new(
-            &self.did_resolver_script,
-            &self.rpc_url,
-            &self.did_registry,
-            self.chain_id,
-        ));
+        // Persistent resolver service when the trusted owner configured it
+        // (CORE_RUST_DID_RESOLVER_SOCKET/TOKEN); otherwise the one-shot script.
+        let did_keys = Rc::new(
+            DidEthrVerificationKeyProvider::new(
+                &self.did_resolver_script,
+                &self.rpc_url,
+                &self.did_registry,
+                self.chain_id,
+            )
+            .with_resolver_service_from_env("CORE_RUST")?,
+        );
         Ok((chain, public_artifacts, did_keys))
     }
 }
