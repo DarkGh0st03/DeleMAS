@@ -187,6 +187,9 @@ services:
       DELEMAS_EVM_RECEIPT_POLL_MS: ${DELEMAS_EVM_RECEIPT_POLL_MS:-}
       # Opt-in diagnostic timing lines (no secrets, no control-flow effect).
       DELEMAS_AUTH_TIMING: ${DELEMAS_AUTH_TIMING:-0}
+      # Opt-in measurement hooks (session timeline, Gateway metrics, native
+      # crypto IPC, MCP phases, Orchestrator decisions); no secrets or content.
+      DELEMAS_EXPERIMENT_TIMING: ${DELEMAS_EXPERIMENT_TIMING:-0}
       # Optional A2A polling of the Orchestrator (ms; set both, 50 <= initial
       # <= max <= 5000). Unset: runtime defaults 500/3000 ms.
       DELEMAS_A2A_POLL_INITIAL_MS: ${DELEMAS_A2A_POLL_INITIAL_MS:-}
@@ -222,6 +225,8 @@ services:
       "deploy/runner/start.mjs"]
     environment:
       GITEA_URL: http://gitea:3000
+      # Opt-in Runner phase timing line (see the app service).
+      DELEMAS_EXPERIMENT_TIMING: ${DELEMAS_EXPERIMENT_TIMING:-0}
     volumes:
       - config:/config:ro
       - /var/run/docker.sock:/var/run/docker.sock

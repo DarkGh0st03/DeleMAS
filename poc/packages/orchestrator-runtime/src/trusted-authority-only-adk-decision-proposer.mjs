@@ -14,6 +14,7 @@ import {giteaPermissionCovers,isProjectTestRepairGrant,isTestAgentReadGrant,read
  from '../../plan-contracts/src/gitea-permission-containment.mjs';
 import {ROLE_SKILLS} from "../../plan-contracts/src/agent-roles.mjs";
 import {recordOrchestratorChoiceDenial} from './trusted-authority-only-choice-diagnostic.mjs';
+import {emitTiming,monotonicMs,elapsedMs} from '../../../mcp-shared/src/experiment-timing.mjs';
 const ID=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 // The reason is for the Engineer's console only (never sent to a model).
 const fail=reason=>{throw Error('Authority-only model Task choice denied'+(reason?': '+reason:''));};
@@ -254,8 +255,20 @@ export class TrustedAuthorityOnlyAdkDecisionProposer{
   // denial to record the exact failed check and the redacted proposal. The
   // same error is rethrown; no verdict, message or authority changes.
   const observed={stage:'model'};
-  try{return await this.#decide(observed);}
+  // Measurement only, opt-in: wall time of this decision, split at the model reply.
+  const started=monotonicMs();let outcome='denied',result;
+  try{result=await this.#decide(observed);outcome='accepted';return result;}
   catch(error){recordOrchestratorChoiceDenial(this,observed,error);throw error;}
+  finally{
+   const task=result?.task??(result&&result.agent_id?result:undefined);
+   emitTiming('orchestrator_decision_timing',{decision_kind:this.decisionKind,next_epoch:this.nextEpoch,
+    completed_tasks:this.previous.length,outcome,action:result?.action??(task?'task':null),
+    agent_id:task?.agent_id??null,permissions:Array.isArray(task?.permissions)?task.permissions.length:null,
+    total_ms:elapsedMs(started),
+    model_ms:observed.t_response!==undefined?Math.round((observed.t_response-started)*1000)/1000:null,
+    validation_ms:observed.t_response!==undefined?elapsedMs(observed.t_response):null,
+    response_chars:typeof observed.text==='string'?observed.text.length:null});
+  }
  }
  async #decide(observed){
   const {modelCallMs,decisionMs}=
@@ -364,7 +377,7 @@ export class TrustedAuthorityOnlyAdkDecisionProposer{
      if(typeof part.text==='string'&&part.text.trim())text=part.text.trim();
     }
   }
-  Object.assign(observed,{stage:'response',text,failed,deadline:deadline.aborted,calls:model.calls});
+  Object.assign(observed,{stage:'response',text,failed,deadline:deadline.aborted,calls:model.calls,t_response:monotonicMs()});
   if(failed||deadline.aborted||model.calls!==1||!text||text.length>16000)fail();
   let raw;
   // One JSON value, optionally wrapped in a single Markdown code fence

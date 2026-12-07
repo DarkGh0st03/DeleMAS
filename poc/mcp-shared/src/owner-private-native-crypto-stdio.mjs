@@ -12,6 +12,8 @@
 import {randomUUID} from "node:crypto";
 import {fileURLToPath} from "node:url";
 import {Client} from "@modelcontextprotocol/sdk/client/index.js";
+import {emitTiming,monotonicMs,elapsedMs} from "./experiment-timing.mjs";
+import {cryptoSizes} from "./native-rust-transport.mjs";
 import {StdioClientTransport}
  from "@modelcontextprotocol/sdk/client/stdio.js";
 import {McpServer} from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -78,6 +80,8 @@ export function createOwnerPrivateNativeCryptoMcpSession(
    // tool-discovery request. Bound the TOTAL lifetime (startup + request),
    // retaining 5 seconds for Node/SDK startup and shutdown overhead.
    const sessionBudgetMs=(config.timeoutMs??10000)+5000;
+   // Measurement only, opt-in: MCP phases of this one cryptographic operation.
+   const mark={start:monotonicMs()};let measured,measuredOk=false;
    let interrupt;
    const interrupted=new Promise((_,reject)=>{interrupt=reject;});
    // The first abort can race with the first MCP connect await.
@@ -109,8 +113,10 @@ export function createOwnerPrivateNativeCryptoMcpSession(
     client=new Client({name:"trusted-owner-native-crypto-client",
       version:"0.1.0"},{capabilities:{}});
     await Promise.race([client.connect(transport),interrupted]);
+    mark.connected=monotonicMs();
     if(closed||config.signal?.aborted)throw Error(mode.error);
     const catalog=await Promise.race([client.listTools(),interrupted]);
+    mark.listed=monotonicMs();
     if(catalog.tools.length!==1||catalog.tools[0]?.name!==mode.tool||
        closed||config.signal?.aborted)
      throw Error(mode.error);
@@ -126,6 +132,7 @@ export function createOwnerPrivateNativeCryptoMcpSession(
       native_body:request
      }
     }),interrupted]);
+    mark.called=monotonicMs();
     const data=response.structuredContent;
     if(closed||response.isError===true||!object(data)||
        Object.keys(data).sort().join(",")!==
@@ -134,6 +141,7 @@ export function createOwnerPrivateNativeCryptoMcpSession(
        !Number.isSafeInteger(data.worker_pid)||data.worker_pid<=0||
        data.worker_pid===process.pid||!object(data.native_result))
      throw Error(mode.error);
+    measured=data.native_result;measuredOk=true;
     return structuredClone(data.native_result);
    }catch{
     // Never pass raw MCP stdout/stderr, Rust denial or credential bytes to
@@ -142,7 +150,13 @@ export function createOwnerPrivateNativeCryptoMcpSession(
    }finally{
     clearTimeout(deadline);
     config.signal?.removeEventListener("abort",onAbort);
+    const closeStarted=monotonicMs();
     await close();
+    const at=(a,b)=>a!==undefined&&b!==undefined?Math.round((b-a)*1000)/1000:null;
+    emitTiming("mcp_crypto_timing",{operation:mode.operation,ok:measuredOk,
+     spawn_connect_ms:at(mark.start,mark.connected),list_tools_ms:at(mark.connected,mark.listed),
+     call_ms:at(mark.listed,mark.called),close_ms:elapsedMs(closeStarted),total_ms:elapsedMs(mark.start),
+     ...cryptoSizes(mode.operation,request,measured)});
    }
   },
   close

@@ -13,6 +13,7 @@ import {spawn} from "node:child_process";
 import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {readEnvFile} from "./env.mjs";
+import {emitTiming, monotonicMs, elapsedMs, jsonBytes} from "../../mcp-shared/src/experiment-timing.mjs";
 import {randomBytes} from "node:crypto";
 import {SPECIALIST_ROLES, roleEnvKey} from "../../packages/plan-contracts/src/agent-roles.mjs";
 
@@ -176,7 +177,7 @@ export async function startTrustedCore(config) {
     await startRoleWallets({local, trust, config, didResolverToken});
     status.credentials = deliverRootsToOrchestratorWallet(engineerPort,
       {socketPath: env.DELEMAS_WALLET_SOCKET_ORCHESTRATOR,
-       token: need(local, "ADAPTER_CALLER_ORCHESTRATOR")});
+       token: need(local, "ADAPTER_CALLER_ORCHESTRATOR")}, "delemas");
     status.engineer = {ok: true,
       detail: `running; the Engineer and one wallet for each of the ${WALLET_ROLES.length} roles are registered on the blockchain`};
   } catch (error) {
@@ -272,16 +273,33 @@ async function startRoleWallets({local, trust, config, didResolverToken}) {
  * with its own key. The wallet refuses a credential not delegated to it.
  */
 function deliverRootsToOrchestratorWallet(engineerPort, wallet) {
+  // Measurement only (DELEMAS_EXPERIMENT_TIMING=1): Engineer Root issuance,
+  // delivery to the Orchestrator wallet and revocation.
+  const timed = (op, started, fields) => emitTiming("credential_lifecycle_timing",
+    {op, ms: elapsedMs(started), ...fields});
   return Object.freeze({
     async issueScopedOrchestratorRoot(request) {
-      const issued = await engineerPort.issueScopedOrchestratorRoot(request);
+      let started = monotonicMs(), issued, ok = false;
+      const permissions = Array.isArray(request?.permissions) ? request.permissions.length : null;
+      try { issued = await engineerPort.issueScopedOrchestratorRoot(request); ok = true; }
+      finally { timed("issue_root", started, {ok, permissions, credential_bytes: ok ? jsonBytes(issued) : null}); }
       const {invokeNativeCrypto} = await import("../../packages/agent-runtime/src/native-crypto-ipc.ts");
-      const stored = await invokeNativeCrypto({...wallet, timeoutMs: 60000},
-        "store_credential", {credential: issued});
+      started = monotonicMs(); ok = false;
+      let stored;
+      try {
+        stored = await invokeNativeCrypto({...wallet, timeoutMs: 60000},
+          "store_credential", {credential: issued});
+        ok = stored?.credential_id === issued?.id;
+      } finally { timed("deliver_root", started, {ok}); }
       if (stored?.credential_id !== issued?.id)
         throw Error("The Root was not delivered to the Orchestrator wallet");
       return issued;
     },
-    revokeRoot: credentialId => engineerPort.revokeRoot(credentialId)
+    async revokeRoot(credentialId) {
+      const started = monotonicMs();
+      let ok = false;
+      try { const out = await engineerPort.revokeRoot(credentialId); ok = true; return out; }
+      finally { timed("revoke_root", started, {ok}); }
+    }
   });
 }

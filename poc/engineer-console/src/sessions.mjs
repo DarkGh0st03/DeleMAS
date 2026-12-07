@@ -15,6 +15,7 @@ import {readEnvFile, projectEnv} from "./env.mjs";
 import {MAX_PRELIMINARY_ROOT_SECONDS} from "../../packages/plan-contracts/src/planning-limits.mjs";
 import {projectProfileDigest, testSourceProfileOf} from "../../packages/plan-contracts/src/project-profile.mjs";
 import {choiceDenialOf} from "../../packages/orchestrator-runtime/src/trusted-authority-only-choice-diagnostic.mjs";
+import {monotonicMs, timingEnabled} from "../../mcp-shared/src/experiment-timing.mjs";
 import {APPLICATION_ROLES, SPECIALIST_ROLES, TEST_ROLE, roleEnvKey}
   from "../../packages/plan-contracts/src/agent-roles.mjs";
 import {repositoryDefaultPolicy, validatePolicy, profileChanges} from "./policy.mjs";
@@ -118,8 +119,23 @@ function writeJson(path, value, mode = 0o600) {
   renameSync(tmp, path);
 }
 
+/** Measurement only: allow-listed numeric/opaque fields of a Gateway audit event. */
+export function gatewayTimingOf(event) {
+  const out = {};
+  for (const k of ["request_id", "task_id", "operation", "policy_decision", "policy_version", "provider_result",
+                   "write_set_digest"])
+    if (typeof event[k] === "string" && event[k].length <= 200) out[k] = event[k];
+  for (const k of ["total_ms", "provider_ms", "verification_ms", "opa_ms", "vp_size_bytes", "chain_depth",
+                   "disclosed_permission_count", "write_set_reverification_ms"])
+    if (typeof event[k] === "number" && Number.isFinite(event[k])) out[k] = event[k];
+  if (typeof event.write_set_reverified === "boolean") out.write_set_reverified = event.write_set_reverified;
+  return out;
+}
+
 export class EngineerSessions {
   #config; #core; #gitea; #store; #opa; #staging; #dir; #live = new Map(); #owned = new Set(); #nextStatus;
+  // Measurement only (DELEMAS_EXPERIMENT_TIMING=1): monotonic origin of each session of this process.
+  #origin = new Map();
 
   constructor({config, core, gitea, store, opa, staging}) {
     this.#config = config; this.#core = core; this.#gitea = gitea;
@@ -189,7 +205,7 @@ export class EngineerSessions {
       throw Error("The proposal has expired (it can be signed for " + PROPOSAL_REVIEW_MS / 60000 +
         " minutes after Planning): press \"Reject the proposal\" and start a new Planning");
 
-    session.phase = "approving"; this.#save(session);
+    session.phase = "approving"; this.#save(session); this.#mark(session, "approval_received");
     try {
       const signed = await this.#signViaApprovalServer(live.host.server, password, permissionIds);
       session.approval = {at: new Date().toISOString(), permission_ids: [...permissionIds],
@@ -204,7 +220,7 @@ export class EngineerSessions {
       session.phase = "awaiting_review"; this.#save(session);
       throw error;
     }
-    session.phase = "executing"; this.#save(session);
+    session.phase = "executing"; this.#save(session); this.#mark(session, "signature_recorded");
     if (live.sessionRef) live.sessionRef.current = session;
     this.#log(session, "Starting execution: the operational Root will carry only the signed permissions");
     this.#runExecution(session, live).catch(error => {
@@ -226,7 +242,8 @@ export class EngineerSessions {
       session.error = "Execution stopped: " + friendlyExecutionError(error) +
         (cause ? " — Cause: " + cause : "");
       this.#log(session, "Error: " + session.error);
-      this.#shutdown(session.id).catch(() => {});
+      this.#mark(session, "revocation_started");
+      this.#shutdown(session.id).then(() => this.#mark(session, "revocation_done")).catch(() => {});
     });
     return session;
   }
@@ -445,11 +462,13 @@ export class EngineerSessions {
     this.#log(session, scripted ? "SIMULATED agents (no AI): " + plan.tasks.length + " Tasks planned"
       : "Gemini agents: the Orchestrator selects Tasks within the signed permissions");
     let result;
+    this.#mark(session, "execution_handoff_started");
     try { result = await live.handoff.runApprovedCanonical(); }
     finally {
       clearInterval(live.auditTimer);
       for (const event of events.slice(seen)) this.#recordDecision(session, event);
     }
+    this.#mark(session, "execution_handoff_returned");
     session.result = summarizeResult(result);
     if (live.gemini) {
       const g = live.gemini.summary();
@@ -458,6 +477,7 @@ export class EngineerSessions {
     if (result?.pr_created) {
       session.pull_request = await this.#gitea.pullRequestFor(session.repository.name, session.work_branch)
         .catch(() => null);
+      this.#mark(session, "pr_lookup_done");
       // Preview of the Draft PR before the human merge (isolated container,
       // built by the staging service like main).
       if (session.pull_request?.number && this.#staging) {
@@ -473,6 +493,7 @@ export class EngineerSessions {
       ? "Completed: Draft PR created. The merge remains a human decision."
       : "Completed without a Draft PR: " + (session.result.reason ?? session.result.status));
     // Retire the operational Root now: nothing else may run under it.
+    this.#mark(session, "revocation_started");
     await this.#shutdown(session.id);
     this.#log(session, "Operational Root revoked at the end of execution");
   }
@@ -488,6 +509,14 @@ export class EngineerSessions {
   }
 
   #recordDecision(session, event) {
+    // Measurement only (opt-in): the Gateway's Prepare records (timing, no content).
+    if (event.event === "authorization_prepared") {
+      if (timingEnabled() && (session.gateway_prepares ??= []).length < 4000)
+        session.gateway_prepares.push({at: event.timestamp, request_id: event.request_id ?? null,
+          task_id: event.task_id ?? null, agent: event.agent_role, tool: event.tool,
+          operation: event.operation ?? null, prepare_ms: event.prepare_ms ?? null});
+      return;
+    }
     if (event.event !== "authorization_executed" && event.event !== "authorization_denied") return;
     const detail = typeof event.provider_error_detail === "string" ? event.provider_error_detail : null;
     session.gateway_decisions.push({at: event.timestamp, agent: event.agent_role,
@@ -502,7 +531,9 @@ export class EngineerSessions {
         ? {write_batch_id: event.write_batch_id, batch_verification: event.batch_verification ?? null,
            ...(typeof event.write_set_reverification_ms === "number"
              ? {reverification_ms: event.write_set_reverification_ms, provider_ms: event.provider_ms,
-                commit_sha: event.provider_commit_sha ?? null} : {})} : {})});
+                commit_sha: event.provider_commit_sha ?? null} : {})} : {}),
+      // Measurement only (opt-in): the remaining Gateway audit metrics (no VP, key or content).
+      ...(timingEnabled() ? {gateway_timing: gatewayTimingOf(event)} : {})});
     // Tests that ran and failed are an outcome, not a Gateway error.
     if (event.reason === "tests_failed") session.log.push({at: new Date().toISOString(),
       text: `Gateway: ${event.tool} by ${event.agent_role} authorized, tests did not pass (verified Runner FAIL)`});
@@ -574,7 +605,21 @@ export class EngineerSessions {
   }
 
   #log(session, text, extra) {
-    session.log.push({at: new Date().toISOString(), text, ...(extra ? extra : {})});
+    session.log.push({at: new Date().toISOString(), ...this.#offset(session), text, ...(extra ? extra : {})});
+    this.#save(session);
+  }
+
+  /** Measurement only (opt-in): monotonic ms since the session was created (this process). */
+  #offset(session) {
+    if (!timingEnabled()) return {};
+    const origin = this.#origin.get(session.id);
+    return origin === undefined ? {} : {t_ms: Math.round((monotonicMs() - origin) * 1000) / 1000};
+  }
+
+  /** Measurement only (opt-in): a named instant of the session timeline (saved). */
+  #mark(session, mark) {
+    if (!timingEnabled()) return;
+    (session.timeline ??= []).push({mark, at: new Date().toISOString(), ...this.#offset(session)});
     this.#save(session);
   }
 
@@ -589,13 +634,15 @@ export class EngineerSessions {
         throw Error("Using Gemini requires explicit consent to its costs");
     }
     const id = "s-" + randomBytes(6).toString("hex");
+    this.#origin.set(id, monotonicMs());
     mkdirSync(this.#path(id), {recursive: true, mode: 0o700});
     this.#owned.add(id);
     const session = {
       id, phase: "planning", mode, created_at: new Date().toISOString(), created_by: username,
       request_id: request.id, requirement: request.requirement,
       repository: request.repository, base_sha: request.base_sha,
-      work_branch: "feature/" + id, log: [], gateway_decisions: [], proposal: null, error: null
+      work_branch: "feature/" + id, log: [], gateway_decisions: [], proposal: null, error: null,
+      ...(timingEnabled() ? {timeline: [{mark: "session_created", at: new Date().toISOString(), t_ms: 0}]} : {})
     };
     this.#save(session);
     this.#runPlanning(session, userRecord).catch(error => {
@@ -698,7 +745,9 @@ export class EngineerSessions {
       session.gateway_decisions.push({at: event.timestamp, agent: event.agent_role,
         tool: event.tool, resource: event.resource_uri, decision: event.decision,
         reason: event.reason ?? null, verification_ms: event.verification_ms,
-        opa_ms: event.opa_ms, vp_size_bytes: event.vp_size_bytes});
+        opa_ms: event.opa_ms, vp_size_bytes: event.vp_size_bytes,
+        // Measurement only (opt-in): same allow-listed Gateway metrics as in Execution.
+        ...(timingEnabled() ? {phase: "planning", gateway_timing: gatewayTimingOf(event)} : {})});
       this.#save(session);
     }};
     const runtime = new GatewayRuntime(gatewayConfig, {

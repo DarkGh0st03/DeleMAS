@@ -264,12 +264,24 @@ export class IsolatedDockerRunnerExecutor implements RunnerExecutor {
     let projectE2eFailure:ReturnType<typeof extractProjectE2eFailureDiagnostic>=null;
     let containerCreateAttempted = false;
     let failed = false;
+    // Measurement only (DELEMAS_EXPERIMENT_TIMING=1): wall time of each Runner
+    // step and project phase (monotonic), one JSON line on the Runner's stdout
+    // after cleanup.
+    const runStarted = performance.now();
+    const stepMs: Record<string, number> = {};
+    const phaseMs: {phase: string; command_ms: number}[] = [];
+    let lapAt = runStarted;
+    const lap = (name: string) => {
+      const now = performance.now();
+      stepMs[name] = Math.round((now - lapAt) * 1000) / 1000; lapAt = now;
+    };
     let privateVitestFailure:ReturnType<typeof extractPrivateVitestFailures>|undefined;
     let testFailures:TestFailureMessage[]=[];
 
     try {
       signal.throwIfAborted();
       await this.#downloadArchive(request, archivePath, signal);
+      lap("download_ms");
 
       // Extract inside the already constrained Linux Runner container.
       // Host-side tar may be GNU tar, bsdtar, or Windows/Git Bash tar and
@@ -301,6 +313,7 @@ export class IsolatedDockerRunnerExecutor implements RunnerExecutor {
         "docker",
         dockerCreateArgs
       );
+      lap("create_ms");
       if (create.exit_code !== 0 || create.timed_out) {
         throw new Error("Could not create isolated Runner container");
       }
@@ -309,6 +322,7 @@ export class IsolatedDockerRunnerExecutor implements RunnerExecutor {
         "docker",
         ["start", containerName]
       );
+      lap("start_ms");
       if (start.exit_code !== 0 || start.timed_out) {
         throw new Error("Could not start isolated Runner container");
       }
@@ -320,6 +334,7 @@ export class IsolatedDockerRunnerExecutor implements RunnerExecutor {
         "docker",
         ["cp", archivePath, `${containerName}:${containerArchive}`]
       );
+      lap("copy_ms");
       if (copy.exit_code !== 0 || copy.timed_out) {
         throw new Error("Could not copy exact repository archive into Runner container");
       }
@@ -329,6 +344,7 @@ export class IsolatedDockerRunnerExecutor implements RunnerExecutor {
         ["exec", containerName, "tar", "-xzf", containerArchive,
           "-C", "/workspace", "--strip-components=1", "--no-same-owner"]
       );
+      lap("extract_ms");
       if (extract.exit_code !== 0 || extract.timed_out) {
         // Do not echo untrusted stderr (archive member names and file data
         // can be attacker controlled). Only expose the safe exit category.
@@ -340,6 +356,7 @@ export class IsolatedDockerRunnerExecutor implements RunnerExecutor {
         "docker",
         ["exec", containerName, "rm", "-f", containerArchive]
       );
+      lap("remove_archive_ms");
       if (removeArchive.exit_code !== 0 || removeArchive.timed_out) {
         throw new Error("Could not remove Runner archive from execution container");
       }
@@ -359,10 +376,13 @@ export class IsolatedDockerRunnerExecutor implements RunnerExecutor {
         const reportPath="/tmp/runner-"+fixed.phase+"-vitest.json";
         const command=fixed.vitest?fixed.command+
           " --reporter=default --reporter=json --outputFile="+reportPath:fixed.command;
+        const phaseStarted = performance.now();
         const result = await executeCommand(
           "docker",
           ["exec", containerName, "bash", "-lc", command]
       );
+        phaseMs.push({phase: fixed.phase,
+          command_ms: Math.round((performance.now() - phaseStarted) * 1000) / 1000});
 
         logs.push(
           `=== ${fixed.phase} ===\n${result.stdout}\n${result.stderr}\n`
@@ -476,6 +496,12 @@ export class IsolatedDockerRunnerExecutor implements RunnerExecutor {
       } catch {
         cleanupFailure = new Error("Runner temporary workspace cleanup failed");
       }
+      if (process.env.DELEMAS_EXPERIMENT_TIMING === "1") try {
+        process.stdout.write(JSON.stringify({event: "runner_phase_timing", at: new Date().toISOString(),
+          request_id: request.request_id, tested_commit_sha: request.commit_sha, status: failed ? "fail" : "pass",
+          ...stepMs, phases: phaseMs, phases_ms: Math.round(phaseMs.reduce((a, p) => a + p.command_ms, 0) * 1000) / 1000,
+          total_ms: Math.round((performance.now() - runStarted) * 1000) / 1000}) + "\n");
+      } catch { /* measurement only */ }
       if (cleanupFailure) throw cleanupFailure;
     }
   }
