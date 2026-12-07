@@ -21,6 +21,9 @@ import {
 import {SPECIALIZED_AGENT_ROLES,type SpecializedAgentRole} from "./contracts.ts";
 import { createAdkA2ATaskHandler, type AdkA2ATaskHandlerConfig } from "./adk-a2a-handler.ts";
 import { PrivateMcpTaskRegistry } from "./private-mcp-task-registry.ts";
+import { roleWalletSocket } from "./native-crypto-ipc.ts";
+import { createOwnerPrivateNativeCryptoMcpWorker, ownerMcpLifecycle }
+  from "../../../mcp-shared/src/owner-private-native-crypto-stdio.mjs";
 
 export interface SpecializedAgentServerOptions {
   role: string;
@@ -106,13 +109,28 @@ export async function startSpecializedAgentServer(
   if (options.mcpTaskSigning && !options.adk) {
     throw new Error("Private MCP task worker requires a configured ADK runtime");
   }
+  let sessionWorker:ReturnType<typeof createOwnerPrivateNativeCryptoMcpWorker>|undefined;
   try{
   const mcpTaskRegistry = options.mcpTaskSigning
     ? new PrivateMcpTaskRegistry({role:options.role as SpecializedAgentRole,
        ...options.mcpTaskSigning})
     : undefined;
+  // MCP lifecycle (owner environment opt-in, default per operation): ONE private MCP
+  // worker for this agent's own wallet, for the life of this A2A host
+  // (one execution session). Spawned at the first presentation, closed below.
+  const walletSocket = options.adk?.nativePresentationTransport==="mcp-stdio"
+    ? roleWalletSocket(options.role) : undefined;
+  if(options.adk?.nativePresentationTransport==="mcp-stdio"&&ownerMcpLifecycle()==="session"&&!walletSocket)
+    throw Error("private_native_mcp_session_worker_requires_wallet_socket");
+  sessionWorker = walletSocket&&ownerMcpLifecycle()==="session"
+    ? createOwnerPrivateNativeCryptoMcpWorker("presentation_create",{socketPath:walletSocket,timeoutMs:5_000})
+    : undefined;
+  const nativePresentationWorker = sessionWorker
+    ? Object.freeze({lifecycle:"session" as const,operation:"create_presentation" as const,
+        socketPath:walletSocket!,invoke:sessionWorker.invoke}) : undefined;
   const adkHandler = options.adk
     ? createAdkA2ATaskHandler({...options.adk,
+      ...(nativePresentationWorker ? {nativePresentationWorker} : {}),
       ...(mcpTaskRegistry ? {mcpTaskRegistry} : {}),
       ...(nativeExtra?{trustedAdditionalReadOnlyRole:{
        role:options.role,capabilities:[...pinned!.capabilities]
@@ -186,12 +204,18 @@ export async function startSpecializedAgentServer(
     close: () => closing??=(async()=>{
       // close() fences private Task effects BEFORE awaiting HTTP shutdown.
       options.adk?.trustedEffectTaskRegistry?.retireAll();
-      await new Promise<void>((resolve,reject)=>server.close(error=>
-        error?reject(error):resolve()));
+      try{
+        await new Promise<void>((resolve,reject)=>server.close(error=>
+          error?reject(error):resolve()));
+      }finally{
+        // The session worker of this wallet ends with this host.
+        await sessionWorker?.close();
+      }
     })()
   };
   }catch(error){
     options.adk?.trustedEffectTaskRegistry?.retireAll();
+    await sessionWorker?.close();
     throw error;
   }
 }

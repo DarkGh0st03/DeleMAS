@@ -47,9 +47,21 @@ export interface DelegationEvidenceHandlerConfig {
   nativeSocketPath?: string;
   /** Trusted host only; not received from A2A/ADK/model/tool arguments. */
   nativePresentationTransport?: "direct"|"mcp-stdio";
+  /** Trusted host only (never A2A/ADK/model data): the session-scoped
+   * private MCP worker bound to THIS agent's wallet socket. Only with
+   * mcp-stdio; absent = one private MCP process per presentation. */
+  nativePresentationWorker?: NativePresentationWorker;
   /** Tests only; see PresentationSigner. */
   presentationSigner?: PresentationSigner;
   signal?: AbortSignal;
+}
+
+/** Session-scoped private MCP worker (owner-private-native-crypto-stdio.mjs). */
+export interface NativePresentationWorker {
+  readonly lifecycle:"session";
+  readonly operation:"create_presentation";
+  readonly socketPath:string;
+  invoke(bearerToken:string,body:Record<string,unknown>,signal?:AbortSignal):Promise<unknown>;
 }
 
 export class DelegationEvidenceHandler {
@@ -58,6 +70,7 @@ export class DelegationEvidenceHandler {
   readonly #timeoutMs: number;
   readonly #nativeSocketPath?:string;
   readonly #nativePresentationTransport:"direct"|"mcp-stdio";
+  readonly #nativePresentationWorker?:NativePresentationWorker;
   readonly #presentationSigner?: PresentationSigner;
   readonly #signal?: AbortSignal;
 
@@ -69,6 +82,14 @@ export class DelegationEvidenceHandler {
     if(config.nativePresentationTransport==="mcp-stdio"&&
        !config.nativeSocketPath)
       throw Error("Private MCP native presenter requires trusted Rust socket");
+    // A session worker only for the private MCP transport, and only if it
+    // is bound to exactly this agent's own wallet socket and operation.
+    if(config.nativePresentationWorker!==undefined&&
+       (config.nativePresentationTransport!=="mcp-stdio"||
+        config.nativePresentationWorker.lifecycle!=="session"||
+        config.nativePresentationWorker.operation!=="create_presentation"||
+        config.nativePresentationWorker.socketPath!==config.nativeSocketPath))
+      throw Error("Private MCP session worker is not bound to this agent wallet");
     if(process.env.APPROVED_RUNNER_NATIVE_MCP==="1"&&
        (!config.nativeSocketPath||config.presentationSigner))
       throw Error("Canonical signed Task VP requires native Rust signer socket");
@@ -86,6 +107,7 @@ export class DelegationEvidenceHandler {
     this.#timeoutMs = config.timeoutMs ?? 5_000;
     this.#nativeSocketPath=config.nativeSocketPath;
     this.#nativePresentationTransport=config.nativePresentationTransport??"direct";
+    this.#nativePresentationWorker=config.nativePresentationWorker;
     this.#presentationSigner=config.presentationSigner;
     this.#signal = config.signal;
   }
@@ -140,6 +162,8 @@ export class DelegationEvidenceHandler {
     };
     // The signed Child and the Gateway challenge are fixed by the trusted
     // handler before this host-selected transport.
+    if(this.#nativePresentationTransport==="mcp-stdio"&&this.#nativePresentationWorker)
+      return await this.#nativePresentationWorker.invoke(this.#adapterToken,args,this.#signal);
     return this.#nativePresentationTransport==="mcp-stdio"
       ?await createOwnerPrivateNativeCryptoMcpSession(
         "presentation_create",{

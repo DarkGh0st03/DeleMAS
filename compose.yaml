@@ -190,6 +190,10 @@ services:
       # Opt-in measurement hooks (session timeline, Gateway metrics, native
       # crypto IPC, MCP phases, Orchestrator decisions); no secrets or content.
       DELEMAS_EXPERIMENT_TIMING: ${DELEMAS_EXPERIMENT_TIMING:-0}
+      # Owner-private MCP crypto workers: "per-operation" (one process per
+      # Child issuance or presentation, original) or "session" (one worker per
+      # wallet for the execution session). See docs/MCP_SESSION_LIFECYCLE.md.
+      DELEMAS_MCP_LIFECYCLE: ${DELEMAS_MCP_LIFECYCLE:-per-operation}
       # Optional A2A polling of the Orchestrator (ms; set both, 50 <= initial
       # <= max <= 5000). Unset: runtime defaults 500/3000 ms.
       DELEMAS_A2A_POLL_INITIAL_MS: ${DELEMAS_A2A_POLL_INITIAL_MS:-}

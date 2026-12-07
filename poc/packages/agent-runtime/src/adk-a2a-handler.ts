@@ -10,7 +10,7 @@ import {
 import {roleWalletSocket} from "./native-crypto-ipc.ts";
 import type { AgentTaskContext, AgentArtifactPayload } from "./contracts.ts";
 import { modelVisibleTaskContext } from "./task-context.ts";
-import { DelegationEvidenceHandler, type PresentationSigner } from "./delegation-evidence-handler.ts";
+import { DelegationEvidenceHandler, type PresentationSigner, type NativePresentationWorker } from "./delegation-evidence-handler.ts";
 import { GatewayControlledToolClient } from "./gateway-tool-client.ts";
 import {TrustedEffectStagingTaskRegistry} from "./trusted-effect-staging-task-registry.ts";
 import {LocalCryptoMcpBridge} from "./local-crypto-mcp-bridge.ts";
@@ -68,6 +68,9 @@ export interface AdkA2ATaskHandlerConfig {
   presentationSigner?: PresentationSigner;
   /** Trusted A2A host only; never selected by Task, MCP or ADK. */
   nativePresentationTransport?: "direct"|"mcp-stdio";
+  /** Trusted A2A host only: session-scoped private MCP worker of this
+   * agent's wallet (requires mcp-stdio). */
+  nativePresentationWorker?: NativePresentationWorker;
   maxModelTurns?: number;
   maxModelCallMs?: number;
   generateContentConfig?: AdkGenerationConfig;
@@ -224,6 +227,9 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
        process.env.DELEMAS_GATEWAY_ARCHITECTURE!=="authority-only"||
        !config.trustedEffectTaskRegistry||!config.mcpTaskRegistry))
     throw Error("private_native_mcp_requires_owner_bound_task");
+  if(config.nativePresentationWorker!==undefined&&
+     config.nativePresentationTransport!=="mcp-stdio")
+    throw Error("private_native_mcp_session_worker_requires_mcp_stdio");
   if(config.trustedOriginalModelCallWindow&&(
      !config.trustedEffectTaskRegistry||
      typeof config.trustedOriginalModelCallWindow!=="function"))
@@ -352,6 +358,8 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
         :config.presentationSigner?{presentationSigner:config.presentationSigner}:{}),
       ...(config.nativePresentationTransport==="mcp-stdio"
         ?{nativePresentationTransport:"mcp-stdio" as const}:{}),
+      ...(config.nativePresentationTransport==="mcp-stdio"&&config.nativePresentationWorker
+        ?{nativePresentationWorker:config.nativePresentationWorker}:{}),
       ...(signal ? {signal} : {})
     });
     // The task-local crypto MCP and direct Gateway client use the SAME

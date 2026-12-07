@@ -187,7 +187,10 @@ export function createTrustedAuthorityOnlyReviewedCanonicalHandoff({
       result=await execution.runCanonicalOperationalWorkflow(workers?
        {...owned.workflow,sdk:workers.sdk}:owned.workflow);
      }finally{
-      await workers?.close();
+      try{await workers?.close();}
+      // The session-scoped private MCP worker of the Orchestrator wallet
+      // (if any) ends with the execution: completion, failure or Stop.
+      finally{await owned.dependencies?.nativeCryptoPort?.close?.();}
      }
      if(closed)deny("original Review Host retired during execution");
      return result;

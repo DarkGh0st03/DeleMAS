@@ -16,6 +16,7 @@ import {DurableAuthorityTaskJournal}
 import {TrustedOperationalSessionStore}
  from "../../gateway/src/trusted-operational-session-store.ts";
 
+import {ownerMcpLifecycle} from "../../../mcp-shared/src/owner-private-native-crypto-stdio.mjs";
 import {createNativeRustChildCryptographyPort}
  from "../../../packages/orchestrator-runtime/src/trusted-child-crypto-port.ts";
 import {DurableAuthorityOnlyChildJournal}
@@ -234,7 +235,9 @@ export async function createProtectedCanonicalOperationalProvision(
   sequentialEffectJournal:new DurableAuthorityOnlySequentialEffectJournal(sequences),
   completionObserver,
   nativeCryptoPort:createNativeRustChildCryptographyPort({
-   bearerToken,timeoutMs:60000
+   bearerToken,timeoutMs:60000,
+   // MCP lifecycle: owner process environment only (default: per operation).
+   mcpLifecycle:ownerMcpLifecycle()
   },socketPath)
  });
  let consumed=false;
