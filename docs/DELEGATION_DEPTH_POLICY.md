@@ -46,11 +46,45 @@ checks and before the chain verification loop. It applies to the
 presenter of the authorization context, using `hierarchy().len()` of the
 presented credential. Single-permission and multi-permission requests
 (`AuthorizationContext::new` / `new_multiple`) go through the same function,
-so the batched path cannot bypass the policy. Every existing check (issuer
-signatures, holder binding, presenter, challenge, audience, status, attenuation,
-root provenance, trust anchor) is unchanged. A presentation whose hierarchy
-length was altered fails the signature and witness checks, regardless of the
-depth policy. The policy only narrows what is accepted; it adds no authority.
+so the batched path cannot bypass the policy. Every existing check (holder
+signature on the VP, holder and presenter binding, audience, challenge,
+accumulator witnesses of each credential under its issuer's published
+material, status, attenuation, root provenance, trust anchor) is unchanged.
+The policy only narrows what is accepted; it adds no authority.
+
+### Presented versus verified hierarchy
+
+The policy is evaluated on the **presented** hierarchy, before that hierarchy
+is verified. A violation therefore rejects on unverified input, which can only
+cause a rejection. A presentation is **accepted** only if every presented
+ancestor then verifies: its permission and metadata witnesses under the
+published accumulator material of that ancestor's issuer, its status, the
+link "delegatee of each entry = issuer of the next", non-amplification of the
+permissions, and a root issuer configured as trust anchor. For every accepted
+presentation, the depth the policy evaluated is therefore the length of a
+fully verified chain from a trust anchor to the presenter.
+
+What the evidence does **not** provide:
+
+- The holder's signature on the VP binds the presentation to the holder,
+  audience and challenge. It does not authenticate the ancestors: a holder can
+  place any entries it possesses in the presented hierarchy, and only the
+  per-entry verification above decides acceptance.
+- A credential's accumulated metadata (credential ID, delegatee, `iat`, `exp`,
+  issuer material version, status entry) contains no reference to its parent
+  credential. Consecutive entries are linked by identity and permission
+  coverage, not by a cryptographic parent reference. In a general deployment
+  where the immediate issuer holds several valid credentials (for example one
+  issued by a trust anchor and one received through an intermediary), a holder
+  that possesses the evidence of another valid chain can present that chain
+  instead of the issuance chain, with a different depth and root. The verified
+  depth is the depth of the presented valid chain, not necessarily of the chain
+  used at issuance.
+- In the PoC this alternative does not arise: the Orchestrator, the only Child
+  issuer, holds only Engineer-issued Roots (depth 0); the Engineer is the only
+  trust anchor; and agents receive only their own Child with its Root entry.
+  A specialist can therefore present only depth 1, and the Gateway also checks
+  the verified root credential against the active operational Root.
 
 ### Where the configuration comes from
 

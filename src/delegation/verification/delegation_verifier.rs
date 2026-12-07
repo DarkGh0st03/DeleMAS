@@ -130,10 +130,12 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
         //  - every timing constraint is respected
         let hierarchy = dc.hierarchy();
         // Trusted depth policy of this verifier (configuration, never derived
-        // from the credential): the depth is the number of ancestors in the
-        // presented chain. A violation rejects the whole request before any
-        // VerifiedDelegation exists. A forged chain length cannot pass anyway:
-        // every ancestor is verified below.
+        // from the credential), evaluated on the PRESENTED chain length
+        // before the chain is verified: a violation can only reject. The
+        // request is accepted only if every presented ancestor then passes the
+        // checks below, so an accepted depth is that of a fully verified chain
+        // to a trust anchor (not necessarily the issuance chain: credentials
+        // carry no cryptographic parent reference).
         self.depth_policy.check(presenter_id, hierarchy.len())?;
         let mut previous: &String;
         let mut current: &String = vp.issuer();
