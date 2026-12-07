@@ -29,7 +29,11 @@ use napi::{Env, Error, Result, Status, Task};
 use napi_derive::napi;
 use std::env;
 use std::path::PathBuf;
+use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Instant;
+
+mod timing;
 
 const MAX_CONTEXT_BYTES: usize = 64 * 1024;
 const MAX_VP_BYTES: usize = 2_000_000;
@@ -140,26 +144,70 @@ fn verify_real(
     {
         return Err(String::from("Invalid verification input length"));
     }
+    // Opt-in measurement (DELEMAS_AUTH_TIMING=1): the decorators in timing.rs
+    // forward every call unchanged; only elapsed times are recorded.
+    let timings = if timing::enabled() { Some(Rc::new(RefCell::new(timing::Timings::default()))) } else { None };
+    let started = Instant::now();
+    let result = verify_inner(context_json, signed_vp, depth_policy, timings.as_ref());
+    if let Some(t) = &timings {
+        let permissions = serde_json::from_str::<serde_json::Value>(context_json)
+            .ok()
+            .map(|v| v.get("required_permissions").and_then(|p| p.as_array()).map(|a| a.len()).unwrap_or(1))
+            .unwrap_or(0);
+        let setup = SETUP_NS.with(|s| s.take());
+        timing::emit(&t.borrow(), started.elapsed().as_nanos(), setup, permissions, result.is_ok());
+    }
+    result
+}
+
+thread_local! {
+    static SETUP_NS: std::cell::Cell<u128> = const { std::cell::Cell::new(0) };
+}
+
+fn verify_inner(
+    context_json: &str,
+    signed_vp: &str,
+    // Parsed and validated by verify_real before any input or network access.
+    depth_policy: DelegationDepthPolicy,
+    timings: Option<&timing::TimingsRef>,
+) -> std::result::Result<String, String> {
     let context: AuthorizationContext = serde_json::from_str(context_json)
         .map_err(|_| String::from("Invalid AuthorizationContext JSON"))?;
 
+    let setup_start = Instant::now();
     let config = Config::read()?;
     let (chain, public_artifacts, did_keys) = config.open_readers()?;
+    SETUP_NS.with(|s| s.set(setup_start.elapsed().as_nanos()));
 
-    let trust_chain: Rc<dyn TrustChainReader> = chain.clone();
-    let accumulator: AccumulatorMaterialProviderRef<Bn254> = public_artifacts.clone();
-    let keys: VerificationKeyProviderRef = did_keys.clone();
+    let trust_chain: Rc<dyn TrustChainReader> = match timings {
+        Some(t) => Rc::new(timing::TimedChain(chain.clone(), t.clone())),
+        None => chain.clone(),
+    };
+    let accumulator: AccumulatorMaterialProviderRef<Bn254> = match timings {
+        Some(t) => Rc::new(timing::TimedMaterial(public_artifacts.clone(), t.clone())),
+        None => public_artifacts.clone(),
+    };
+    let keys: VerificationKeyProviderRef = match timings {
+        Some(t) => Rc::new(timing::TimedKeys(did_keys.clone(), t.clone())),
+        None => did_keys.clone(),
+    };
     let trust: TrustResolverRef<Bn254> = Rc::new(EvmTrustResolver::new(
         trust_chain,
         accumulator,
         keys.clone(),
     ));
 
-    let source: StatusListCredentialProviderRef = public_artifacts;
+    let source: StatusListCredentialProviderRef = match timings {
+        Some(t) => Rc::new(timing::TimedStatusSource(public_artifacts, t.clone())),
+        None => public_artifacts,
+    };
     let authenticated: StatusListCredentialProviderRef = Rc::new(
         JwtAuthenticatedStatusListCredentialProvider::new(source, keys),
     );
-    let status_chain: Rc<dyn StatusListAnchorReader> = chain;
+    let status_chain: Rc<dyn StatusListAnchorReader> = match timings {
+        Some(t) => Rc::new(timing::TimedAnchors(chain, t.clone())),
+        None => chain,
+    };
     let status: StatusListResolverRef = Rc::new(EvmAnchoredStatusListResolver::new(
         authenticated,
         status_chain,
