@@ -47,6 +47,26 @@ pub struct EvmAdapterConfig {
     /// Optional shared public-only artifact directory, mounted read-only
     /// into independently deployed verifiers. No signing keys are persisted.
     pub public_artifact_dir: Option<String>,
+    /// Optional receipt polling interval (ms) of the EVM clients that send
+    /// transactions. Unset: the client library default (7000 ms for a
+    /// non-loopback RPC host such as the Compose service `anvil`). It only
+    /// changes how often the client asks for a receipt; the transaction is
+    /// still awaited until its receipt exists (one confirmation) and every
+    /// post-transaction on-chain check is unchanged.
+    pub receipt_poll_interval_ms: Option<u64>,
+}
+
+/// Bounded, fail-closed parse of ADAPTER_EVM_RECEIPT_POLL_MS.
+pub fn parse_receipt_poll_interval(raw: Option<&str>) -> Result<Option<u64>, String> {
+    match raw.map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(value) => match value.parse::<u64>() {
+            Ok(ms) if (50..=7000).contains(&ms) => Ok(Some(ms)),
+            _ => Err(String::from(
+                "ADAPTER_EVM_RECEIPT_POLL_MS must be an integer between 50 and 7000",
+            )),
+        },
+    }
 }
 
 impl EvmAdapterConfig {
@@ -117,6 +137,9 @@ impl EvmAdapterConfig {
             public_artifact_dir: env::var("ADAPTER_PUBLIC_ARTIFACT_DIR")
                 .ok()
                 .filter(|path| !path.trim().is_empty()),
+            receipt_poll_interval_ms: parse_receipt_poll_interval(
+                env::var("ADAPTER_EVM_RECEIPT_POLL_MS").ok().as_deref(),
+            )?,
         })
     }
 }
@@ -312,4 +335,29 @@ pub fn additional_specialists_from_env() -> Result<Vec<CallerRole>, String> {
     }
     roles.sort_by(|a, b| a.as_str().cmp(b.as_str()));
     Ok(roles)
+}
+
+#[cfg(test)]
+mod receipt_poll_interval_tests {
+    use super::parse_receipt_poll_interval;
+
+    #[test]
+    fn unset_keeps_the_client_library_default() {
+        assert_eq!(parse_receipt_poll_interval(None), Ok(None));
+        assert_eq!(parse_receipt_poll_interval(Some("  ")), Ok(None));
+    }
+
+    #[test]
+    fn bounded_values_are_accepted() {
+        assert_eq!(parse_receipt_poll_interval(Some("50")), Ok(Some(50)));
+        assert_eq!(parse_receipt_poll_interval(Some("250")), Ok(Some(250)));
+        assert_eq!(parse_receipt_poll_interval(Some("7000")), Ok(Some(7000)));
+    }
+
+    #[test]
+    fn invalid_or_out_of_range_values_fail_closed() {
+        for raw in ["0", "49", "7001", "-5", "abc", "250ms", "1e3"] {
+            assert!(parse_receipt_poll_interval(Some(raw)).is_err(), "{raw}");
+        }
+    }
 }

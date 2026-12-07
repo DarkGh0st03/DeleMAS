@@ -411,7 +411,9 @@ impl CryptoRuntime {
             .get(&CallerRole::Engineer)
             .ok_or_else(|| String::from("Engineer cryptographic identity is not initialized"))?;
 
+        let t_start = std::time::Instant::now();
         self.register_active_status(CallerRole::Engineer, callers, &request.credential_status)?;
+        let t_status = std::time::Instant::now();
 
         let credential = issuer.issue_delegation_verifiable_credential(
             vec![String::from(VC_CONTEXT)],
@@ -423,6 +425,13 @@ impl CryptoRuntime {
             request.permissions,
             None,
         )?;
+        record_phase_timing(
+            "issue_root",
+            &[
+                ("status_registration_ms", t_start, t_status),
+                ("credential_generation_ms", t_status, std::time::Instant::now()),
+            ],
+        );
 
         self.credentials
             .insert(request.credential_id, credential.clone());
@@ -551,14 +560,14 @@ impl CryptoRuntime {
                 .get(&caller.role())
                 .ok_or_else(|| format!("Missing Adapter issuer for {:?}", caller.role()))?;
 
-            Some(profile.update_status(
+            Some(timed_status_update(|| profile.update_status(
                 caller.role(),
                 caller.identity_id(),
                 &entry,
                 issuer.holder_jwk(),
                 issuer.public_verification_key(),
                 request.status_set,
-            )?)
+            ))?)
         } else {
             self.status_resolver
                 .as_ref()
@@ -2331,4 +2340,23 @@ mod tests {
             "differs from the depth 0 required",
         );
     }
+}
+
+/// Opt-in diagnostic timing (DELEMAS_AUTH_TIMING=1): one JSON line on stderr.
+fn record_phase_timing(op: &str, phases: &[(&str, std::time::Instant, std::time::Instant)]) {
+    if std::env::var("DELEMAS_AUTH_TIMING").as_deref() != Ok("1") {
+        return;
+    }
+    let mut value = serde_json::json!({"event": "credential_op_timing", "op": op});
+    for (name, a, b) in phases {
+        value[*name] = serde_json::json!(b.duration_since(*a).as_secs_f64() * 1000.0);
+    }
+    eprintln!("{value}");
+}
+
+fn timed_status_update<T>(update: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    let start = std::time::Instant::now();
+    let result = update();
+    record_phase_timing("update_status", &[("total_ms", start, std::time::Instant::now())]);
+    result
 }

@@ -50,6 +50,45 @@ use std::io::Write;
 use std::process::Command;
 use std::rc::Rc;
 use std::str::FromStr;
+use std::time::{Duration, Instant};
+
+/// Apply the optional receipt polling interval to a freshly connected client.
+fn apply_receipt_poll(provider: &impl alloy::providers::Provider, poll_ms: Option<u64>) {
+    if let Some(ms) = poll_ms {
+        provider.client().set_poll_interval(Duration::from_millis(ms));
+    }
+}
+
+/// Opt-in diagnostic timing (DELEMAS_AUTH_TIMING=1): one JSON line per
+/// transaction on stderr. Measurement only; no effect on control flow.
+fn record_tx_timing(
+    op: &str,
+    provider: &impl alloy::providers::Provider,
+    t_start: Instant,
+    t_connected: Instant,
+    t_submitted: Instant,
+    t_receipt: Instant,
+    block_number: Option<u64>,
+) {
+    if std::env::var("DELEMAS_AUTH_TIMING").as_deref() != Ok("1") {
+        return;
+    }
+    let ms = |a: Instant, b: Instant| b.duration_since(a).as_secs_f64() * 1000.0;
+    eprintln!(
+        "{}",
+        serde_json::json!({
+            "event": "evm_tx_timing",
+            "op": op,
+            "connect_ms": ms(t_start, t_connected),
+            "build_sign_submit_ms": ms(t_connected, t_submitted),
+            "receipt_wait_ms": ms(t_submitted, t_receipt),
+            "total_ms": ms(t_start, t_receipt),
+            "block_number": block_number,
+            "poll_interval_ms": provider.client().poll_interval().as_millis() as u64,
+            "client_is_local": provider.client().is_local(),
+        })
+    );
+}
 use tokio::runtime::Runtime;
 
 type Curve = Bn254;
@@ -266,6 +305,7 @@ impl EvmAdapterProfile {
             list_id,
             purpose_code,
             commitment,
+            self.config.receipt_poll_interval_ms,
         ))?;
 
         let anchored = self
@@ -395,6 +435,7 @@ impl EvmAdapterProfile {
             issuer_address,
             list_id,
             updated_hash,
+            self.config.receipt_poll_interval_ms,
         ))?;
 
         let updated_anchor = self
@@ -520,6 +561,7 @@ impl EvmAdapterProfile {
                     self.config.private_key_for(role)?,
                     address,
                     commitment,
+                    self.config.receipt_poll_interval_ms,
                 ))?;
             }
 
@@ -748,27 +790,42 @@ async fn publish_accumulator(
     private_key: &str,
     issuer: Address,
     commitment: B256,
+    poll_ms: Option<u64>,
 ) -> Result<(), String> {
     let signer: PrivateKeySigner = private_key
         .parse()
         .map_err(|err| format!("Invalid issuer private key [{err}]"))?;
+    let t_start = Instant::now();
     let provider = ProviderBuilder::new()
         .wallet(signer)
         .connect(rpc_url)
         .await
         .map_err(|err| format!("Could not connect issuer EVM provider [{err}]"))?;
+    apply_receipt_poll(&provider, poll_ms);
+    let t_connected = Instant::now();
     let address = Address::from_str(issuer_registry)
         .map_err(|err| format!("Invalid IssuerRegistry address [{err}]"))?;
     let registry = IssuerRegistryWriterContract::new(address, &provider);
 
-    registry
+    let pending = registry
         .publishAccumulatorMaterial(issuer, commitment)
         .send()
         .await
-        .map_err(|err| format!("Could not publish accumulator commitment [{err}]"))?
+        .map_err(|err| format!("Could not publish accumulator commitment [{err}]"))?;
+    let t_submitted = Instant::now();
+    let receipt = pending
         .get_receipt()
         .await
         .map_err(|err| format!("Could not confirm accumulator commitment [{err}]"))?;
+    record_tx_timing(
+        "publish_accumulator",
+        &provider,
+        t_start,
+        t_connected,
+        t_submitted,
+        Instant::now(),
+        receipt.block_number,
+    );
     Ok(())
 }
 
@@ -779,27 +836,42 @@ async fn update_status_list(
     issuer: Address,
     list_id: B256,
     artifact_hash: B256,
+    poll_ms: Option<u64>,
 ) -> Result<(), String> {
     let signer: PrivateKeySigner = private_key
         .parse()
         .map_err(|err| format!("Invalid issuer private key [{err}]"))?;
+    let t_start = Instant::now();
     let provider = ProviderBuilder::new()
         .wallet(signer)
         .connect(rpc_url)
         .await
         .map_err(|err| format!("Could not connect issuer EVM provider [{err}]"))?;
+    apply_receipt_poll(&provider, poll_ms);
+    let t_connected = Instant::now();
     let address = Address::from_str(issuer_registry)
         .map_err(|err| format!("Invalid IssuerRegistry address [{err}]"))?;
     let registry = IssuerRegistryWriterContract::new(address, &provider);
 
-    registry
+    let pending = registry
         .updateStatusList(issuer, list_id, artifact_hash)
         .send()
         .await
-        .map_err(|err| format!("Could not update Status List anchor [{err}]"))?
+        .map_err(|err| format!("Could not update Status List anchor [{err}]"))?;
+    let t_submitted = Instant::now();
+    let receipt = pending
         .get_receipt()
         .await
         .map_err(|err| format!("Could not confirm Status List anchor update [{err}]"))?;
+    record_tx_timing(
+        "update_status_list",
+        &provider,
+        t_start,
+        t_connected,
+        t_submitted,
+        Instant::now(),
+        receipt.block_number,
+    );
     Ok(())
 }
 
@@ -811,27 +883,42 @@ async fn register_status_list(
     list_id: B256,
     purpose: u8,
     commitment: B256,
+    poll_ms: Option<u64>,
 ) -> Result<(), String> {
     let signer: PrivateKeySigner = private_key
         .parse()
         .map_err(|err| format!("Invalid issuer private key [{err}]"))?;
+    let t_start = Instant::now();
     let provider = ProviderBuilder::new()
         .wallet(signer)
         .connect(rpc_url)
         .await
         .map_err(|err| format!("Could not connect issuer EVM provider [{err}]"))?;
+    apply_receipt_poll(&provider, poll_ms);
+    let t_connected = Instant::now();
     let address = Address::from_str(issuer_registry)
         .map_err(|err| format!("Invalid IssuerRegistry address [{err}]"))?;
     let registry = IssuerRegistryWriterContract::new(address, &provider);
 
-    registry
+    let pending = registry
         .registerStatusList(issuer, list_id, purpose, commitment)
         .send()
         .await
-        .map_err(|err| format!("Could not register Status List anchor [{err}]"))?
+        .map_err(|err| format!("Could not register Status List anchor [{err}]"))?;
+    let t_submitted = Instant::now();
+    let receipt = pending
         .get_receipt()
         .await
         .map_err(|err| format!("Could not confirm Status List anchor [{err}]"))?;
+    record_tx_timing(
+        "register_status_list",
+        &provider,
+        t_start,
+        t_connected,
+        t_submitted,
+        Instant::now(),
+        receipt.block_number,
+    );
     Ok(())
 }
 

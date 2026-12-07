@@ -180,6 +180,13 @@ services:
       # or "persistent" (one supervised resolver service on an owner-private,
       # token-authenticated socket; no caching). See docs/DID_RESOLVER_OPTIMIZATION.md.
       DELEMAS_DID_RESOLVER: ${DELEMAS_DID_RESOLVER:-process}
+      # EVM receipt polling interval (ms, 50-7000) of the trusted native
+      # clients. Unset: client library default (7000 ms for the non-loopback
+      # host "anvil"). Only the polling frequency changes; every transaction is
+      # still awaited and checked. See docs/EVM_RECEIPT_POLLING.md.
+      DELEMAS_EVM_RECEIPT_POLL_MS: ${DELEMAS_EVM_RECEIPT_POLL_MS:-}
+      # Opt-in diagnostic timing lines (no secrets, no control-flow effect).
+      DELEMAS_AUTH_TIMING: ${DELEMAS_AUTH_TIMING:-0}
       # The ONLY import source: this GitHub account. The optional read-only
       # token (private repositories) stays in this service.
       GITHUB_OWNER: ${GITHUB_OWNER:-}

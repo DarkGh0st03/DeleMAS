@@ -71,6 +71,11 @@ function publicEnvironment({local, trust, anvilUrl, chainId}) {
   };
   // Every role's DID is public: each runtime knows the others by DID only.
   for (const role of ROLES) env[`ADAPTER_ID_${role}`] = need(local, `ROLE_DID_${role}`);
+  // Optional EVM receipt polling interval (ms), validated fail-closed by the
+  // Rust adapter. Unset: the client library default. Opt-in diagnostic timing.
+  if (process.env.DELEMAS_EVM_RECEIPT_POLL_MS)
+    env.ADAPTER_EVM_RECEIPT_POLL_MS = process.env.DELEMAS_EVM_RECEIPT_POLL_MS;
+  if (process.env.DELEMAS_AUTH_TIMING === "1") env.DELEMAS_AUTH_TIMING = "1";
   return env;
 }
 
@@ -248,7 +253,14 @@ async function startRoleWallets({local, trust, config, didResolverToken}) {
       output += chunk;
       if (output.includes("WALLET_READY")) done(resolveStart);
     });
-    child.stderr.on("data", chunk => { output += chunk; });
+    child.stderr.on("data", chunk => {
+      output += chunk;
+      // Opt-in measurement only: forward the wallet's timing lines.
+      if (process.env.DELEMAS_AUTH_TIMING === "1")
+        for (const line of String(chunk).split("\n"))
+          if (line.startsWith('{"event":"evm_tx_timing"') || line.startsWith('{"event":"credential_op_timing"'))
+            process.stderr.write(line + "\n");
+    });
     child.on("exit", code => done(rejectStart,
       Error(`wallet ${role} exited (code ${code}): ${output.trim().slice(-300)}`)));
   })));
