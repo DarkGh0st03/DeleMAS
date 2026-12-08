@@ -20,10 +20,11 @@ import {APPLICATION_ROLES, SPECIALIST_ROLES, TEST_ROLE, roleEnvKey}
   from "../../packages/plan-contracts/src/agent-roles.mjs";
 import {repositoryDefaultPolicy, validatePolicy, profileChanges} from "./policy.mjs";
 import {ScriptedPlannerModel} from "./scripted-planner-model.mjs";
-import {preflightGemini, createSessionGeminiModels, GEMINI_WORKER_SETTINGS} from "./gemini-models.mjs";
+import {preflightGemini, createSessionGeminiModels, GEMINI_WORKER_SETTINGS, VALIDATED_GEMINI_MODEL}
+  from "./gemini-models.mjs";
 import {describeProviderFailure} from "./provider-retry.mjs";
 
-const geminiModelName = () => process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const geminiModelName = () => process.env.GEMINI_MODEL || VALIDATED_GEMINI_MODEL;
 
 /** Free modes: no AI provider is ever called. */
 const FREE_MODES = new Set(["scripted"]);

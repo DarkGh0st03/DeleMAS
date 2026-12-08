@@ -8,6 +8,7 @@ import {sanitizeTestFailureMessages} from '../../../apps/test-runner-controller/
 import {sanitizeTypecheckErrors} from '../../../apps/test-runner-controller/src/typecheck-diagnostics.ts';
 import {BaseLlm,LlmAgent,Runner,InMemorySessionService} from '@google/adk';
 import {MAX_ADAPTIVE_SOURCE_OBSERVATIONS} from '../../plan-contracts/src/planning-limits.mjs';
+import {VALIDATED_GEMINI_MODEL} from '../../plan-contracts/src/gemini-model.mjs';
 import {giteaPermissionCovers,isProjectTestRepairGrant,isTestAgentReadGrant,readUpdateGrantShape,isProjectTestCreateGrant,isProjectTestSource,
  isTrustedProjectTestSourceProfile,readCreateGrantShape,isProjectTestReadCreateGrant,
  readsWriteSetGrantShape,isProjectTestWriteSetGrant}
@@ -34,7 +35,7 @@ const isFileSpecialist=role=>role!=='orchestrator'&&role!=='test';
 // original 25s/30s limits. The private Gemini budget wrapper separately
 // imposes the same 180s per-call maximum.
 export function originalAuthorityOnlyDecisionTimeouts(modelName){
- return modelName==="gemini-3.8-flash"?
+ return modelName===VALIDATED_GEMINI_MODEL?
   Object.freeze({modelCallMs:180000,decisionMs:190000}):
   Object.freeze({modelCallMs:25000,decisionMs:30000});
 }
@@ -283,7 +284,7 @@ export class TrustedAuthorityOnlyAdkDecisionProposer{
    // Pinned disposable 3.8 Flash owner decisions use LOW, not the model's
    // MEDIUM default. This does not touch the original scripted fixtures.
    // No model can select the generation settings or increase token limits.
-   ...(this.model.model==='gemini-3.8-flash'?{
+   ...(this.model.model===VALIDATED_GEMINI_MODEL?{
     generateContentConfig:{
      maxOutputTokens:12000,thinkingConfig:{thinkingLevel:'LOW'}
     }

@@ -16,6 +16,7 @@ import {SPECIALIST_ROLES} from "../../packages/plan-contracts/src/agent-roles.mj
 import {BaseLlm} from "@google/adk";
 import {currentModelCallContext} from "../../packages/agent-runtime/src/model-call-context.mjs";
 import {TransientProviderRetryModel, createProviderRetryState} from "./provider-retry.mjs";
+import {VALIDATED_GEMINI_MODEL} from "../../packages/plan-contracts/src/gemini-model.mjs";
 
 /**
  * Official list prices of the validated model (USD per 1M tokens), read on
@@ -25,9 +26,9 @@ import {TransientProviderRetryModel, createProviderRetryState} from "./provider-
  * session (the record states which rate was applied).
  */
 export const GEMINI_RATES = Object.freeze([
-  {model: "gemini-3.8-flash", until: "2026-12-31", label: "introductory until 2026-12-31",
+  {model: VALIDATED_GEMINI_MODEL, until: "2026-12-31", label: "introductory until 2026-12-31",
    input: 0.75, output: 3.75, cached: 0.075},
-  {model: "gemini-3.8-flash", from: "2027-01-01", label: "standard from 2027-01-01",
+  {model: VALIDATED_GEMINI_MODEL, from: "2027-01-01", label: "standard from 2027-01-01",
    input: 1.50, output: 7.50, cached: 0.15}
 ]);
 export function rateFor(model, date = new Date()) {
@@ -61,10 +62,8 @@ export function usageRecord(usage, model, date = new Date()) {
 
 const KEY_PATTERN = /AIza[0-9A-Za-z_-]{20,}/gu;
 
-/** The only model the whole paid path has been validated with: the canonical
- * Orchestrator decisions apply their 180 s timeout and LOW thinking ONLY to
- * this exact name, and the settings below were tuned for it. */
-export const VALIDATED_GEMINI_MODEL = "gemini-3.8-flash";
+/** The settings below were tuned for the validated model. */
+export {VALIDATED_GEMINI_MODEL};
 
 /** Per-role ADK settings of the previous real Gemini pilots (same values as
  * the disposable live model set): turns per Task, time per call, output cap,

@@ -14,6 +14,7 @@ the Gateway:
 - `src/gitea-permission-containment.mjs` — path containment rules (e.g. the
   Test agent writes only project test sources);
 - `src/planning-limits.mjs` — Planning bounds (preliminary Root lifetime,
-  adaptive source observations).
+  adaptive source observations);
+- `src/gemini-model.mjs` — the validated Gemini model identifier.
 
 Tests: `npm --prefix poc run plan-contracts:test`.

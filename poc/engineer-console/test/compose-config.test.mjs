@@ -108,3 +108,11 @@ test("the scripted Planner issues one composite read only when asked", async () 
   assert.equal(one.name, "read_file");
   assert.throws(() => new ScriptedPlannerModel({snapshotFiles: files, requirement: "x", readMode: "bogus"}));
 });
+
+test("the deployment defaults to the validated Gemini model", async () => {
+  const {VALIDATED_GEMINI_MODEL} = await import("../../packages/plan-contracts/src/gemini-model.mjs");
+  const compose = readFileSync(join(root, "compose.yaml"), "utf8");
+  assert.match(compose, new RegExp(`GEMINI_MODEL: \\$\\{GEMINI_MODEL:-${VALIDATED_GEMINI_MODEL.replaceAll(".", "\\.")}\\}`, "u"));
+  const example = readFileSync(join(root, ".env.example"), "utf8");
+  assert.match(example, new RegExp(`^GEMINI_MODEL=${VALIDATED_GEMINI_MODEL.replaceAll(".", "\\.")}$`, "mu"));
+});
