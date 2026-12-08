@@ -29,3 +29,10 @@ services:
       # the strict second verification (the write-set must be rejected);
       # "control": the same probe point without revocation.
       DELEMAS_W4_PROBE: ${DELEMAS_W4_PROBE:-}
+      # "single_file": the first application file to update is treated as a
+      # file whose change is uncertain: it gets its own single-file Task and
+      # its specialist reports that no change is needed (the session must
+      # continue). "write_set": the specialist of the first write-set leaves
+      # one file unchanged and reports instead of correcting (the session
+      # must stop: a write-set Task has no successful no-change outcome).
+      DELEMAS_SCRIPTED_NO_CHANGE_PROBE: ${DELEMAS_SCRIPTED_NO_CHANGE_PROBE:-}

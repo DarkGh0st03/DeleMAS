@@ -315,7 +315,9 @@ export class EngineerSessions {
     // baseline (as DELEMAS_BATCH_READS=0 does for the Phase R reads).
     const batchWrites = projectEnv("BATCH_WRITES") !== "0";
     const plan = simulatedExecutionPlan(approved, session.id, testSourceProfileOf(session.project_profile),
-      {batchWrites: batchWrites && scripted});
+      {batchWrites: batchWrites && scripted,
+       ...(scripted && ["single_file", "write_set"].includes(projectEnv("SCRIPTED_NO_CHANGE_PROBE"))
+         ? {noChangeProbe: projectEnv("SCRIPTED_NO_CHANGE_PROBE")} : {})});
     if (scripted && !plan.tasks.length)
       throw Error("No file approved for both reading and modification: nothing to run");
 
@@ -468,8 +470,9 @@ export class EngineerSessions {
 
     if (scripted) {
       const files = role => plan.tasks.filter(t => t.agent_id === role && (t.path || t.op === "write_set"))
-        .map(t => t.op === "write_set" ? {path: t.writes[0].path, op: "write_set", writes: t.writes, reads: t.reads ?? []}
-          : {path: t.path, op: t.op, ...(t.reads ? {reads: t.reads} : {})});
+        .map(t => t.op === "write_set" ? {path: t.writes[0].path, op: "write_set", writes: t.writes, reads: t.reads ?? [],
+            ...(t.unchangedReport ? {unchangedReport: true} : {})}
+          : {path: t.path, op: t.op, ...(t.reads ? {reads: t.reads} : {}), ...(t.noChange ? {noChange: true} : {})});
       const w = operational.localWorkers.workers, branch = session.work_branch;
       const common = {branch, sessionId: session.id};
       for (const role of APPLICATION_ROLES)

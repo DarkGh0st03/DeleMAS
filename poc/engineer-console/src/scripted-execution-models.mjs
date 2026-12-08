@@ -46,6 +46,11 @@ export function roleForPath(path, testSources) {
   return "backend";
 }
 
+/** Scripted specialist report for a file that needs no change (no write). */
+export function noChangeReport(path) {
+  return `Nessuna modifica necessaria: ${path} soddisfa già il requisito (risposta SIMULATA).`;
+}
+
 export function simulatedMarker(path, sessionId) {
   const text = `[delegation ${sessionId}] Modifica SIMULATA: nessuna IA, il requisito non è implementato.`;
   if (/\.(css|scss)$/u.test(path)) return `/* ${text} */`;
@@ -63,7 +68,7 @@ export function simulatedMarker(path, sessionId) {
  * reads, in the same Task, the application files changed before it (N signed
  * reads + ONE write, like a real specialist reading the code it tests).
  */
-export function simulatedExecutionPlan(approved, sessionId, testSources, {batchWrites = false} = {}) {
+export function simulatedExecutionPlan(approved, sessionId, testSources, {batchWrites = false, noChangeProbe} = {}) {
   const byPath = new Map();
   let runTests, branch, pullRequest;
   for (const p of approved) {
@@ -99,6 +104,15 @@ export function simulatedExecutionPlan(approved, sessionId, testSources, {batchW
       }
     }
   }
+  // Test knob of the FREE stand-ins only (DELEMAS_SCRIPTED_NO_CHANGE_PROBE=single_file):
+  // the first application file to update is a file whose change is uncertain.
+  // It stays a single-file Task (never in a write-set) and its specialist
+  // reports, after reading it, that no change is needed.
+  if (noChangeProbe === "single_file") {
+    const uncertain = work.find(t => t.op === "update");
+    if (uncertain) Object.assign(uncertain, {noChange: true,
+      instruction: `Leggi ${uncertain.path} e aggiornalo solo se il requisito lo richiede (sessione ${sessionId})`});
+  }
   const context = changed.slice(0, MAX_TASK_READS - 1);
   for (const t of tests) if ((t.op === "update" || t.op === "create") && context.length) {
     t.reads = context.map(c => c.path);
@@ -114,7 +128,8 @@ export function simulatedExecutionPlan(approved, sessionId, testSources, {batchW
       for (const item of items) {
         const last = out.at(-1);
         const perms = t => [...new Map(t.permissions.map(p => [p.resource + "\0" + p.operation, p])).values()];
-        if (last && last.agent_id === item.agent_id && (last.op === "update" || last.op === "create" || last.op === "write_set") &&
+        if (last && !last.noChange && !item.noChange && last.agent_id === item.agent_id &&
+            (last.op === "update" || last.op === "create" || last.op === "write_set") &&
             (item.op === "update" || item.op === "create")) {
           const ws = last.op === "write_set" ? last : {agent_id: last.agent_id, op: "write_set",
             writes: [{path: last.path, op: last.op}], reads: [...(last.reads ?? []), ...(last.op === "update" ? [last.path] : [])],
@@ -134,6 +149,13 @@ export function simulatedExecutionPlan(approved, sessionId, testSources, {batchW
     };
     work.splice(0, work.length, ...group(work));
     tests.splice(0, tests.length, ...group(tests));
+    // Test knob of the FREE stand-ins only (DELEMAS_SCRIPTED_NO_CHANGE_PROBE=write_set):
+    // the specialist of the first write-set leaves one file unchanged and,
+    // after the local refusal, reports instead of correcting (negative case).
+    if (noChangeProbe === "write_set") {
+      const ws = [...work, ...tests].find(t => t.op === "write_set" && t.writes.some(w => w.op === "update"));
+      if (ws) ws.unchangedReport = true;
+    }
   }
   const embedded = tests.some(t => t.reads);
   const room = 24 - work.length - tests.length - (runTests ? 1 : 0);
@@ -372,6 +394,12 @@ export class ScriptedWorkerModel extends Scripted {
       // (an update identical to the file read; a duplicate path for a
       // create-only set), and the next call is the valid write-set.
       const probeLocalRefusal = process.env.DELEMAS_SCRIPTED_WRITE_PROBE === "unchanged_first";
+      // Negative case: after the refused write-set, a truthful report and no correction.
+      if (item.unchangedReport && turn === readTurns + 2) {
+        this.#advance();
+        yield say(`${item.writes.find(w => w.op === "update").path} non richiede modifiche: write-set non pubblicato (${label}).`);
+        return;
+      }
       if (turn > readTurns && turn <= readTurns + (probeLocalRefusal ? 2 : 1)) {
         const changes = item.writes.map(w => {
           if (w.op === "create") return {path: w.path, operation: "create_file", content: this.#content(w.path, "")};
@@ -382,6 +410,13 @@ export class ScriptedWorkerModel extends Scripted {
         // Test knob of the FREE stand-ins only (scripted batteries): send the
         // write-set in reverse, non-canonical order, as a real model may.
         if (process.env.DELEMAS_SCRIPTED_WRITE_ORDER === "reverse") changes.reverse();
+        if (item.unchangedReport && turn === readTurns + 1) {
+          const first = changes.map(c => ({...c}));
+          const u = first.findIndex(c => c.operation === "update_file");
+          first[u].content = readContentFor(request, first[u].path);
+          yield call(`write-${this.calls}`, "write_files", {branch: this.#branch, changes: first});
+          return;
+        }
         if (probeLocalRefusal && turn === readTurns + 1) {
           const first = changes.map(c => ({...c}));
           const u = first.findIndex(c => c.operation === "update_file");
@@ -408,6 +443,7 @@ export class ScriptedWorkerModel extends Scripted {
             {branch: this.#branch, path, content: this.#content(path, "")});
           return;
         }
+        if (item.noChange) { this.#advance(); yield say(noChangeReport(path)); return; }
         const previous = readContentFor(request, path);
         if (typeof previous !== "string") throw Error("Scripted worker: batch read result not found for " + path);
         yield call(`update-${this.calls}`, "update_file", {branch: this.#branch, path, content: this.#content(path, previous)});
@@ -438,6 +474,7 @@ export class ScriptedWorkerModel extends Scripted {
       return;
     }
     if (turn === reads.length + 1) {
+      if (item.noChange) { this.#advance(); yield say(noChangeReport(path)); return; }
       const previous = lastReadContent(request);
       if (typeof previous !== "string") throw Error("Scripted worker: read result not found for " + path);
       yield call(`update-${this.calls}`, "update_file", {branch: this.#branch, path, content: this.#content(path, previous)});
