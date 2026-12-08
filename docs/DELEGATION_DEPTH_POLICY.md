@@ -164,7 +164,7 @@ Real-stack check (free, no AI): the Gateway verifier loads through the new
 ABI, a scripted session completes with 11 of 11 allowed decisions at depth 0
 (Orchestrator) and depth 1 (specialists), and the real addon accepts or rejects
 one real Root VP depending only on the trusted policy. See
-[`experiments/depth-policy/`](experiments/depth-policy/README.md).
+[`reproducibility/depth-policy/`](reproducibility/depth-policy/README.md).
 
 ## Compatibility and limitations
 

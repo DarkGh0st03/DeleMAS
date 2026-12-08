@@ -1,8 +1,7 @@
 # EVM receipt polling interval
 
 Optional optimization, selected with `DELEMAS_EVM_RECEIPT_POLL_MS` (default
-unset, the original behaviour). Ported from the private development archive
-(commit `18a16b5d`); see [`ARCHIVE_PORT_LOG.md`](ARCHIVE_PORT_LOG.md).
+unset, the original behaviour).
 
 ## Problem
 
@@ -60,9 +59,9 @@ total, block number, polling interval) and per credential operation
 forwards those lines from the wallets. They contain no key material and do
 not affect control flow. Unset, nothing is emitted.
 
-## Development results (archive)
+## Development results
 
-Targeted campaign in the archive (same image for both arms, 5 randomized
+Targeted development campaign (same image for both arms, 5 randomized
 rounds, scripted agents, local Anvil; median over sessions). Arms differ only
 by the polling interval:
 
@@ -73,6 +72,5 @@ by the polling interval:
 | S3 | 24.4 s | 17.1 s | 6.92 s | 0.31 s |
 | S4 | 36.7 s | 30.6 s | 6.92 s | 0.11 s |
 
-These numbers predate the verifier-side depth policy and the port. The
-measurements on the ported code are in
-[`experiments/archive-port/`](experiments/archive-port/README.md).
+These numbers predate the verifier-side depth policy; they are development
+measurements, not part of the validation in [`VALIDATION.md`](VALIDATION.md).

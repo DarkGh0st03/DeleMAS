@@ -1,9 +1,7 @@
 # DID resolution: persistent resolver service
 
 Optional optimization, selected with `DELEMAS_DID_RESOLVER` (default
-`process`, the original path). Ported from the private development archive
-(commits `01a3dc8c`, `89a6f941`, `142ac5cd`, `8549b33e`); see
-[`ARCHIVE_PORT_LOG.md`](ARCHIVE_PORT_LOG.md). Goal: make did:ethr resolution cheaper **without changing what is resolved,
+`process`, the original path). Goal: make did:ethr resolution cheaper **without changing what is resolved,
 against what, or how fresh it is**. The original path stays the default and
 can be selected at any time.
 
@@ -169,14 +167,14 @@ Note found while testing: an earlier test version advanced Anvil's clock
 **both** paths for two minutes (events "in the future" w.r.t. the wall
 clock). The test no longer touches chain time; it waits for the wall clock.
 
-## 8. Development results (archive, 04/12/2026)
+## 8. Development results (04/12/2026)
 
-Measured in the development archive before the port (single host, app
+Measured during development (single host, app
 container, local Anvil; `process` and `persistent` runs on the **same
 image**; one run per scenario and configuration: preliminary measurements,
-not a campaign). They predate the verifier-side depth policy. The
-measurements repeated on the ported code are in
-[`experiments/archive-port/`](experiments/archive-port/README.md).
+not a campaign). They predate the verifier-side depth policy and are
+development measurements, not part of the validation in
+[`VALIDATION.md`](VALIDATION.md).
 
 ### 8.1 Resolver level (`bench-modes.mjs`, 3 real role DIDs, 30 reps, quiet system)
 
@@ -222,7 +220,7 @@ Runner, and show the order of magnitude only.
   same number of Gateway decisions (12/33/16/19/1/12 with R/W off;
   11/27/15/18/1/11 with R/W on), **0 deny** where none expected, Draft PR in
   the same cases.
-* **Revocation during a session** (W4 probe: the Engineer revokes the
+* **Revocation during a session** (revocation probe: the Engineer revokes the
   operational Root on-chain between staging and the second verification):
   persistent and original both reject the second verification
   (`VerificationRejectedError`), the session fails, no PR. Control (no
@@ -233,8 +231,7 @@ Runner, and show the order of magnitude only.
 * **Service killed** (SIGKILL): `did_resolver_exit`, respawn ready 0.32 s
   later (`did_resolver_restarted`); the next session completes with PR.
 * Secret probe: 0 hits in all configurations.
-* Resolver equivalence on Anvil 5/5 and all suites passed in the archive;
-  the results on the ported code are in the port validation record.
+* Resolver equivalence on Anvil 5/5 and all suites passed.
 
 ### 8.5 Residual limits
 

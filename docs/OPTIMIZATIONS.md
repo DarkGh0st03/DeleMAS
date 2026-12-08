@@ -1,8 +1,7 @@
 # Optimizations, diagnostics and instrumentation
 
 Overview of the optional optimizations and the diagnostic and measurement
-switches ported from the private development archive (see
-[`ARCHIVE_PORT_LOG.md`](ARCHIVE_PORT_LOG.md)). Every switch is trusted owner
+switches. Every switch is trusted owner
 configuration: it is read from the environment of the trusted processes
 (`compose.yaml` passes the operational and measurement switches through to
 the `app` service, and the Runner for the timing switch; the scripted-only
@@ -25,7 +24,7 @@ and the cryptographic primitives are the same in every configuration.
 | `DELEMAS_EVM_RECEIPT_POLL_MS` | integer 50–7000 | unset (library default) | performance | [`EVM_RECEIPT_POLLING.md`](EVM_RECEIPT_POLLING.md) |
 | `DELEMAS_MCP_LIFECYCLE` | `per-operation`, `session` | `per-operation` | performance | [`MCP_SESSION_LIFECYCLE.md`](MCP_SESSION_LIFECYCLE.md) |
 | `DELEMAS_A2A_POLL_INITIAL_MS`, `DELEMAS_A2A_POLL_MAX_MS` | 50 ≤ initial ≤ max ≤ 5000 | unset (500 / 3000) | performance | below |
-| `DELEMAS_BATCH_READS`, `DELEMAS_BATCH_WRITES` | `0`, `1` | `1` | performance (pre-existing) | [`PHASE_R_BATCH_READ_DESIGN.md`](PHASE_R_BATCH_READ_DESIGN.md), [`PHASE_W_BATCH_WRITE_DESIGN.md`](PHASE_W_BATCH_WRITE_DESIGN.md) |
+| `DELEMAS_BATCH_READS`, `DELEMAS_BATCH_WRITES` | `0`, `1` | `1` | performance (pre-existing) | [`BATCH_READ_DESIGN.md`](BATCH_READ_DESIGN.md), [`WRITE_SET_DESIGN.md`](WRITE_SET_DESIGN.md) |
 | `DELEMAS_AUTH_TIMING` | `0`, `1` | `0` | measurement | below |
 | `DELEMAS_EXPERIMENT_TIMING` | `0`, `1` | `0` | measurement | below |
 | `DELEMAS_SECRET_PROBE` | `0`, `1` | `0` | validation (scripted models only) | below |
@@ -139,7 +138,7 @@ They have no effect with real models.
 
 ## Defaults and proposal
 
-The port keeps every original default: the original behaviour is what runs
+Every optimization keeps its original default: the original behaviour runs
 unless the owner opts in. Proposal for discussion (not applied):
 
 | Switch | Proposed default | Reason | Cost or risk |
@@ -151,4 +150,4 @@ unless the owner opts in. Proposal for discussion (not applied):
 | Measurement and validation switches | keep off | Diagnostics only | Larger logs and session records |
 
 A change of default is a deployment decision and would be recorded in
-`compose.yaml`, in this document and in the port log.
+`compose.yaml` and in this document.

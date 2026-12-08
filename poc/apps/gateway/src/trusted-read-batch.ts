@@ -12,7 +12,7 @@
  * derived by the Gateway for the batch; later items reuse that result only
  * for the byte-identical VP. Every item is still consumed once and passes
  * OPA, Task/Child/flight binding, provider read, receipt and attestation on
- * its own (see docs/PHASE_R_BATCH_READ_DESIGN.md).
+ * its own (see docs/BATCH_READ_DESIGN.md).
  */
 import {createHash, randomBytes, randomUUID} from "node:crypto";
 import {MAX_TASK_READS}

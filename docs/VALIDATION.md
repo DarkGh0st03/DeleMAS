@@ -46,7 +46,7 @@ documented default, and that the scripted-session options exist only in
 | Recursive parent binding: exact issuance chain, derived credential presented as a Root, digest over the whole parent chain, intermediate forging its grant | `issuer_commitment_security.rs` |
 | Element encoding: unambiguous metadata with separator characters, permission and metadata elements separated | `accumulator_utils` |
 | Selective disclosure and presentation shape: only disclosed permissions and witnesses transmitted, holder edits of disclosed evidence rejected, serialized presentations independent of undisclosed cardinality (5–50 permissions, one to three hops) | `disclosure_validation.rs` |
-| Depth policy | core library tests, `docs/experiments/depth-policy/` |
+| Depth policy | core library tests, `docs/reproducibility/depth-policy/` |
 | Request binding and replay | `poc/apps/gateway/test/request-binding-validation.test.ts` |
 | Child and Root revocation | adapter tests |
 | Accountability | `poc/apps/gateway/test/accountability.test.ts` and the tests listed in [`ACCOUNTABILITY.md`](ACCOUNTABILITY.md) §8 |
@@ -60,12 +60,12 @@ documented default, and that the scripted-session options exist only in
   cases (including unauthenticated evidence and another credential's
   signature).
 - `examples/multi_permission_benchmark_evm.rs` with
-  `docs/experiments/multi-permission-verification/run_evm.sh`: the same
+  `docs/reproducibility/multi-permission-verification/run_evm.sh`: the same
   verification against a fresh Anvil with real `did:ethr` resolution;
   `BENCH_KEYS`, `BENCH_RESOLVER`, `BENCH_REPO`, `BENCH_BIN` select the key
   mode, the DID resolver mode and the checkout or binary.
 
-Commands and options: [`experiments/multi-permission-verification/`](experiments/multi-permission-verification/README.md).
+Commands and options: [`reproducibility/multi-permission-verification/`](reproducibility/multi-permission-verification/README.md).
 
 Measurement switches of the running system (`DELEMAS_AUTH_TIMING`,
 `DELEMAS_EXPERIMENT_TIMING`): [`OPTIMIZATIONS.md`](OPTIMIZATIONS.md).
@@ -163,8 +163,8 @@ and trust registries, OPA, Gitea, Runner) with scripted models: they show
 that the authorization path behaves as specified on these inputs, and say
 nothing about what a model can do. *Opt-in real-Gitea tests* run the Gitea
 write-set provider against a real Gitea. No *real-model session* was run in
-this validation, and the *historical measurements* of `experiments/` were not
-repeated. Tests are evidence about the implementation, not proofs.
+this validation, and the development measurements quoted in the
+optimization documents were not repeated. Tests are evidence about the implementation, not proofs.
 
 **Suites on the final code.** Console 83, plan contracts 31, Gateway 283
 (280 passed, the 3 opt-in tests skipped here and run in §6.4), agent runtime

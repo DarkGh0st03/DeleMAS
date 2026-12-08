@@ -80,7 +80,7 @@ file nello stesso passo, l'Orchestrator può delegare un solo Task write-set
 commit pubblicato in modo atomico (tutti i file o nessuno). Per tornare al
 percorso a scrittura singola aggiungi `DELEMAS_BATCH_WRITES=0` al file `.env`
 e riavvia (`docker compose down`, poi `docker compose up -d`). Dettagli:
-`docs/PHASE_W_BATCH_WRITE_DESIGN.md` e `docs/PHASE_W_RESULTS.md`.
+`docs/WRITE_SET_DESIGN.md`.
 
 Allo stesso modo le **letture in batch** (Fase R: una sola VP per tutte le
 letture firmate di un Task) sono attive per default; `DELEMAS_BATCH_READS=0`

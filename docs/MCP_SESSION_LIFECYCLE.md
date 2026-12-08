@@ -1,8 +1,7 @@
 # Owner-private MCP crypto workers: session lifecycle
 
 Optional optimization, selected with `DELEMAS_MCP_LIFECYCLE` (default
-`per-operation`, the original behaviour). Ported from the private development
-archive (commit `d9471155`); see [`ARCHIVE_PORT_LOG.md`](ARCHIVE_PORT_LOG.md).
+`per-operation`, the original behaviour).
 
 ## Original lifecycle (`per-operation`)
 
@@ -115,7 +114,7 @@ no residual process. `poc/packages/orchestrator-runtime/test/mcp-session-ports.t
 the Child port is per-operation by default and closes its session worker;
 the evidence handler accepts only the worker of the agent's own wallet.
 
-## Development results (archive)
+## Development results
 
 Microbenchmark (simulated wallet, alternated modes, medians): N sequential
 operations took 266 / 227 ms for N=1, 2136 / 242 ms for N=10 and
@@ -135,8 +134,8 @@ Full stack, alternated A/B on scripted sessions:
 The cumulative MCP time is nested in Task durations and is never added to
 the session wall time. Authorization decisions were identical between the
 modes for every comparable session; no residual MCP process remained.
-These numbers predate the depth policy and the port; the measurements on the
-ported code are in [`experiments/archive-port/`](experiments/archive-port/README.md).
+These numbers predate the depth policy; they are development measurements,
+not part of the validation in [`VALIDATION.md`](VALIDATION.md).
 
 ## Limits
 

@@ -12,12 +12,12 @@ The root [README](../README.md) describes the scenario and how to run it.
 | Delegation Credentials | authority is a set of `operation` on `resource` permissions in an issuer-authenticated accumulator; only the issuer can create valid evidence; the holder discloses only the permissions it uses | [`DELEGATION_CREDENTIAL_MECHANISM.md`](DELEGATION_CREDENTIAL_MECHANISM.md) |
 | Delegation chain | each Child is bound to its exact parent by a signed digest; permissions can only narrow; revoking an ancestor revokes its descendants | same, §5 and §6.4 |
 | Depth policy | the verifier accepts only the configured issuance depth per presenter | [`DELEGATION_DEPTH_POLICY.md`](DELEGATION_DEPTH_POLICY.md) |
-| Trust layer | `did:ethr` keys, trust anchors, accumulator material and Status List anchors on an EVM chain; credentials stay off-chain | README, "The delegation mechanism" |
-| Gateway | Prepare/Execute: the Gateway derives the permission from the request, issues a single-use challenge, verifies the presentation (native Rust), asks OPA, then calls the provider | README, "How a session works" |
+| Trust layer | `did:ethr` keys, trust anchors, accumulator material and Status List anchors on an EVM chain; credentials stay off-chain | README, "Key features" and "Architecture" |
+| Gateway | Prepare/Execute: the Gateway derives the permission from the request, issues a single-use challenge, verifies the presentation (native Rust), asks OPA, then calls the provider | README, "Execution workflow" |
 | Policy | OPA decides independently of the credential (protected branches and paths, Draft PR only) | `poc/opa/` |
 | Human approval | the Engineer signs the approved permission set and test profile; the operational Root carries exactly that authority | README |
 | Accountability | every decision and outcome is attributed to the verified presenter, credential, issuer and Root and persisted before any effect | [`ACCOUNTABILITY.md`](ACCOUNTABILITY.md) |
-| Effects | Gitea writes go through a staging and publication protocol with compare-and-swap on the branch head; test runs happen in an isolated Runner; HMAC receipts and intent journals record every effect | [`PHASE_W_BATCH_WRITE_DESIGN.md`](PHASE_W_BATCH_WRITE_DESIGN.md), [`PHASE_R_BATCH_READ_DESIGN.md`](PHASE_R_BATCH_READ_DESIGN.md) |
+| Effects | Gitea writes go through a staging and publication protocol with compare-and-swap on the branch head; test runs happen in an isolated Runner; HMAC receipts and intent journals record every effect | [`WRITE_SET_DESIGN.md`](WRITE_SET_DESIGN.md), [`BATCH_READ_DESIGN.md`](BATCH_READ_DESIGN.md) |
 
 Models never hold authority: their output is a proposal that the owner-side
 components validate against the signed grant, the verified credential chain
@@ -80,11 +80,18 @@ the same commit. Setup: README "Getting started" and
   process in the PoC; role wallets are separate processes.
 - Presentations of the same credential are linkable; the audit trail is
   not tamper-evident against the owner.
+- Operational Root retirement: STOP, failure and the end of a session write
+  the Gateway tombstone and then revoke the Root (Rust, status list). If the
+  revocation cannot be confirmed, the session's recovery journal keeps the
+  Root pending: that session cannot start another Planning, its Gateway is
+  tombstoned, other sessions' Gateways admit only their own Root, and the
+  Root expires with its validity (at most 2 h). The chain and the Engineer's
+  accumulator keys are recreated at every deployment start, so no earlier
+  Root verifies after a restart. There is no separate recovery tool.
 
 ## 6. Documentation map
 
-[`README.md`](README.md) in this folder lists the current design documents
-and, separately, the historical records of earlier checkpoints.
+[`README.md`](README.md) in this folder lists the documents by topic.
 
 ## 7. Testing and measurement
 
