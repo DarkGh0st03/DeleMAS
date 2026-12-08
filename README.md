@@ -388,3 +388,8 @@ This is a proof of concept. Known simplifications:
 - the local chain restarts empty at every start, so sessions from before a
   restart are no longer active;
 - Gemini limits apply to calls and tokens, not to money.
+
+Limits of the current implementation (repository hosting and size, execution
+budgets, test-source naming, structured test diagnostics, staging detection),
+as opposed to properties of the delegation mechanism, are listed with their
+sources in [docs/POC_LIMITATIONS.md](docs/POC_LIMITATIONS.md).

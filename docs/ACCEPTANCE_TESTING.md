@@ -149,6 +149,7 @@ Gateway decision of `run_tests` records the tested commit and PASS or FAIL.
 | Action | Command | Expected |
 |---|---|---|
 | Restart | `$DC down` then `$DC up -d` | Same repositories, sessions and records; identities are registered again on the fresh local chain |
+| Deleted repository stays deleted | Delete a repository from the console (also the one imported through `INITIAL_REPOSITORY_URL`), then `$DC down` and `$DC up -d` | It does not reappear; `$DC logs gitea-bootstrap` shows "Initial repository: handled once at installation (...)" or "existing installation, recorded without importing" |
 | Stop | `$DC down` | Containers removed, data kept |
 | Update to a new version | `git pull --ff-only`, then `$DC up -d --build` | Images rebuilt; repositories, sessions, records and keys kept (never add `-v`) |
 | Reset everything | `$DC down -v` | All data deleted (repositories, keys, sessions): only when you want to start over |
@@ -190,6 +191,7 @@ Required:
 - [ ] A failing test profile ends the session as failed, without a Draft PR
 - [ ] Reject revokes the preliminary Root
 - [ ] Restart keeps repositories, sessions and records
+- [ ] A repository deleted from the console is not recreated at restart
 
 Optional: each row of section 9.
 

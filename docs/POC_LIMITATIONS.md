@@ -1,0 +1,78 @@
+# Current limitations of the proof of concept
+
+These limitations belong to the **current implementation and deployment** of
+DeleMAS. None of them is a property of the Delegation Credential mechanism
+(issuance, attenuation, presentation, request binding, revocation, depth
+policy) or of the Gateway's verification and policy path, which do not depend
+on the repository's language, size or hosting provider. Each statement below
+was checked against the source on `main`; the operational limits are
+deliberate bounds on authority and cost and are not meant to be raised
+without a concrete need.
+
+## Repository hosting and import
+
+| Aspect | Current behaviour | Source |
+|---|---|---|
+| Work repositories | Agents act only on repositories of the local **Gitea** organisation; every effect goes through the Gateway. Other providers would need a new Gateway adapter. | `poc/apps/gateway/src/gitea-client.ts` |
+| Console import | Only from the GitHub account in `GITHUB_OWNER`. **Public** repositories need no token; **private** repositories of that account are imported with an optional read-only `GITHUB_TOKEN`, used server-side for the one-time clone and never shown to agents. Gitea keeps no mirror. | `poc/engineer-console/src/github.mjs`, `gitea.mjs` (`importRepository`) |
+| Initial repository | `INITIAL_REPOSITORY_URL` accepts only a **public** `https://github.com/<owner>/<name>` URL, imported **once** when the installation is created ([LOCAL_SETUP](LOCAL_SETUP.md#repository-iniziale-facoltativa)). | `deploy/bootstrap/setup.mjs`, `initial-repository.mjs` |
+| Base branch | The repository's own default branch (any safe name) is protected and used as the base of the work branch. | `poc/engineer-console/src/policy.mjs`, `sessions.mjs` |
+| Console import, partial failure | If Gitea accepts the clone but then refuses the branch protection or the collaborator setup, the console reports the error and the repository may remain in Gitea without them; the Gateway is then not a collaborator and cannot write to it. Delete it from the console and import it again. | `gitea.mjs` (`importRepository`) |
+
+## Repository scale
+
+| Limit | Value | Source |
+|---|---|---|
+| Paths in the Planning snapshot (files + directories) | 4096; a larger repository is refused for Planning | `poc/engineer-console/src/gitea.mjs` (`repositoryTree`), `trusted-planning-discovery-ledger.ts` |
+| Source excerpts passed to the Orchestrator | at most 8 observations of 4096 characters each | `poc/packages/plan-contracts/src/planning-limits.mjs` |
+| Single file read by the console | 64 KiB | `gitea.mjs` (`fileText`) |
+
+## Execution budgets (bounded authority and cost)
+
+| Limit | Value | Source |
+|---|---|---|
+| Reads in one Task | 15 | `poc/packages/plan-contracts/src/gitea-permission-containment.mjs` (`MAX_TASK_READS`) |
+| Writes in one write-set Task / permissions in one Task | 8 / 16 | same file (`MAX_TASK_WRITES`, `MAX_TASK_EFFECTS`) |
+| Child credentials and Orchestrator decisions per session | 24 / 25 | `poc/engineer-console/src/sessions.mjs` |
+| Independently verified test failures per session | 4 (3 in scripted sessions) | `sessions.mjs` |
+| Model usage per session | 160 calls and 1,000,000 reported tokens, shared by all roles; this is not a monetary limit | `poc/apps/orchestrator/src/disposable-gemini-live-budgeted-model.mjs` |
+
+A requirement that needs more than these bounds must be split into several
+sessions. Raising them widens what one Engineer approval can authorise.
+
+## Model provider
+
+Real sessions use Gemini only (`GEMINI_MODEL`, default `gemini-3.8-flash`).
+Scripted sessions use deterministic offline models and are for validation.
+
+## Tests and diagnostics
+
+| Aspect | Current behaviour | Source |
+|---|---|---|
+| Runner | Language-independent: the Engineer's project profile fixes the Docker image and the test commands, run on the exact commit in a throw-away container. | `poc/packages/plan-contracts/src/project-profile.mjs` |
+| Default profile | A plain npm project (`node:22.15.0-bookworm`, `npm ci`, `npm test`, tests under `test/` or `tests/`). It is a template the Engineer adapts before Planning. | `poc/engineer-console/src/policy.mjs` |
+| Test-source naming | Test sources are files under the profile's roots whose name ends with `.test` or `.spec` followed by a JavaScript or TypeScript extension (`.js`, `.cjs`, `.mjs`, `.jsx`, `.ts`, `.tsx`). Other conventions (for example `test_*.py`, `*_test.go`, `*Test.java`, Rust `tests/*.rs`) cannot be declared, so the Test specialist cannot write tests for them. The profile restricts what the Test specialist may write; it does not by itself stop an application specialist from editing a test file inside the signed scope. | `gitea-permission-containment.mjs` (`TEST_SUFFIX`, `isProjectTestSource`) |
+| Structured failure feedback | Failed test names and messages are extracted only from Vitest JSON output (`failure_report: "vitest"`); compiler errors only from TypeScript compiler output in a phase named `typecheck`. For other tools the Runner still reports PASS/FAIL per phase, but repair Tasks get less detail. | `poc/apps/test-runner-controller/src/isolated-executor.ts`, `typecheck-diagnostics.ts` |
+
+## Staging and previews (optional)
+
+Automatic detection proposes a configuration for Node.js projects (including
+npm workspaces and common web frameworks), Python projects (Django, Flask,
+FastAPI, Streamlit) and static sites with `index.html`. Anything else, including
+projects that only have a `Dockerfile`, is configured by hand in the console.
+The `staging` service mounts the host Docker socket (see the root README).
+Source: `poc/engineer-console/src/staging-detect.mjs`.
+
+## Specialist roles
+
+The role registry is closed and signed: Backend, Frontend (browser user
+interfaces), Documentation, Data, DevOps and Test. Other kinds of work (for
+example native mobile or desktop interfaces) have no dedicated specialist;
+adding one is a registry change. Source:
+`poc/packages/plan-contracts/src/agent-roles.mjs`.
+
+## Empirical coverage
+
+The functional and experimental validation used a small number of small
+JavaScript/TypeScript web repositories. Behaviour on larger repositories or
+other ecosystems has not been measured.
