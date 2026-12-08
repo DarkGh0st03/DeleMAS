@@ -95,7 +95,7 @@ export function createOwnerPrivateCryptographicMcpSession<T>(
 }
 
 /** Backward-compatible Child port; same one-use SDK mechanism and fail-closed
- * private transport, no change to signed D0/D1 authorization. */
+ * private transport, no change to signed D0/repair authorization. */
 export function createOwnerPrivateChildMcpSession<T>(
  issueTrustedChild:()=>Promise<T>
 ):Readonly<{invokeOnce():Promise<T>;close():Promise<void>}>{

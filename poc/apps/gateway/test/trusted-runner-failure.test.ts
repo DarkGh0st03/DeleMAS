@@ -63,7 +63,7 @@ test("authenticated first failing phase is only a non-authorizing stage",async()
   assert.equal(proof.tested_commit_sha,request.commit_sha);
  }
 });
-test("copied/tampered Runner output or mismatched Task/SHA cannot arm D1",async()=>{
+test("copied/tampered Runner output or mismatched Task/SHA cannot arm repair",async()=>{
  const client=harness(outcome(1)),result=await client.run(request);
  assert.throws(()=>validateTrustedRunnerFailure(client,request,
   structuredClone(result),intent),/provenance/);

@@ -3,7 +3,7 @@
  *
  * Unlike a model/A2A Test FAIL, the input is the ORIGINAL immutable
  * RunnerClient.run() response object branded to one authenticated POST.
- * This check is read-only: no D1 epoch, Child, permission or Task completion.
+ * This check is read-only: no repair epoch, Child, permission or Task completion.
  */
 import {RunnerClient,assertTrustedRunnerClientResult,
  type RunnerClientRequest,type RunnerClientResult}

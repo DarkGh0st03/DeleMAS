@@ -318,7 +318,7 @@ test('verified Runner FAIL admits bounded read-only diagnosis before repair',asy
  assert.match(afterRead,/independently_gateway_completed_tasks/u);
  assert.equal(JSON.stringify(model.requests).includes('A2A Test FAILED'),false);
 });
-test('strict native D1 refuses repair UPDATE with no independently completed diagnostic read',async()=>{
+test('strict native repair refuses repair UPDATE with no independently completed diagnostic read',async()=>{
  const f=verifiedFailureFixture();
  let called=0;
  f.hooks.verifyRepairDiagnostic=async()=>{called++;throw Error('original signed diagnostic read missing');};
@@ -332,7 +332,7 @@ test('strict native D1 refuses repair UPDATE with no independently completed dia
   'an UPDATE cannot cause provider effects before signed diagnostic evidence');
  assert.equal(f.retired,true,'ambiguous diagnostic source must retire the original root');
 });
-test('strict native D1 accepts separate signed current-HEAD read before Backend correction',async()=>{
+test('strict native repair accepts separate signed current-HEAD read before Backend correction',async()=>{
  const f=verifiedFailureFixture();
  const inspect=candidate('backend',1,[diagnosticRead()]);inspect.task.depends_on=[];
  const repair=candidate('backend',2);repair.task.depends_on=['task-1'];

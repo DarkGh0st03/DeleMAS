@@ -338,12 +338,12 @@ test("Test FAIL report never reaches independent Gateway success observer",async
  assert.equal(report.provider_completion_attested,false);
  await assert.rejects(
   f.owner.attestIndependentGatewayCompletion(taskId,runtimeTaskId),
-  /nonpassing Test report needs independently verified D1 failure gate/u
+  /nonpassing Test report needs independently verified repair failure gate/u
  );
  assert.deepEqual(f.calls,["private_bind","a2a_send"]);
  await assert.rejects(
   f.owner.attestIndependentGatewayCompletion(taskId,runtimeTaskId),
-  /nonpassing Test report needs independently verified D1 failure gate/u
+  /nonpassing Test report needs independently verified repair failure gate/u
  );
  assert.deepEqual(f.calls,["private_bind","a2a_send"]);
 });

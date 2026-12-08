@@ -332,7 +332,7 @@ export class TrustedAuthorityOnlyA2AOwner {
     const artifact=validateWorkflowArtifact(
      task.artifacts[0].parts[0].content.value,role,{
       expectedBranch:branch,
-      // A2A Test FAIL is data for D1, not an independent PASS.
+      // A2A Test FAIL is data for repair, not an independent PASS.
       requireTestPass:false,requireTestNotRun:role==="test"&&(typedMixed||typedMixedCreate||signedTestRead||signedTestCreate)
      }
     );
@@ -392,13 +392,13 @@ export class TrustedAuthorityOnlyA2AOwner {
      reported.status!=="a2a_report_not_gateway_completed"||
      reported.provider_completion_attested!==false)
    deny("no matching previous A2A report to corroborate independently");
-  // Test FAIL is a D1 candidate, not a successful provider effect.
-  // Reject before touching the success observer; D1 needs separate proof.
+  // Test FAIL is a repair candidate, not a successful provider effect.
+  // Reject before touching the success observer; repair needs separate proof.
   if(reported.role==="test"&&!this.#mixedReports.has(runtimeTaskId)&&
      !this.#testReadReports.has(runtimeTaskId)&&
      !this.#testCreateReports.has(runtimeTaskId)&&
      reported.artifact.test_outcome!=="pass")
-   deny("nonpassing Test report needs independently verified D1 failure gate");
+   deny("nonpassing Test report needs independently verified repair failure gate");
   this.#attestAttempted.add(runtimeTaskId); // before any async I/O
   // Gateway does NOT inspect this report; it observes its own durable
   // native-verified provider flight and trusted completion evidence.

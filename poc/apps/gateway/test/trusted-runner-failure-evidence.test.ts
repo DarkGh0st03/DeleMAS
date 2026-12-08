@@ -87,7 +87,7 @@ async function fixture(action:(p:{
   });
  }finally{await rm(temp,{recursive:true,force:true});}
 }
-test("original verified Runner FAIL is durably MAC protected and NOT D1 authority",async()=>{
+test("original verified Runner FAIL is durably MAC protected and NOT repair authority",async()=>{
  await fixture(async({publisher,observer,runner,directory})=>{
   const result=await runner.run(request);
   const digest=await publisher.publish(intent,binding,request,result,"opa-r336");

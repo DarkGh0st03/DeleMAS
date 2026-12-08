@@ -113,7 +113,7 @@ test("reads + one create: the new file is created from distinct EXISTING files i
 });
 
 // ---------------------------------------------------------------- Phase W (W1)
-test("write-set shape: decision table D1/D2 (<= 8 writes, <= 16 permissions)",async()=>{
+test("write-set shape: decision table repair/D2 (<= 8 writes, <= 16 permissions)",async()=>{
  const {readsWriteSetGrantShape,MAX_TASK_WRITES,MAX_TASK_EFFECTS}=await import("../src/gitea-permission-containment.mjs");
  assert.equal(MAX_TASK_WRITES,8);assert.equal(MAX_TASK_EFFECTS,16);
  const base="gitea://gitea.local/thesis/sample-app/branches/feature%2Fx/files/";

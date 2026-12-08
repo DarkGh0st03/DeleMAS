@@ -1,5 +1,5 @@
 /**
- * same-root D1 native Child DC + independent Gateway registration.
+ * same-root repair native Child DC + independent Gateway registration.
  * This binds the first Task only. The issued Child cannot be used until
  * a later owner-controlled A2A Task and canonical Gateway Rust VP/OPA Execute.
  */
@@ -15,32 +15,32 @@ import {AuthenticatedRunnerFailureObserver}
  from "../../../apps/gateway/src/trusted-authority-only-runner-failure-evidence.ts";
 import type {TrustedAuthorityOnlyRunnerIntent}
  from "../../../apps/gateway/src/trusted-authority-only-runner-intent-journal.ts";
-import {DurableNativeD1FirstTaskAdmissionJournal,
- admitFirstNativeD1RepairTask}
- from "./trusted-native-d1-first-task-admission.ts";
-import {preflightNativeD1FailureCandidate}
- from "./trusted-native-runner-failure-d1-preflight.ts";
+import {DurableNativeRepairTaskAdmissionJournal,
+ admitFirstNativeRepairTask}
+ from "./trusted-native-repair-task-admission.ts";
+import {preflightNativeRepairCandidate}
+ from "./trusted-native-runner-failure-repair-preflight.ts";
 import {SPECIALIST_ROLES} from "../../plan-contracts/src/agent-roles.mjs";
 import type {SpecialistRole} from "../../plan-contracts/src/agent-roles.mjs";
 
-type Admission=Awaited<ReturnType<typeof admitFirstNativeD1RepairTask>>;
+type Admission=Awaited<ReturnType<typeof admitFirstNativeRepairTask>>;
 type Role=SpecialistRole;
 const hex64=/^[a-f0-9]{64}$/u;
-function deny(s:string):never{throw Error("Native D1 Child/Gateway NO-GO: "+s);}
-export async function enrollFirstNativeD1ChildAtGateway(input:{
+function deny(s:string):never{throw Error("Native repair Child/Gateway NO-GO: "+s);}
+export async function enrollFirstNativeRepairChildAtGateway(input:{
  coordinator:TrustedAuthorityOnlyExecutionCoordinator;
  childIssuer:TrustedAuthorityOnlyChildIssuer;
  gateway:TrustedAuthorityOnlyGatewayAdmissions;
  failureObserver:AuthenticatedRunnerFailureObserver;
  failedRunnerIntent:TrustedAuthorityOnlyRunnerIntent;
- journal:DurableNativeD1FirstTaskAdmissionJournal;
+ journal:DurableNativeRepairTaskAdmissionJournal;
  admission:Admission;
  freshStatusEntry:Readonly<{
   statusListCredential:string;statusListIndex:string
  }>;
  nowMs?:()=>number;
 }):Promise<Readonly<{
- status:"native_d1_child_enrolled_no_provider_effect";
+ status:"native_repair_child_enrolled_no_provider_effect";
  task_id:string;runtime_task_id:string;epoch:number;
  new_child_credential_id:string;
  original_root_credential_id:string;
@@ -54,26 +54,26 @@ export async function enrollFirstNativeD1ChildAtGateway(input:{
     !(input.childIssuer instanceof TrustedAuthorityOnlyChildIssuer)||
     !(input.gateway instanceof TrustedAuthorityOnlyGatewayAdmissions)||
     !(input.failureObserver instanceof AuthenticatedRunnerFailureObserver)||
-    !(input.journal instanceof DurableNativeD1FirstTaskAdmissionJournal)||
+    !(input.journal instanceof DurableNativeRepairTaskAdmissionJournal)||
     input.coordinator.phase!=="active"||
     (input.nowMs!==undefined&&typeof input.nowMs!=="function"))
    deny("original live native owner dependencies required");
  const a=input.admission,intent=input.failedRunnerIntent;
- if(!a||a.status!=="native_d1_task_registered_without_gateway_or_child"||
+ if(!a||a.status!=="native_repair_task_registered_without_gateway_or_child"||
     a.task_registered!==true||a.gateway_registered!==false||
     a.child_credential_issued!==false||
     a.recovery_execution_authorized!==false||
     a.epoch!==intent.epoch+1||
     a.failed_test_task_id!==intent.task_id)
-   deny("not the previously verified first D1 Task admission");
+   deny("not the previously verified first repair Task admission");
  let row:ReturnType<TrustedAuthorityOnlyExecutionCoordinator[
   "assertTrustedGatewayRegisteredTask"]>;
  try{
   row=input.coordinator.assertTrustedGatewayRegisteredTask(a.task_id);
  }catch{
   // A model/foreign Task ID is not a trusted Coordinator admission.
-  // Do not allow an internal lookup error to escape this D1 boundary.
-  deny("no exact registered D1 Task under original failed Runner");
+  // Do not allow an internal lookup error to escape this repair boundary.
+  deny("no exact registered repair Task under original failed Runner");
  }
  const root=input.coordinator.assertTrustedGatewayAuthorityBinding();
  if(row.status!=="task_registered_preflight_only"||
@@ -87,13 +87,13 @@ export async function enrollFirstNativeD1ChildAtGateway(input:{
     row.child_credential_issued!==false||
     row.gateway_registered!==false||
     a.original_root_credential_id!==root.root_credential_id)
-   deny("registered D1 Task no longer matches original Engineer authority");
+   deny("registered repair Task no longer matches original Engineer authority");
  const permDigest=createHash("sha256")
   .update(JSON.stringify(row.permissions)).digest("hex");
  const source=await input.journal.assertReservedOriginal({
   original:intent,admitted:a,permissionDigest:permDigest
  });
- const checked=await preflightNativeD1FailureCandidate({
+ const checked=await preflightNativeRepairCandidate({
   coordinator:input.coordinator,childIssuer:input.childIssuer,
   gateway:input.gateway,failureObserver:input.failureObserver,
   failedRunnerIntent:intent,
@@ -104,7 +104,7 @@ export async function enrollFirstNativeD1ChildAtGateway(input:{
     checked.source_evidence_sha256!==source.source_evidence_sha256||
     checked.candidate_permissions_sha256!==permDigest||
     checked.original_session_id!==root.session_id)
-   deny("verified first D1 authority or original failed Runner proof changed");
+   deny("verified first repair authority or original failed Runner proof changed");
  const oldChild=input.childIssuer.assertTrustedIssuedChild(
   intent.task_id,input.coordinator);
  const status=input.freshStatusEntry;
@@ -133,7 +133,7 @@ export async function enrollFirstNativeD1ChildAtGateway(input:{
     bound.runtime_task_id!==runtimeTaskId||
     bound.authority_digest!==root.authority_digest||
     bound.gateway_execution_authorized!==false)
-   deny("Gateway did not bind the exact new native D1 Task");
+   deny("Gateway did not bind the exact new native repair Task");
  const issued=await input.childIssuer.issueForRegisteredTask(a.task_id,{
   credential_id:"urn:d1:child:"+randomBytes(12).toString("hex"),
   valid_from:new Date(now).toISOString().replace(/\.\d{3}Z$/u,"Z"),
@@ -154,7 +154,7 @@ export async function enrollFirstNativeD1ChildAtGateway(input:{
     !isDeepStrictEqual(issued.permissions,row.permissions)||
     issued.gateway_execution_authorized!==false||
     issued.credential_id===intent.credential_id)
-   deny("native Rust Child response differs from original D1 grant");
+   deny("native Rust Child response differs from original repair grant");
  const enrolled=await input.gateway.enrollTrustedIssuedChild(
   a.task_id,runtimeTaskId,input.childIssuer);
  if(enrolled.status!=="gateway_child_enrolled_preflight_only"||
@@ -167,9 +167,9 @@ export async function enrollFirstNativeD1ChildAtGateway(input:{
  if(current.root_credential_id!==root.root_credential_id||
     current.authority_digest!==root.authority_digest||
     current.session_id!==root.session_id)
-   deny("original operational root changed during D1 Child enrollment");
+   deny("original operational root changed during repair Child enrollment");
  return Object.freeze({
-  status:"native_d1_child_enrolled_no_provider_effect" as const,
+  status:"native_repair_child_enrolled_no_provider_effect" as const,
   task_id:a.task_id,runtime_task_id:runtimeTaskId,epoch:a.epoch,
   new_child_credential_id:issued.credential_id,
   original_root_credential_id:root.root_credential_id,

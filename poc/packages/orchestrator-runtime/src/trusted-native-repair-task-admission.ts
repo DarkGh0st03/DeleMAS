@@ -1,5 +1,5 @@
 /**
- * First native D1 Task admission, under the ORIGINAL Engineer grant.
+ * First native repair Task admission, under the ORIGINAL Engineer grant.
  *
  * This owner-only bridge consumes freshly reverified evidence and
  * reserves one admission per failed Test. Only the existing Coordinator may
@@ -22,8 +22,8 @@ import {AuthenticatedRunnerFailureObserver}
 import {DurableAuthorityOnlyRunnerIntentJournal,
  type TrustedAuthorityOnlyRunnerIntent}
  from "../../../apps/gateway/src/trusted-authority-only-runner-intent-journal.ts";
-import {preflightNativeD1FailureCandidate}
- from "./trusted-native-runner-failure-d1-preflight.ts";
+import {preflightNativeRepairCandidate}
+ from "./trusted-native-runner-failure-repair-preflight.ts";
 import type {DelegatedPermission} from "./delegated-permission.ts";
 import type {SpecialistRole} from "../../plan-contracts/src/agent-roles.mjs";
 
@@ -31,14 +31,14 @@ const ID=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const SHA64=/^[a-f0-9]{64}$/u;
 const sha=(s:string)=>createHash("sha256").update(s).digest("hex");
 const deny=(s:string):never=>{
- throw Error("Native D1 Task admission NO-GO: "+s);
+ throw Error("Native repair Task admission NO-GO: "+s);
 };
 type Candidate=Readonly<{
  role:SpecialistRole;
  permissions:readonly DelegatedPermission[];
 }>;
 type Admission=Readonly<{
- schema:"native-d1-first-task-admission-v1";
+ schema:"native-repair-task-admission-v1";
  session_id:string;
  authority_digest:string;
  original_root_credential_id:string;
@@ -50,7 +50,7 @@ type Admission=Readonly<{
  recovery_task_id:string;
  recovery_epoch:number;
 }>;
-export class DurableNativeD1FirstTaskAdmissionJournal{
+export class DurableNativeRepairTaskAdmissionJournal{
  readonly #dir:string;
  constructor(directory:string){
   if(typeof directory!=="string"||!isAbsolute(directory)||
@@ -65,7 +65,7 @@ export class DurableNativeD1FirstTaskAdmissionJournal{
    "failed_runner_request_fingerprint","verified_fail_evidence_sha256",
    "candidate_permission_digest","recovery_task_id","recovery_epoch"
   ].sort().join(",")||
-   v.schema!=="native-d1-first-task-admission-v1"||
+   v.schema!=="native-repair-task-admission-v1"||
    ![v.session_id,v.original_root_credential_id,
      v.failed_test_task_id,v.failed_runner_request_id,
      v.recovery_task_id].every(x=>typeof x==="string"&&ID.test(x))||
@@ -74,14 +74,14 @@ export class DurableNativeD1FirstTaskAdmissionJournal{
     .every(x=>typeof x==="string"&&SHA64.test(x))||
    !Number.isSafeInteger(v.recovery_epoch)||v.recovery_epoch<2||
    v.recovery_epoch>256)
-   deny("malformed immutable native D1 admission request");
+   deny("malformed immutable native repair admission request");
   const dir=await lstat(this.#dir);
   if(!dir.isDirectory()||dir.isSymbolicLink()||
      (dir.mode&0o777)!==0o700||
      (typeof process.getuid==="function"&&dir.uid!==process.getuid()))
-   deny("unsafe native D1 owner admission directory");
+   deny("unsafe native repair owner admission directory");
   const name=sha(v.session_id+"\n"+v.failed_test_task_id+"\n"+
-   v.failed_runner_request_id)+".d1-first-task.json";
+   v.failed_runner_request_id)+".repair-task.json";
   // O_EXCL makes a crash, partial write or concurrent double-admission
   // terminal. No implicit retry or reuse of one failed-Runner proof.
   const fd=await open(join(this.#dir,name),constants.O_WRONLY|
@@ -91,7 +91,7 @@ export class DurableNativeD1FirstTaskAdmissionJournal{
    if(!stat.isFile()||stat.nlink!==1||
       (stat.mode&0o777)!==0o600||
       (typeof process.getuid==="function"&&stat.uid!==process.getuid()))
-    deny("unsafe native D1 admission record");
+    deny("unsafe native repair admission record");
    await fd.writeFile(JSON.stringify(v)+"\n","utf8");
    await fd.sync();
   }finally{await fd.close();}
@@ -118,14 +118,14 @@ export class DurableNativeD1FirstTaskAdmissionJournal{
   DurableAuthorityOnlyRunnerIntentJournal.assertValid(original);
   if(!admitted||!SHA64.test(permissionDigest)||
      !ID.test(admitted.task_id)||!Number.isSafeInteger(admitted.epoch))
-   deny("invalid immutable original D1 lookup");
+   deny("invalid immutable original repair lookup");
   const dir=await lstat(this.#dir);
   if(!dir.isDirectory()||dir.isSymbolicLink()||
      (dir.mode&0o777)!==0o700||
      (typeof process.getuid==="function"&&dir.uid!==process.getuid()))
-   deny("unsafe original D1 journal");
+   deny("unsafe original repair journal");
   const name=sha(original.session_id+"\n"+original.task_id+"\n"+
-   original.request_id)+".d1-first-task.json";
+   original.request_id)+".repair-task.json";
   const fd=await open(join(this.#dir,name),
    constants.O_RDONLY|constants.O_NOFOLLOW);
   let raw:unknown;
@@ -134,11 +134,11 @@ export class DurableNativeD1FirstTaskAdmissionJournal{
    if(!st.isFile()||st.nlink!==1||(st.mode&0o777)!==0o600||
       (typeof process.getuid==="function"&&st.uid!==process.getuid())||
       st.size<200||st.size>4096)
-    deny("unsafe original one-shot D1 admission entry");
+    deny("unsafe original one-shot repair admission entry");
    raw=JSON.parse(await fd.readFile("utf8")) as unknown;
   }finally{await fd.close();}
   if(!raw||typeof raw!=="object"||Array.isArray(raw))
-   deny("malformed original D1 admission entry");
+   deny("malformed original repair admission entry");
   const record=raw as Record<string,unknown>;
   if(Object.keys(record).sort().join(",")!==[
    "schema","session_id","authority_digest","original_root_credential_id",
@@ -146,7 +146,7 @@ export class DurableNativeD1FirstTaskAdmissionJournal{
    "failed_runner_request_fingerprint","verified_fail_evidence_sha256",
    "candidate_permission_digest","recovery_task_id","recovery_epoch"
   ].sort().join(",")||
-   record.schema!=="native-d1-first-task-admission-v1"||
+   record.schema!=="native-repair-task-admission-v1"||
    record.session_id!==original.session_id||
    record.authority_digest!==original.authority_digest||
    record.original_root_credential_id!==original.root_credential_id||
@@ -159,7 +159,7 @@ export class DurableNativeD1FirstTaskAdmissionJournal{
    record.recovery_epoch!==admitted.epoch||
    admitted.failed_test_task_id!==original.task_id||
    admitted.original_root_credential_id!==original.root_credential_id)
-   deny("original failed Runner source or registered D1 Task changed");
+   deny("original failed Runner source or registered repair Task changed");
   return Object.freeze({
    original_session_id:original.session_id,
    root_credential_id:original.root_credential_id,
@@ -169,17 +169,17 @@ export class DurableNativeD1FirstTaskAdmissionJournal{
   });
  }
 }
-export async function admitFirstNativeD1RepairTask(input:{
+export async function admitFirstNativeRepairTask(input:{
  coordinator:TrustedAuthorityOnlyExecutionCoordinator;
  childIssuer:TrustedAuthorityOnlyChildIssuer;
  gateway:TrustedAuthorityOnlyGatewayAdmissions;
  failureObserver:AuthenticatedRunnerFailureObserver;
  failedRunnerIntent:TrustedAuthorityOnlyRunnerIntent;
  candidate:Candidate;
- journal:DurableNativeD1FirstTaskAdmissionJournal;
+ journal:DurableNativeRepairTaskAdmissionJournal;
  nowMs?:()=>number;
 }):Promise<Readonly<{
- status:"native_d1_task_registered_without_gateway_or_child";
+ status:"native_repair_task_registered_without_gateway_or_child";
  task_id:string;epoch:number;
  failed_test_task_id:string;
  source_evidence_sha256:string;
@@ -189,17 +189,17 @@ export async function admitFirstNativeD1RepairTask(input:{
  child_credential_issued:false;
  recovery_execution_authorized:false;
 }>>{
- if(!(input?.journal instanceof DurableNativeD1FirstTaskAdmissionJournal)||
+ if(!(input?.journal instanceof DurableNativeRepairTaskAdmissionJournal)||
     !(input.coordinator instanceof TrustedAuthorityOnlyExecutionCoordinator)||
     !(input.gateway instanceof TrustedAuthorityOnlyGatewayAdmissions)||
     !(input.childIssuer instanceof TrustedAuthorityOnlyChildIssuer)||
     !(input.failureObserver instanceof AuthenticatedRunnerFailureObserver))
-   deny("live owner-only D1 dependencies required");
+   deny("live owner-only repair dependencies required");
  const intent=input.failedRunnerIntent;
  DurableAuthorityOnlyRunnerIntentJournal.assertValid(intent);
  // Never accept an untrusted/model-authored preflight receipt. Re-run its
  // Rust-root, Gateway flight, HMAC FAIL and Gitea HEAD checks right here.
- const verified=await preflightNativeD1FailureCandidate({
+ const verified=await preflightNativeRepairCandidate({
   coordinator:input.coordinator,childIssuer:input.childIssuer,
   gateway:input.gateway,failureObserver:input.failureObserver,
   failedRunnerIntent:intent,candidate:input.candidate,nowMs:input.nowMs
@@ -223,7 +223,7 @@ export async function admitFirstNativeD1RepairTask(input:{
     !SHA64.test(root.requirement_sha256)||
     !Array.isArray(failedTask.depends_on)||
     failedTask.depends_on.includes(intent.task_id))
-  deny("first D1 must directly follow the original Test epoch");
+  deny("first repair must directly follow the original Test epoch");
  const permissions=structuredClone(input.candidate.permissions);
  if(sha(JSON.stringify(permissions))!==verified.candidate_permissions_sha256||
     verified.candidate_role!==input.candidate.role)
@@ -246,11 +246,11 @@ export async function admitFirstNativeD1RepairTask(input:{
     current.root_credential_id!==root.root_credential_id||
     !isDeepStrictEqual(current.root_permissions,root.root_permissions)||
     input.coordinator.registeredTaskCount+1!==epoch)
-  deny("original Engineer authority changed before D1 reservation");
+  deny("original Engineer authority changed before repair reservation");
  // Reservation is intentionally BEFORE any Coordinator write. An ambiguous
  // registration consumes the source and requires explicit reconciliation.
  await input.journal.reserve({
-  schema:"native-d1-first-task-admission-v1",
+  schema:"native-repair-task-admission-v1",
   session_id:root.session_id,
   authority_digest:root.authority_digest,
   original_root_credential_id:root.root_credential_id,
@@ -272,9 +272,9 @@ export async function admitFirstNativeD1RepairTask(input:{
     admitted.child_credential_issued!==false||
     admitted.gateway_registered!==false||
     admitted.execution_authorized!==false)
-  deny("Coordinator admission did not match reserved one-shot D1 Task");
+  deny("Coordinator admission did not match reserved one-shot repair Task");
  return Object.freeze({
-  status:"native_d1_task_registered_without_gateway_or_child" as const,
+  status:"native_repair_task_registered_without_gateway_or_child" as const,
   task_id:admitted.task_id,epoch:admitted.epoch,
   failed_test_task_id:intent.task_id,
   source_evidence_sha256:verified.source_evidence_sha256,

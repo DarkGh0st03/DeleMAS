@@ -11,8 +11,8 @@ import {TrustedAuthorityOnlyGatewayAdmissions as TrustedAuthorityOnlyGatewayAdmi
  from "../../../apps/gateway/src/trusted-authority-only-admissions.ts";
 import {AuthenticatedRunnerFailureObserver}
  from "../../../apps/gateway/src/trusted-authority-only-runner-failure-evidence.ts";
-import {preflightNativeD1FailureCandidate,observeTrustedNativeTestFailure}
- from "../src/trusted-native-runner-failure-d1-preflight.ts";
+import {preflightNativeRepairCandidate,observeTrustedNativeTestFailure}
+ from "../src/trusted-native-runner-failure-repair-preflight.ts";
 /** Test default: the sample repository test-source profile. */
 class TrustedAuthorityOnlyGatewayAdmissions extends TrustedAuthorityOnlyGatewayAdmissionsBase{constructor(c){super({projectTestSourceProfile:SAMPLE_TEST_SOURCES,...c});}
  get projectTestSourceProfile(){return super.projectTestSourceProfile??SAMPLE_TEST_SOURCES;}}
@@ -112,8 +112,8 @@ function fixture(patch?:{root?:typeof root;row?:typeof row;child?:typeof child;
 }
 test("authentic Test FAIL only permits original-ceiling planning preflight",async()=>{
  const f=fixture();
- const output=await preflightNativeD1FailureCandidate(f.config);
- assert.equal(output.status,"native_d1_failure_source_preflight_only");
+ const output=await preflightNativeRepairCandidate(f.config);
+ assert.equal(output.status,"native_repair_failure_source_preflight_only");
  assert.equal(output.failed_phase,"typecheck");
  assert.equal(output.tested_commit_sha,intent.expected_head_sha);
  assert.equal(output.candidate_role,"backend");
@@ -133,11 +133,11 @@ test("foreign Child, Test Task, stale HEAD, non-actionable FAIL deny",async()=>{
   {expected:{...expected,first_failed_phase:"dependency_install"}},
   {secondRoot:{...root,root_credential_id:"foreign-root"}}
  ]){
-  await assert.rejects(preflightNativeD1FailureCandidate(
+  await assert.rejects(preflightNativeRepairCandidate(
    fixture(bad as never).config),/NO-GO/);
  }
 });
-test("D1 cannot expand original signed resource or operation ceiling",async()=>{
+test("repair cannot expand original signed resource or operation ceiling",async()=>{
  for(const permissions of [
   [{resource:canonicalFileUri(repo,branch,"apps/frontend/src/app.ts"),
     operation:"update_file"}],
@@ -147,7 +147,7 @@ test("D1 cannot expand original signed resource or operation ceiling",async()=>{
     operation:"update_file"}],
   []
  ]){
-  await assert.rejects(preflightNativeD1FailureCandidate({
+  await assert.rejects(preflightNativeRepairCandidate({
    ...fixture().config,candidate:{role:"backend",permissions}
   } as never),/NO-GO/);
  }
@@ -155,7 +155,7 @@ test("D1 cannot expand original signed resource or operation ceiling",async()=>{
 test("expired original root denies even a valid independent FAIL",async()=>{
  const f=fixture({root:{...root,expires_at:
   new Date(Date.now()-60000).toISOString()}});
- await assert.rejects(preflightNativeD1FailureCandidate(f.config),
+ await assert.rejects(preflightNativeRepairCandidate(f.config),
   /NO-GO/);
  assert.equal(f.reads,0);
 });
@@ -168,12 +168,12 @@ test("original Gateway flight must be exact, never model-reconstructed",async()=
   {gateway_task_completed:true}
  ]){
   const f=fixture({flight:{...flight,...bad}} as never);
-  await assert.rejects(preflightNativeD1FailureCandidate(f.config),/NO-GO/);
+  await assert.rejects(preflightNativeRepairCandidate(f.config),/NO-GO/);
   assert.equal(f.reads,0);
  }
 });
 
-test("authentic FAIL source is independently verifiable without a D1 candidate",async()=>{
+test("authentic FAIL source is independently verifiable without a repair candidate",async()=>{
  const f=fixture();
  const {candidate:unused,...source}=f.config;
  const proof=await observeTrustedNativeTestFailure(source);
@@ -227,12 +227,12 @@ test("FAIL paths are scoped to the original signed read grants",async()=>{
  assert.equal(proof.recovery_authorized,false);
 });
 
-/** The native CREATE effect may be a D1 candidate
+/** The native CREATE effect may be a repair candidate
  * only when the ORIGINAL Engineer approved that exact operation. The
  * prior Test FAIL is a genuine owner-observed MAC proof in this offline
- * fixture; D1 preflight never performs provider writes or checks absence.
+ * fixture; repair preflight never performs provider writes or checks absence.
  */
-test("authentic Runner FAIL allows create-only Backend/Frontend D1 under original Engineer ceiling",async()=>{
+test("authentic Runner FAIL allows create-only Backend/Frontend repair under original Engineer ceiling",async()=>{
  const path="apps/backend/src/users/sample-change-created.ts";
  const permission={
   resource:canonicalFileUri(repo,branch,path),operation:"create_file" as const
@@ -242,10 +242,10 @@ test("authentic Runner FAIL allows create-only Backend/Frontend D1 under origina
  ]};
  for(const role of ["backend","frontend"] as const){
   const f=fixture({root:expanded});
-  const output=await preflightNativeD1FailureCandidate({
+  const output=await preflightNativeRepairCandidate({
    ...f.config,candidate:{role,permissions:[permission]}
   });
-  assert.equal(output.status,"native_d1_failure_source_preflight_only");
+  assert.equal(output.status,"native_repair_failure_source_preflight_only");
   assert.equal(output.candidate_role,role);
   assert.equal(output.failed_task_id,intent.task_id);
   assert.equal(output.failed_runtime_task_id,intent.runtime_task_id);
@@ -295,7 +295,7 @@ test("CREATE recovery cannot expand scope, mix effects, change branch or gain Te
  ];
  for(const {role,permissions,signedRoot} of cases){
   const f=fixture({root:signedRoot});
-  await assert.rejects(preflightNativeD1FailureCandidate({
+  await assert.rejects(preflightNativeRepairCandidate({
    ...f.config,candidate:{role,permissions}
   } as never),/NO-GO/u);
   assert.equal(f.reads,0,
@@ -318,7 +318,7 @@ test("native CREATE recovery still rejects forged FAIL, stale HEAD or changed si
   {secondRoot:{...expanded,authority_digest:"b".repeat(64)}}
  ]){
   const f=fixture({root:expanded,...bad} as never);
-  await assert.rejects(preflightNativeD1FailureCandidate({
+  await assert.rejects(preflightNativeRepairCandidate({
    ...f.config,candidate:{role:"backend",permissions:[permission]}
   }),/NO-GO/u);
  }

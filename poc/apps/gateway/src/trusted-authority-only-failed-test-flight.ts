@@ -2,7 +2,7 @@
  * Check a trusted Gateway's original *incomplete* native Test flight.
  * This is a pure validator. Only the Gateway owner may supply its internal
  * flight, enrolled Child and completed-predecessor state.
- * A valid result does NOT prove Docker failure or authorize D1.
+ * A valid result does NOT prove Docker failure or authorize repair.
  */
 import {giteaPermissionCovers}
  from "../../../packages/plan-contracts/src/gitea-permission-containment.mjs";

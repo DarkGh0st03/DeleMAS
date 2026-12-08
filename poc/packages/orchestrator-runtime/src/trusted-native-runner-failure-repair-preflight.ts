@@ -1,5 +1,5 @@
 /**
- * Only a trusted owner can PREFLIGHT a possible D1 task after a
+ * Only a trusted owner can PREFLIGHT a possible repair task after a
  * durable, independently verified native Runner FAIL. This is not a
  * recovery admission, a new child grant or a successful Test Task.
  */
@@ -33,7 +33,7 @@ const actionable={has:(phase:unknown)=>isRunnerPhaseName(phase)};
 const keys=["session_id","authority_digest","root_credential_id","task_id",
  "runtime_task_id","epoch","agent_did","credential_id",
  "request_id","request_fingerprint"] as const;
-function deny(s:string):never{throw Error("Native D1 failure preflight NO-GO: "+s);}
+function deny(s:string):never{throw Error("Native repair failure preflight NO-GO: "+s);}
 type NativeFailedTestSource={
  coordinator:TrustedAuthorityOnlyExecutionCoordinator;
  childIssuer:TrustedAuthorityOnlyChildIssuer;
@@ -168,13 +168,13 @@ export async function observeTrustedNativeTestFailure(
   task_registered:false as const
  });
 }
-/** Original D1 admission path remains candidate-scoped and fail-closed.
+/** Original repair admission path remains candidate-scoped and fail-closed.
  * Its candidate does NOT influence the independent FAIL observation. */
-export async function preflightNativeD1FailureCandidate(input:
+export async function preflightNativeRepairCandidate(input:
  NativeFailedTestSource & {
   candidate:{role:Role;permissions:readonly DelegatedPermission[]};
  }):Promise<Readonly<Omit<NativeVerifiedFailedTest,"status"> & {
-  status:"native_d1_failure_source_preflight_only";
+  status:"native_repair_failure_source_preflight_only";
   candidate_role:Role;candidate_permissions_sha256:string;
  }>>{
  if(!(input?.coordinator instanceof TrustedAuthorityOnlyExecutionCoordinator))
@@ -185,7 +185,7 @@ export async function preflightNativeD1FailureCandidate(input:
  if(!proposed||!SPECIALIST_ROLES.includes(proposed.role)||
     !Array.isArray(proposed.permissions)||proposed.permissions.length<1||
     proposed.permissions.length>32)
-  deny("bounded, trusted owner-selected D1 candidate required");
+  deny("bounded, trusted owner-selected repair candidate required");
  let effects=0,creates=0;
  const seen=new Set<string>();
  for(const permission of proposed.permissions){
@@ -196,7 +196,7 @@ export async function preflightNativeD1FailureCandidate(input:
   const key=JSON.stringify([permission.resource,permission.operation]);
   if(seen.has(key)||!root.root_permissions.some(parent=>
      giteaPermissionCovers(parent,permission)))
-   deny("proposed D1 permission exceeds original Engineer ceiling");
+   deny("proposed repair permission exceeds original Engineer ceiling");
   seen.add(key);
   if(permission.operation==="run_tests"){
    if(proposed.role!=="test"||permission.resource!==branchUri)
@@ -205,7 +205,7 @@ export async function preflightNativeD1FailureCandidate(input:
   }
   if(!["read_file","update_file","create_file"].includes(permission.operation)||
      proposed.role==="test")
-   deny("unsupported D1 operation for specialized role");
+   deny("unsupported repair operation for specialized role");
   const prefix=branchUri+"/files/";
   if(!permission.resource.startsWith(prefix))
    deny("noncanonical file permission branch");
@@ -216,10 +216,10 @@ export async function preflightNativeD1FailureCandidate(input:
   if(!file||file.startsWith("/")||file.includes("\\")||file.includes("%")||
      file.split("/").some(s=>!s||s==="."||s==="..")||
      canonicalFileUri(root.repository,root.branch,file)!==permission.resource)
-   deny("noncanonical D1 path");
+   deny("noncanonical repair path");
   if(permission.operation==="update_file")effects++;
   if(permission.operation==="create_file"){
-   // A native CREATE cannot be hidden in a read/update or multi-file D1.
+   // A native CREATE cannot be hidden in a read/update or multi-file repair.
    // Its independently pinned absence, O_EXCL intent and CAS/MAC evidence
    // are checked only by the original owner after this preflight.
    creates++;effects++;
@@ -232,7 +232,7 @@ export async function preflightNativeD1FailureCandidate(input:
  const observed=await observeTrustedNativeTestFailure(input);
  return Object.freeze({
   ...observed,
-  status:"native_d1_failure_source_preflight_only" as const,
+  status:"native_repair_failure_source_preflight_only" as const,
   candidate_role:proposed.role,
   candidate_permissions_sha256:createHash("sha256")
    .update(JSON.stringify(proposed.permissions)).digest("hex")

@@ -36,7 +36,7 @@ function deny(reason:string):never{
  * completes the Task and never authorizes anything. */
 export class AuthenticatedRunnerFailure extends Error{
  constructor(){
-  super("Trusted authority-only Docker Runner NO-GO: authenticated Runner FAIL: Task incomplete; D1 gate not armed");
+  super("Trusted authority-only Docker Runner NO-GO: authenticated Runner FAIL: Task incomplete; repair gate not armed");
   this.name="AuthenticatedRunnerFailure";
  }
 }
@@ -150,7 +150,7 @@ export class TrustedAuthorityOnlyRunnerExecutor{
    const result=await this.#runner.run(request);
    if(result.status==="fail"){
     // Only a genuine owner-bound Runner FAIL may reach this classification.
-    // There is no D1 authority path until a separate durable, independently
+    // There is no repair authority path until a separate durable, independently
     // observed failure gate exists. Never attest or report Task completion.
     validateTrustedRunnerFailure(this.#runner,request,result,intent);
     if(this.#failurePublisher&&this.#failureObserver){

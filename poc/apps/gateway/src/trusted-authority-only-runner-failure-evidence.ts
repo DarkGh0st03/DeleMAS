@@ -1,7 +1,7 @@
 /**
  * Durable MAC-protected, native owner Runner FAIL observation.
  * Failure is evidence for *preflight only*, never Gateway completion,
- * D1 authorization, an additional Child, or a successful Test Task.
+ * repair authorization, an additional Child, or a successful Test Task.
  */
 import {isRunnerPhaseName} from "../../../packages/plan-contracts/src/project-profile.mjs";
 import {createHash,createHmac,timingSafeEqual} from "node:crypto";

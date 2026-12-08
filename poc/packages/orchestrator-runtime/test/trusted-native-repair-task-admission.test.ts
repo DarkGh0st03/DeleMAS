@@ -14,11 +14,11 @@ import {TrustedAuthorityOnlyGatewayAdmissions as TrustedAuthorityOnlyGatewayAdmi
  from "../../../apps/gateway/src/trusted-authority-only-admissions.ts";
 import {AuthenticatedRunnerFailureObserver}
  from "../../../apps/gateway/src/trusted-authority-only-runner-failure-evidence.ts";
-import {enrollFirstNativeD1ChildAtGateway}
- from "../src/trusted-native-d1-child-gateway-bind.ts";
-import {DurableNativeD1FirstTaskAdmissionJournal,
- admitFirstNativeD1RepairTask}
- from "../src/trusted-native-d1-first-task-admission.ts";
+import {enrollFirstNativeRepairChildAtGateway}
+ from "../src/trusted-native-repair-child-gateway-bind.ts";
+import {DurableNativeRepairTaskAdmissionJournal,
+ admitFirstNativeRepairTask}
+ from "../src/trusted-native-repair-task-admission.ts";
 /** Test default: the sample repository test-source profile. */
 class TrustedAuthorityOnlyGatewayAdmissions extends TrustedAuthorityOnlyGatewayAdmissionsBase{constructor(c){super({projectTestSourceProfile:SAMPLE_TEST_SOURCES,...c});}
  get projectTestSourceProfile(){return super.projectTestSourceProfile??SAMPLE_TEST_SOURCES;}}
@@ -85,7 +85,7 @@ const observed={...pins,status:"owner_authenticated_runner_failure_observed_stag
 const candidate={role:"backend" as const,permissions:[writePerm]};
 
 async function fixture(action:(f:{
- input:Parameters<typeof admitFirstNativeD1RepairTask>[0];
+ input:Parameters<typeof admitFirstNativeRepairTask>[0];
  directory:string;get calls():number;get registered():unknown;
 })=>Promise<void>,opts?:{
  failure?:typeof observed;candidate?:typeof candidate;
@@ -148,7 +148,7 @@ async function fixture(action:(f:{
  const input={
   coordinator,childIssuer:issuer,gateway,failureObserver:observer,
   failedRunnerIntent:intent,candidate:opts?.candidate??candidate,
-  journal:new DurableNativeD1FirstTaskAdmissionJournal(directory)
+  journal:new DurableNativeRepairTaskAdmissionJournal(directory)
  };
  try{await action({input,directory,get calls(){return calls;},
   get registered(){return newRow;}});}
@@ -156,8 +156,8 @@ async function fixture(action:(f:{
 }
 test("genuine failed Test permits ONE new Coordinator Task, not new rights",async()=>{
  await fixture(async(f)=>{
-  const result=await admitFirstNativeD1RepairTask(f.input);
-  assert.equal(result.status,"native_d1_task_registered_without_gateway_or_child");
+  const result=await admitFirstNativeRepairTask(f.input);
+  assert.equal(result.status,"native_repair_task_registered_without_gateway_or_child");
   assert.equal(result.task_registered,true);
   assert.equal(result.gateway_registered,false);
   assert.equal(result.child_credential_issued,false);
@@ -166,13 +166,13 @@ test("genuine failed Test permits ONE new Coordinator Task, not new rights",asyn
   assert.match(result.task_id,/^d1-4-[0-9a-f]{20}$/);
   assert.equal(f.calls,1);
   const [file]=await readdir(f.directory);
-  assert.ok(file?.endsWith(".d1-first-task.json"));
+  assert.ok(file?.endsWith(".repair-task.json"));
   const record=JSON.parse(await readFile(join(f.directory,file!),"utf8"));
   assert.equal(record.failed_test_task_id,intent.task_id);
   assert.equal(record.recovery_task_id,result.task_id);
   assert.equal(record.verified_fail_evidence_sha256,observed.evidence_sha256);
   assert.equal(record.original_root_credential_id,root.root_credential_id);
-  await assert.rejects(admitFirstNativeD1RepairTask(f.input),/NO-GO/);
+  await assert.rejects(admitFirstNativeRepairTask(f.input),/NO-GO/);
   assert.equal(f.calls,1);
  });
 });
@@ -185,7 +185,7 @@ test("missing actionability or foreign Engineer ceiling cannot write",async()=>{
    branch,"apps/frontend/src/main.tsx"),operation:"update_file"}]}}
  ]){
   await fixture(async f=>{
-   await assert.rejects(admitFirstNativeD1RepairTask(f.input),/NO-GO/);
+   await assert.rejects(admitFirstNativeRepairTask(f.input),/NO-GO/);
    assert.equal(f.calls,0);
    assert.deepEqual(await readdir(f.directory),[]);
   },bad as never);
@@ -193,25 +193,25 @@ test("missing actionability or foreign Engineer ceiling cannot write",async()=>{
 });
 test("ambiguous Coordinator failure keeps durable one-use reservation",async()=>{
  await fixture(async f=>{
-  await assert.rejects(admitFirstNativeD1RepairTask(f.input),
+  await assert.rejects(admitFirstNativeRepairTask(f.input),
    /simulated crash after reserve/);
   assert.equal(f.calls,1);
   assert.equal((await readdir(f.directory)).length,1);
-  await assert.rejects(admitFirstNativeD1RepairTask(f.input),/EEXIST/);
+  await assert.rejects(admitFirstNativeRepairTask(f.input),/EEXIST/);
   assert.equal(f.calls,1);
  },{throwRegistration:true});
 });
 test("unsafe shared admission store is fail closed before Task registration",async()=>{
  await fixture(async f=>{
   await chmod(f.directory,0o755);
-  await assert.rejects(admitFirstNativeD1RepairTask(f.input),/unsafe native D1/);
+  await assert.rejects(admitFirstNativeRepairTask(f.input),/unsafe native repair/);
   assert.equal(f.calls,0);
  });
 });
 
-test("original D1 Task is bound, native Child issued, Gateway enrolled, no effect",async()=>{
+test("original repair Task is bound, native Child issued, Gateway enrolled, no effect",async()=>{
  await fixture(async f=>{
-  const a=await admitFirstNativeD1RepairTask(f.input);
+  const a=await admitFirstNativeRepairTask(f.input);
   const events:string[]=[];
   Object.assign(f.input.gateway,{
    bindTrustedTask:async(taskId:string,runtimeTaskId:string,role:string)=>{
@@ -248,12 +248,12 @@ test("original D1 Task is bound, native Child issued, Gateway enrolled, no effec
      gateway_execution_authorized:false};
    }
   });
-  const result=await enrollFirstNativeD1ChildAtGateway({
+  const result=await enrollFirstNativeRepairChildAtGateway({
    ...f.input,admission:a,
    freshStatusEntry:{statusListCredential:"https://status.example/r342",
     statusListIndex:"29109"}
   });
-  assert.equal(result.status,"native_d1_child_enrolled_no_provider_effect");
+  assert.equal(result.status,"native_repair_child_enrolled_no_provider_effect");
   assert.equal(result.original_root_credential_id,root.root_credential_id);
   assert.equal(result.epoch,4);
   assert.equal(result.native_child_issued,true);
@@ -266,7 +266,7 @@ test("original D1 Task is bound, native Child issued, Gateway enrolled, no effec
 });
 test("forged admission or reused status cannot reach native Rust",async()=>{
  await fixture(async f=>{
-  const a=await admitFirstNativeD1RepairTask(f.input);
+  const a=await admitFirstNativeRepairTask(f.input);
   let called=false;
   Object.assign(f.input.gateway,{
    bindTrustedTask:async()=>{called=true;throw Error("must not bind");}
@@ -276,14 +276,14 @@ test("forged admission or reused status cannot reach native Rust",async()=>{
    {source_evidence_sha256:"0".repeat(64)},
    {original_root_credential_id:"wrong-root"}
   ]){
-   await assert.rejects(enrollFirstNativeD1ChildAtGateway({
+   await assert.rejects(enrollFirstNativeRepairChildAtGateway({
     ...f.input,admission:{...a,...tamper},
     freshStatusEntry:{statusListCredential:"https://status.example/r342",
      statusListIndex:"29110"}
    }),/NO-GO/);
   }
   // The Test Child was minted for an existing status entry; never reuse it.
-  await assert.rejects(enrollFirstNativeD1ChildAtGateway({
+  await assert.rejects(enrollFirstNativeRepairChildAtGateway({
    ...f.input,admission:a,
    freshStatusEntry:{statusListCredential:child.status_list_credential,
     statusListIndex:child.status_list_index}
@@ -292,7 +292,7 @@ test("forged admission or reused status cannot reach native Rust",async()=>{
  });
 });
 
-test("native signed CREATE D1 registers exactly one new Task only after original Runner FAIL",async()=>{
+test("native signed CREATE repair registers exactly one new Task only after original Runner FAIL",async()=>{
  const permission={
   resource:canonicalFileUri(repo,branch,
    "apps/backend/src/users/sample-change-created.ts"),
@@ -303,8 +303,8 @@ test("native signed CREATE D1 registers exactly one new Task only after original
    operation:"create_file" as const}
  ]};
  await fixture(async f=>{
-  const result=await admitFirstNativeD1RepairTask(f.input);
-  assert.equal(result.status,"native_d1_task_registered_without_gateway_or_child");
+  const result=await admitFirstNativeRepairTask(f.input);
+  assert.equal(result.status,"native_repair_task_registered_without_gateway_or_child");
   assert.equal(result.epoch,intent.epoch+1);
   assert.equal(result.failed_test_task_id,intent.task_id);
   assert.equal(result.original_root_credential_id,intent.root_credential_id);
@@ -315,17 +315,17 @@ test("native signed CREATE D1 registers exactly one new Task only after original
   assert.equal(f.calls,1);
   assert.deepEqual((f.registered as {permissions:unknown[]}).permissions,[permission]);
   const [name]=await readdir(f.directory);
-  assert.ok(name?.endsWith(".d1-first-task.json"));
+  assert.ok(name?.endsWith(".repair-task.json"));
   const stored=JSON.parse(await readFile(join(f.directory,name),"utf8"));
   assert.equal(stored.original_root_credential_id,intent.root_credential_id);
   assert.equal(stored.failed_test_task_id,intent.task_id);
   assert.equal(stored.recovery_task_id,result.task_id);
   assert.equal(stored.verified_fail_evidence_sha256,observed.evidence_sha256);
-  await assert.rejects(admitFirstNativeD1RepairTask(f.input),/NO-GO/u);
+  await assert.rejects(admitFirstNativeRepairTask(f.input),/NO-GO/u);
   assert.equal(f.calls,1);
  },{root:extendedRoot,candidate:{role:"backend",permissions:[permission]}} as never);
 });
-test("CREATE D1 cannot register from a forged Runner FAIL or an unsigned scope",async()=>{
+test("CREATE repair cannot register from a forged Runner FAIL or an unsigned scope",async()=>{
  const permission={
   resource:canonicalFileUri(repo,branch,"apps/backend/src/users/new.ts"),
   operation:"create_file" as const
@@ -346,14 +346,14 @@ test("CREATE D1 cannot register from a forged Runner FAIL or an unsigned scope",
   }]},root:extendedRoot}
  ]){
   await fixture(async f=>{
-   await assert.rejects(admitFirstNativeD1RepairTask(f.input),/NO-GO/u);
+   await assert.rejects(admitFirstNativeRepairTask(f.input),/NO-GO/u);
    assert.equal(f.calls,0);
    assert.deepEqual(await readdir(f.directory),[]);
   },options as never);
  }
 });
 
-test("original CREATE D1 Child proceeds from signed FAIL through Gateway enrollment, without provider effect",async()=>{
+test("original CREATE repair Child proceeds from signed FAIL through Gateway enrollment, without provider effect",async()=>{
  const create={
   resource:canonicalFileUri(repo,branch,
    "apps/backend/src/users/sample-change-created.ts"),
@@ -364,7 +364,7 @@ test("original CREATE D1 Child proceeds from signed FAIL through Gateway enrollm
    operation:"create_file" as const}
  ]};
  await fixture(async f=>{
-  const admitted=await admitFirstNativeD1RepairTask(f.input);
+  const admitted=await admitFirstNativeRepairTask(f.input);
   const effects:string[]=[];
   Object.assign(f.input.gateway,{
    async bindTrustedTask(taskId:string,runtimeTaskId:string,role:string){
@@ -401,12 +401,12 @@ test("original CREATE D1 Child proceeds from signed FAIL through Gateway enrollm
      gateway_execution_authorized:false};
    }
   });
-  const result=await enrollFirstNativeD1ChildAtGateway({
+  const result=await enrollFirstNativeRepairChildAtGateway({
    ...f.input,admission:admitted,
    freshStatusEntry:{statusListCredential:"https://status.example/r3843-create",
     statusListIndex:"29500"}
   });
-  assert.equal(result.status,"native_d1_child_enrolled_no_provider_effect");
+  assert.equal(result.status,"native_repair_child_enrolled_no_provider_effect");
   assert.equal(result.epoch,intent.epoch+1);
   assert.equal(result.original_root_credential_id,intent.root_credential_id);
   assert.equal(result.new_child_credential_id,"child-r3843-create");

@@ -171,7 +171,7 @@ export function readWriteGrantShape(permissions) {
  const create=readCreateGrantShape(permissions);
  return create?Object.freeze({write:create.create,operation:"create_file",reads:create.reads}):null;
 }
-/** Phase W: maximum number of writes in ONE write-set Task (decision D1). */
+/** Phase W: maximum number of writes in ONE write-set Task (decision repair). */
 export const MAX_TASK_WRITES=8;
 /** Phase W: maximum total permissions/effects of a Task (decision D2). */
 export const MAX_TASK_EFFECTS=16;

@@ -69,7 +69,7 @@ async function run(grants:Array<{path:string;operation:"read_file"|"update_file"
   system:built.profile.system_prompt};
 }
 
-test("N2 signed Backend D1 sees only importer read/update without exporter authority",async()=>{
+test("N2 signed Backend repair sees only importer read/update without exporter authority",async()=>{
  const got=await run(importerGrants,exporter);
  assert.equal(got.effects.length,0);
  assert.ok(got.read.includes(importer));
