@@ -289,6 +289,42 @@ test("mixed owner client stages and independently attests both provider effects"
   /Mixed native Task supports only/u);
 });
 
+test("single reads of a write-set Task are each attested before the next one (read batches off)",async()=>{
+ const calls:string[]=[];
+ let index=0,pending:string|undefined;
+ // Same order rule as the owner write-set stager: a read can be staged only
+ // after the previous one was attested.
+ const client=new GatewayControlledToolClient({
+  gatewayBaseUrl:"http://gateway.local",agentRole:"frontend",taskId:"write-set-single-reads",
+  evidenceHandler:evidenceHandler(),
+  trustedEffectStager:{stagedTool:"read_then_write_set",
+   async stage(id){if(pending)throw Error("out-of-order owner read");pending=id;calls.push("stage:"+id);},
+   async attest(id,tool){if(id!==pending||tool!=="read_file")throw Error("foreign read");
+    pending=undefined;calls.push("attest:"+tool+":"+id);},
+   async stageWriteSet(){return {write_set_digest:"d"};},async attestWriteSet(){}},
+  fetchFn:async(input,init)=>{
+   const url=String(input),body=JSON.parse(String(init?.body));
+   if(url.endsWith("/prepare")){
+    const req=++index;calls.push("prepare:"+req);
+    return Response.json({request_id:"ws-"+req,audience:"gateway",
+     challenge:"c",required_permission:{resource:"signed",operation:"read_file"},
+     expires_at:new Date(Date.now()+60000).toISOString()},{status:201});
+   }
+   calls.push("execute:"+body.request_id);
+   const path=body.request_id==="ws-1"?"public/app.js":"public/index.html";
+   return Response.json({request_id:body.request_id,decision:"allow",
+    execution:{provider:"gitea",performed:true,tool:"read_file",branch:"feature/x",path,
+     revision:"a".repeat(40),content:"x"}});
+  }
+ });
+ await client.invoke("read_file",{branch:"feature/x",path:"public/app.js"});
+ await client.invoke("read_file",{branch:"feature/x",path:"public/index.html"});
+ assert.deepEqual(calls,["prepare:1","stage:ws-1","execute:ws-1","attest:read_file:ws-1",
+  "prepare:2","stage:ws-2","execute:ws-2","attest:read_file:ws-2"]);
+ // Single writes stay refused in a write-set Task.
+ await assert.rejects(client.invoke("update_file",{branch:"feature/x",path:"public/app.js",content:"y"}));
+});
+
 test("an update identical to the file read in this Task is answered locally as no_change, before any Gateway call",async()=>{
  const calls:string[]=[];
  let index=0;

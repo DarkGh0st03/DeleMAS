@@ -395,7 +395,10 @@ export class GatewayControlledToolClient {
     // exact native Gitea result, then ask the authenticated owner to
     // INDEPENDENTLY inspect the original provider receipt and seal it.
     // If this fails, the one-use owner slot remains terminally consumed.
-    if(mixed||mixedCreate){
+    // A single read of a write-set Task (read batches off) is attested like
+    // each read of a read batch: the owner allows the next read, and the
+    // write-set, only after the previous read is attested.
+    if(mixed||mixedCreate||(writeSetTask&&tool==="read_file")){
       const observed=execution!==null&&typeof execution==="object"
         ? execution as Record<string,unknown>:null;
       const revision=tool==="read_file"?observed?.revision:observed?.commit_sha;
