@@ -329,7 +329,7 @@ regressions. Test coverage, benchmarks and validation results:
 | `poc/apps/test-runner-controller/`, `deploy/runner/` | Test runner |
 | `deploy/staging/` | Staging and Draft PR previews |
 | `compose.yaml`, `deploy/Dockerfile` | Local deployment |
-| `docs/` | Architecture, Delegation Credential mechanism, depth policy, accountability, validation, local setup, architecture decisions, measurements |
+| `docs/` | Documentation index ([`docs/README.md`](docs/README.md)): architecture, Delegation Credential mechanism, depth policy, accountability, validation, local setup; historical records |
 
 ---
 

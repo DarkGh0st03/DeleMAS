@@ -177,7 +177,6 @@ one real Root VP depending only on the trusted policy. See
 - The PoC never issues deeper chains, so its accepted traffic is unchanged.
   The change adds a rejection inside the Rust verifier for chains that OPA
   already rejected.
-- The CapAgent variant has its own verifier and is not affected.
 - The policy binds depth to presenter identities. It does not distinguish
   credentials of the same presenter by purpose (for example preliminary versus
   operational Root): both are depth 0 and that distinction stays in the

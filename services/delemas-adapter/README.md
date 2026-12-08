@@ -36,9 +36,11 @@ only by their public DID.
 | Gateway | read-only status and Root inspection; VP verification runs in the Gateway's own public-only addon (`delemas-core-node`) |
 
 The signing identity is always chosen from the authenticated caller,
-never from the request body. Non-escalation, temporal capping,
-accumulator witnesses, selective disclosure and VP Ed25519 signatures
-come from the core `delegation` crate.
+never from the request body. Non-escalation, temporal capping, the
+randomized accumulator and its witnesses, the issuer signature over the
+accumulator commitment (with recursive parent binding), selective
+disclosure and VP Ed25519 signatures come from the core `delegation` crate
+(see [`docs/DELEGATION_CREDENTIAL_MECHANISM.md`](../../docs/DELEGATION_CREDENTIAL_MECHANISM.md)).
 
 ## Trust profiles
 

@@ -28,6 +28,11 @@ and the cryptographic primitives are the same in every configuration.
 | `DELEMAS_SECRET_PROBE` | `0`, `1` | `0` | validation (scripted models only) | below |
 | `DELEMAS_SCRIPTED_WRITE_PROBE`, `DELEMAS_SCRIPTED_WRITE_ORDER`, `DELEMAS_SCRIPTED_CHOICE_PROBE` | see below | unset | test knobs (scripted models only) | below |
 
+`DELEMAS_BATCH_READS` is read by the console process but is not passed
+through by `compose.yaml`, so in the Docker deployment batch reads are always
+on (the default); the single-read baseline needs the variable in the `app`
+service environment.
+
 Invalid values of the performance switches refuse to start (fail-closed):
 an unknown resolver or MCP lifecycle, a polling interval out of range, or
 only one of the two A2A polling values.

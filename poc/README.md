@@ -18,4 +18,4 @@ Everything that runs in the `app`, `runner` and `staging` containers (see
 
 Tests (no paid model calls): `npm --prefix poc run console:test`, `gateway:test`,
 `agent-runtime:test`, `orchestrator-runtime:test`, `orchestrator:test`,
-`plan-contracts:test`, `runner:test`, `opa:test`.
+`plan-contracts:test`, `runner:test`, `mcp-shared:test`, `opa:test`.

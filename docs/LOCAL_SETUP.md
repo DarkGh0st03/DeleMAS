@@ -347,12 +347,11 @@ docker compose logs -f staging
 `docker compose down` ferma anche i container delle app (le immagini restano,
 quindi al riavvio l'ultima versione riparte senza nuova build).
 
-## Prossimi passi
+## Sviluppi futuri
 
-1. Prima esecuzione completa sul PC (simulata, gratuita), poi Gemini reale solo
-   con consenso esplicito ai costi.
-2. Tappa 2: Gateway, Orchestrator e agenti in container separati con reti
-   isolate, così gli agenti non possono raggiungere Gitea se non tramite il Gateway.
+- Gateway, Orchestrator e agenti in container separati con reti isolate, così
+  gli agenti non possono raggiungere Gitea se non tramite il Gateway (oggi
+  condividono il processo `app`).
 
 ## Problemi frequenti
 
@@ -377,6 +376,7 @@ Per eseguire i test del codice direttamente su Linux/WSL:
 - Non indebolire le verifiche di Root, Child DC, VP, Gateway e OPA per far
   passare un test.
 - Non esporre le chiavi (Gemini, Engineer, Gitea) agli agenti o al codice generato.
-- Non committare `.env`, `poc/infra/.env`, `poc/infra/runtime/` né i moduli
-  `.node` compilati (sono già esclusi da Git).
-- Branch di lavoro: `refactor/post-prof-plan-contracts-20261021`.
+- Non committare `.env`, `poc/infra/.env`, `poc/infra/runtime/` (creati dallo
+  sviluppo senza Docker) né i moduli `.node` compilati (sono già esclusi da Git).
+- `main` è l'unico branch di riferimento: le modifiche passano da un branch di
+  lavoro, dalla CI obbligatoria (Node, OPA, Rust) e da una revisione umana.

@@ -1,5 +1,9 @@
 # Port log from the experimental archive
 
+> Historical record of the port of 07/12/2026. The Delegation Credential
+> mechanism and accountability described in [`ARCHITECTURE.md`](ARCHITECTURE.md)
+> were integrated afterwards.
+
 Changes made on the private experimental archive (`DarkGh0st03/delegation`,
 branches based on DeleMAS `f1e8ac80`) and brought into DeleMAS on branch
 `port/experimental-improvements` (base: `main` at `8eeb2444`, with the
@@ -71,7 +75,6 @@ Deviations from the archive, all deliberate:
 | Archive verifier construction without depth policy (`lib.rs`, adapter `crypto.rs`) | superseded | The ported code keeps the mandatory depth policy |
 | CapAgent hunks in `execute.ts`, `runtime.ts`, `composite-authorization.ts`, `orchestrator-gateway-transport.ts`, `trusted-authority-only-write-set-executor.ts`, `trusted-core.mjs`, `sessions.mjs`, `canonical-owner-deployment.mjs`, write-set harness, secret-probe patterns | CapAgent-specific | — |
 | Gitea optimizations P1/P2 (archive analysis only, never implemented) | out of scope | Excluded by decision; staging and publication protocol unchanged |
-| `validation/security-properties` (`951765f9`) and the accumulator audit (`63fc35c8`) | separate work | Not merged; no change to the accumulator, cardinality or accountability |
 
 ## Depth policy preservation
 

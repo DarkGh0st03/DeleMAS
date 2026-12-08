@@ -81,7 +81,12 @@ the same commit. Setup: README "Getting started" and
 - Presentations of the same credential are linkable; the audit trail is
   not tamper-evident against the owner.
 
-## 6. Testing and measurement
+## 6. Documentation map
+
+[`README.md`](README.md) in this folder lists the current design documents
+and, separately, the historical records of earlier checkpoints.
+
+## 7. Testing and measurement
 
 [`VALIDATION.md`](VALIDATION.md) lists the test suites, the security
 regressions, the CI jobs, how to run the benchmarks and the scripted
