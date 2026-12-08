@@ -59,34 +59,34 @@ The policy only narrows what is accepted; it adds no authority.
 The policy is evaluated on the **presented** hierarchy, before that hierarchy
 is verified. A violation therefore rejects on unverified input, which can only
 cause a rejection. A presentation is **accepted** only if every presented
-ancestor then verifies: its permission and metadata witnesses under the
-published accumulator material of that ancestor's issuer, its status, the
-link "delegatee of each entry = issuer of the next", non-amplification of the
-permissions, and a root issuer configured as trust anchor. For every accepted
-presentation, the depth the policy evaluated is therefore the length of a
-fully verified chain from a trust anchor to the presenter.
+ancestor then verifies: the issuer signature over its accumulator commitment,
+its permission and metadata witnesses under the published accumulator
+material of that ancestor's issuer, its status, the link "delegatee of each
+entry = issuer of the next", non-amplification of the permissions, and a root
+issuer configured as trust anchor.
 
-What the evidence does **not** provide:
+Every issuer signature also binds the digest of the parent credential's signed
+commitment (recursive parent binding, see
+[`DELEGATION_CREDENTIAL_MECHANISM.md`](DELEGATION_CREDENTIAL_MECHANISM.md)).
+The verifier recomputes these digests from the presented ancestors, root
+first, so a presentation verifies only with the exact chain each issuer
+delegated from. For every accepted presentation, the depth the policy
+evaluated is therefore the **issuance depth** of the presented credential,
+and the accepted root is its issuance root.
+
+What the evidence provides and what it does not:
 
 - The holder's signature on the VP binds the presentation to the holder,
-  audience and challenge. It does not authenticate the ancestors: a holder can
-  place any entries it possesses in the presented hierarchy, and only the
-  per-entry verification above decides acceptance.
-- A credential's accumulated metadata (credential ID, delegatee, `iat`, `exp`,
-  issuer material version, status entry) contains no reference to its parent
-  credential. Consecutive entries are linked by identity and permission
-  coverage, not by a cryptographic parent reference. In a general deployment
-  where the immediate issuer holds several valid credentials (for example one
-  issued by a trust anchor and one received through an intermediary), a holder
-  that possesses the evidence of another valid chain can present that chain
-  instead of the issuance chain, with a different depth and root. The verified
-  depth is the depth of the presented valid chain, not necessarily of the chain
-  used at issuance.
-- In the PoC this alternative does not arise: the Orchestrator, the only Child
-  issuer, holds only Engineer-issued Roots (depth 0); the Engineer is the only
-  trust anchor; and agents receive only their own Child with its Root entry.
-  A specialist can therefore present only depth 1, and the Gateway also checks
-  the verified root credential against the active operational Root.
+  audience and challenge; the issuers' signatures authenticate the
+  ancestors and their order. A holder cannot replace its issuance chain with
+  another valid chain it possesses, drop ancestors or present a derived
+  credential as a Root: each of these changes a signed parent digest.
+- The policy remains a deployment rule on presenter identities: it limits how
+  deep an accepted chain may be, not which chains issuers may create.
+- In the PoC the Orchestrator, the only Child issuer, holds only
+  Engineer-issued Roots (depth 0); the Engineer is the only trust anchor; and
+  agents receive only their own Child with its Root entry. The Gateway also
+  checks the verified root credential against the active operational Root.
 
 ### Where the configuration comes from
 
@@ -168,8 +168,8 @@ one real Root VP depending only on the trusted policy. See
 
 ## Compatibility and limitations
 
-- No change to the credential format, signed metadata, cryptographic
-  primitives, `Verifier` trait or `VerifiedDelegation`. Additive library API:
+- The policy is independent of the credential representation, the
+  `Verifier` trait and `VerifiedDelegation`. Library API:
   `DelegationDepthPolicy`, `with_depth_policy`, `depth_policy`.
 - Breaking internal ABI: the Gateway's native addon export changed name and
   arity; addon and Gateway must be built from the same commit (the Docker

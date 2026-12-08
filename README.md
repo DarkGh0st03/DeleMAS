@@ -56,12 +56,17 @@ adapted and extended for this work.
 | Concept | What it does |
 | --- | --- |
 | **Delegation Credential (DC)** | A Verifiable Credential in which a delegator grants permissions to a delegatee. A permission is an *operation* on a *resource URI* (e.g. `update_file` on one file of a branch). |
-| **Cryptographic accumulator** | All the permissions of a DC are folded into one constant-size accumulator value (positive VB accumulator on BN254). For each permission the delegatee holds a **witness** that proves membership. |
-| **Selective disclosure** | To use one permission, the delegatee presents only that permission and its witness. The verifier learns neither the other permissions nor how many there are. |
-| **Hierarchy and attenuation** | Each DC records its place in the chain. A delegatee can re-delegate only permissions it actually holds, so authority can only narrow from Root to leaf. Directory scopes let a parent grant a folder and a child receive one file in it. |
+| **Cryptographic accumulator** | All the permissions of a DC (at most 128) and one metadata element are folded into one constant-size accumulator value (positive VB accumulator on BN254) that starts from a secret random value chosen for each credential. For each permission the delegatee holds a **witness** that proves membership. |
+| **Issuer authentication** | The issuer signs (Ed25519, its DID key) a commitment to the accumulator value, its identity, the credential identifier, the accumulator material version and the parent credential, so only the issuer can create valid evidence. |
+| **Selective disclosure** | To use one permission, the delegatee presents only that permission and its witness. Without the holder's cooperation the verifier learns neither the other permissions nor how many there are; presentations of the same credential remain linkable. |
+| **Hierarchy and attenuation** | Each DC records its place in the chain, and its issuer signature binds the digest of the parent's signed commitment, so a presentation verifies only with its actual issuance chain. A delegatee can re-delegate only permissions it actually holds, with the same operation, so authority can only narrow from Root to leaf. Directory scopes let a parent grant a folder and a child receive one file in it. The verifier also enforces a trusted maximum delegation depth. |
 | **Verifiable Presentation (VP)** | Signed by the holder and bound to a single request (a challenge issued by the verifier), so it cannot be replayed. A VP can prove several permissions at once, all checked together. |
 | **Revocation** | Credential status follows the W3C **Bitstring Status List**. The list is published off-chain and anchored on-chain, so revoking a Root immediately invalidates everything derived from it. |
 | **Trust layer** | Identities are `did:ethr` DIDs (ERC-1056). An enterprise trust registry and an issuer registry on an EVM chain hold trust anchors, accumulator-material commitments and status-list anchors. Credentials, permissions and witnesses stay off-chain. |
+
+The construction, its issuance and verification algorithms and its security
+assumptions are specified in
+[`docs/DELEGATION_CREDENTIAL_MECHANISM.md`](docs/DELEGATION_CREDENTIAL_MECHANISM.md).
 
 In this proof of concept the chain looks like this:
 
@@ -173,8 +178,11 @@ Main design choices:
 - **Repository content is data, not authority.** Files, logs and test output
   can guide the agents but never grant permissions.
 
-Design decisions are recorded in
-[`docs/ARCHITECTURE_DECISIONS.md`](docs/ARCHITECTURE_DECISIONS.md).
+The framework as a whole (layers, authorization path, configuration,
+assumptions) is summarized in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md);
+accountability of every Gateway decision in
+[`docs/ACCOUNTABILITY.md`](docs/ACCOUNTABILITY.md). Design decisions are
+recorded in [`docs/ARCHITECTURE_DECISIONS.md`](docs/ARCHITECTURE_DECISIONS.md).
 
 ---
 
@@ -288,11 +296,19 @@ npm --prefix poc run orchestrator-runtime:test
 npm --prefix poc run orchestrator:test
 npm --prefix poc run plan-contracts:test
 npm --prefix poc run runner:test
+npm --prefix poc run mcp-shared:test
 npm --prefix poc run opa:test
-cargo test --locked
+cargo test --locked --lib
+cargo check --locked --examples
+cargo test --locked --manifest-path services/delemas-adapter/Cargo.toml
+cargo test --locked --manifest-path services/delemas-core-node/Cargo.toml
+cargo test --locked --manifest-path services/delemas-engineer-node/Cargo.toml
 ```
 
-The same tests run in CI on every push (`.github/workflows/tests.yml`).
+The same tests run in CI on every push (`.github/workflows/tests.yml`),
+including a mandatory job for the Rust crates and the cryptographic security
+regressions. Test coverage, benchmarks and validation results:
+[`docs/VALIDATION.md`](docs/VALIDATION.md).
 
 ---
 
@@ -313,7 +329,7 @@ The same tests run in CI on every push (`.github/workflows/tests.yml`).
 | `poc/apps/test-runner-controller/`, `deploy/runner/` | Test runner |
 | `deploy/staging/` | Staging and Draft PR previews |
 | `compose.yaml`, `deploy/Dockerfile` | Local deployment |
-| `docs/` | Local setup guide, architecture decisions, measurements |
+| `docs/` | Architecture, Delegation Credential mechanism, depth policy, accountability, validation, local setup, architecture decisions, measurements |
 
 ---
 

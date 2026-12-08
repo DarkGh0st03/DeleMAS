@@ -1,5 +1,10 @@
 # Audit mirato: Prepare/Execute, Gateway–DCM, vincoli di workflow
 
+> Documento storico (23/11/2026, codice `f245734e`). Il meccanismo
+> crittografico attuale, con le sue proprietà e ipotesi, è descritto in
+> [`DELEGATION_CREDENTIAL_MECHANISM.md`](DELEGATION_CREDENTIAL_MECHANISM.md);
+> l'accountability in [`ACCOUNTABILITY.md`](ACCOUNTABILITY.md).
+
 **Data:** 23/11/2026.
 **Codice:** `main` @ `f245734e` (branch `refactor/post-prof-plan-contracts-20261021`, nessuna modifica al codice).
 **Decisione di partenza:** l'architettura resta Engineer → Orchestrator (Root DC) → specialisti (Child DC). Nessuna sottodelega applicativa tra specialisti. Il core Rust resta multi-livello.
