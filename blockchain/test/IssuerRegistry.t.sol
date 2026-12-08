@@ -284,4 +284,57 @@ contract IssuerRegistryTest {
 
         require(version == 1, "active sponsored agent could not publish");
     }
+
+    function testIsStatusListRegisteredTracksOnlyTheIssuersOwnLists() public {
+        trustRegistry.enrollEnterpriseIdentity(address(issuer));
+        trustRegistry.enrollEnterpriseIdentity(address(sponsor));
+
+        require(
+            !issuerRegistry.isStatusListRegistered(address(issuer), LIST_ID),
+            "unregistered list reported"
+        );
+
+        // Not the DID controller of the issuer: rejected, nothing registered.
+        try sponsor.registerStatusList(
+            issuerRegistry,
+            address(issuer),
+            LIST_ID,
+            IssuerRegistry.StatusPurpose.Revocation,
+            LIST_ARTIFACT_HASH_V1
+        ) {
+            revert("non-controller registered a status list");
+        } catch {}
+        require(
+            !issuerRegistry.isStatusListRegistered(address(issuer), LIST_ID),
+            "rejected registration reported"
+        );
+
+        issuer.registerStatusList(
+            issuerRegistry,
+            address(issuer),
+            LIST_ID,
+            IssuerRegistry.StatusPurpose.Revocation,
+            LIST_ARTIFACT_HASH_V1
+        );
+        require(
+            issuerRegistry.isStatusListRegistered(address(issuer), LIST_ID),
+            "registered list not reported"
+        );
+
+        issuer.updateStatusList(issuerRegistry, address(issuer), LIST_ID, LIST_ARTIFACT_HASH_V2);
+        require(
+            issuerRegistry.isStatusListRegistered(address(issuer), LIST_ID),
+            "update changed registration"
+        );
+
+        require(
+            !issuerRegistry.isStatusListRegistered(address(sponsor), LIST_ID),
+            "list reported for another issuer"
+        );
+        require(
+            !issuerRegistry.isStatusListRegistered(address(issuer), keccak256("other-list")),
+            "other list id reported"
+        );
+    }
+
 }

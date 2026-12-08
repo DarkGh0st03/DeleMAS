@@ -58,6 +58,37 @@ contract TrustActor {
     ) external {
         didRegistry.changeOwner(identity, newOwner);
     }
+
+    function cancelSponsoredEnrollment(
+        EnterpriseTrustRegistry trust,
+        address sponsorIdentity,
+        address agentIdentity
+    ) external {
+        trust.cancelSponsoredEnrollment(sponsorIdentity, agentIdentity);
+    }
+
+    function beginGovernanceTransfer(
+        EnterpriseTrustRegistry trust,
+        address newGovernance
+    ) external {
+        trust.beginGovernanceTransfer(newGovernance);
+    }
+
+    function acceptGovernance(EnterpriseTrustRegistry trust) external {
+        trust.acceptGovernance();
+    }
+
+    function suspendIdentity(EnterpriseTrustRegistry trust, address identity) external {
+        trust.suspendIdentity(identity);
+    }
+
+    function reactivateIdentity(EnterpriseTrustRegistry trust, address identity) external {
+        trust.reactivateIdentity(identity);
+    }
+
+    function revokeIdentity(EnterpriseTrustRegistry trust, address identity) external {
+        trust.revokeIdentity(identity);
+    }
 }
 
 contract EnterpriseTrustRegistryTest {
@@ -234,4 +265,128 @@ contract EnterpriseTrustRegistryTest {
 
         agent.acceptSponsoredEnrollment(trust, address(agent));
     }
+
+    function testGovernanceTransferRequiresAcceptanceByTheProposedAddress() public {
+        trust.beginGovernanceTransfer(address(sponsor));
+
+        require(trust.governance() == address(this), "transfer took effect before acceptance");
+        require(trust.pendingGovernance() == address(sponsor), "pending governance not recorded");
+        // The current governance keeps its authority until acceptance.
+        trust.enrollEnterpriseIdentity(address(agent));
+
+        try attacker.acceptGovernance(trust) {
+            revert("non-pending address accepted governance");
+        } catch {}
+
+        sponsor.acceptGovernance(trust);
+
+        require(trust.governance() == address(sponsor), "governance not transferred");
+        require(trust.pendingGovernance() == address(0), "pending governance not cleared");
+
+        try trust.enrollEnterpriseIdentity(address(attacker)) {
+            revert("previous governance kept its authority");
+        } catch {}
+        sponsor.enrollEnterpriseIdentity(trust, address(attacker));
+        require(trust.isEnrolled(address(attacker)), "new governance cannot act");
+
+        try sponsor.acceptGovernance(trust) {
+            revert("governance transfer accepted twice");
+        } catch {}
+    }
+
+    function testGovernanceTransferRejectsOutsidersAndZeroAddress() public {
+        try attacker.beginGovernanceTransfer(trust, address(attacker)) {
+            revert("non-governance started a transfer");
+        } catch {}
+        try trust.beginGovernanceTransfer(address(0)) {
+            revert("transfer to the zero address started");
+        } catch {}
+        require(trust.pendingGovernance() == address(0), "unexpected pending governance");
+
+        // A new proposal replaces the previous candidate.
+        trust.beginGovernanceTransfer(address(sponsor));
+        trust.beginGovernanceTransfer(address(agent));
+        try sponsor.acceptGovernance(trust) {
+            revert("replaced candidate accepted governance");
+        } catch {}
+        agent.acceptGovernance(trust);
+        require(trust.governance() == address(agent), "latest candidate not accepted");
+    }
+
+    function testSponsorCanCancelPendingEnrollment() public {
+        trust.enrollEnterpriseIdentity(address(sponsor));
+        sponsor.proposeSponsoredEnrollment(trust, address(sponsor), address(agent));
+
+        sponsor.cancelSponsoredEnrollment(trust, address(sponsor), address(agent));
+
+        require(trust.pendingSponsor(address(agent)) == address(0), "proposal not cleared");
+        try agent.acceptSponsoredEnrollment(trust, address(agent)) {
+            revert("cancelled enrollment was accepted");
+        } catch {}
+        require(!trust.isEnrolled(address(agent)), "cancelled agent enrolled");
+
+        // A new proposal is possible after cancellation.
+        sponsor.proposeSponsoredEnrollment(trust, address(sponsor), address(agent));
+        agent.acceptSponsoredEnrollment(trust, address(agent));
+        require(trust.isActive(address(agent)), "re-proposed agent not enrolled");
+    }
+
+    function testCancelSponsoredEnrollmentRejectsOtherCallersAndSponsors() public {
+        trust.enrollEnterpriseIdentity(address(sponsor));
+        trust.enrollEnterpriseIdentity(address(newSponsorController));
+
+        try sponsor.cancelSponsoredEnrollment(trust, address(sponsor), address(agent)) {
+            revert("cancelled a proposal that does not exist");
+        } catch {}
+
+        sponsor.proposeSponsoredEnrollment(trust, address(sponsor), address(agent));
+
+        // Not the DID controller of the named sponsor.
+        try attacker.cancelSponsoredEnrollment(trust, address(sponsor), address(agent)) {
+            revert("non-controller cancelled the proposal");
+        } catch {}
+        // Controller of another sponsor: sponsor mismatch.
+        try newSponsorController.cancelSponsoredEnrollment(
+            trust, address(newSponsorController), address(agent)
+        ) {
+            revert("another sponsor cancelled the proposal");
+        } catch {}
+        require(trust.pendingSponsor(address(agent)) == address(sponsor), "proposal changed");
+
+        agent.acceptSponsoredEnrollment(trust, address(agent));
+        try sponsor.cancelSponsoredEnrollment(trust, address(sponsor), address(agent)) {
+            revert("cancelled an accepted enrollment");
+        } catch {}
+        require(trust.isActive(address(agent)), "accepted agent affected by cancel");
+    }
+
+    function testLifecycleControlsRejectOutsidersAndUnrelatedSponsors() public {
+        _enrollSponsoredAgent();
+        trust.enrollEnterpriseIdentity(address(newSponsorController));
+
+        try attacker.suspendIdentity(trust, address(agent)) {
+            revert("non-governance suspended an identity");
+        } catch {}
+        try attacker.revokeIdentity(trust, address(agent)) {
+            revert("non-governance revoked an identity");
+        } catch {}
+        try newSponsorController.suspendSponsoredAgent(
+            trust, address(newSponsorController), address(agent)
+        ) {
+            revert("unrelated sponsor suspended the agent");
+        } catch {}
+        try newSponsorController.revokeSponsoredAgent(
+            trust, address(newSponsorController), address(agent)
+        ) {
+            revert("unrelated sponsor revoked the agent");
+        } catch {}
+        require(trust.isActive(address(agent)), "agent affected by rejected calls");
+
+        trust.suspendIdentity(address(agent));
+        try attacker.reactivateIdentity(trust, address(agent)) {
+            revert("non-governance reactivated an identity");
+        } catch {}
+        require(!trust.isActive(address(agent)), "agent reactivated by outsider");
+    }
+
 }

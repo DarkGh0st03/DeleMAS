@@ -54,6 +54,35 @@ jobs:
       - name: Rego format check and policy tests
         run: bash poc/scripts/opa-policy-test.sh
 
+  solidity:
+    name: Solidity trust-registry tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Same pinned binaries and checksums as the chain image (deploy/Dockerfile).
+      FOUNDRY_VERSION: v1.8.4
+      FOUNDRY_SHA256: 699e2207a6a9b27ca17c48c81e56f1677ed9c58b623b59128b4e15ec9da0625e
+      SOLC_VERSION: v0.8.24
+      SOLC_SHA256: fb03a29a517452b9f12bcf459ef37d0a543765bb3bbc911e70a87d6a37c30d5f
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pinned Foundry and solc
+        run: |
+          set -eu
+          mkdir -p "$HOME/bin"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 5 -o /tmp/foundry.tgz \
+            "https://github.com/foundry-rs/foundry/releases/download/${FOUNDRY_VERSION}/foundry_${FOUNDRY_VERSION}_linux_amd64.tar.gz"
+          echo "${FOUNDRY_SHA256}  /tmp/foundry.tgz" | sha256sum -c -
+          tar -xzf /tmp/foundry.tgz -C "$HOME/bin" --no-same-owner forge
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 5 -o "$HOME/bin/solc" \
+            "https://github.com/ethereum/solidity/releases/download/${SOLC_VERSION}/solc-static-linux"
+          echo "${SOLC_SHA256}  $HOME/bin/solc" | sha256sum -c -
+          chmod 0755 "$HOME/bin/solc"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+      - name: Enterprise trust registry, issuer registry and DID registry
+        working-directory: blockchain
+        run: FOUNDRY_SOLC="$HOME/bin/solc" FOUNDRY_OFFLINE=true forge test
+
   rust:
     name: Rust crates and cryptographic security regressions
     runs-on: ubuntu-24.04
