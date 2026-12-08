@@ -76,4 +76,57 @@ regressions.
 
 ## 5. Results for this implementation
 
-Pending: recorded with the validation of the integration checkpoint.
+Validation of 08/12/2026 of the code introduced by `b3ee132d` (Delegation
+Credential mechanism) and `87376d6a` (accountability); later documentation
+commits do not change it.
+
+**Suites.** Rust core library 129 passed (25 of them the cryptographic
+security regressions selected above), benchmarks compile, adapter 41,
+Gateway binding 2, Engineer binding 2; console 79, plan contracts 31,
+Gateway 283 (280 passed, 3 opt-in skipped), agent runtime 231,
+Orchestrator runtime 432, Orchestrator 79, Runner 50, MCP helpers 42; OPA
+52/52. The three mandatory CI jobs passed on the branch.
+
+**Image.** The application image built from this repository with
+`deploy/Dockerfile` (base images pinned by digest) contains the 399 tracked
+files under `poc/`, `blockchain/did-client` and `deploy` byte-identical to
+the commit; its native addons, compiled in the image build from this
+repository's Rust sources, are byte-identical to the addons used in the
+development validation of the same sources (reproducible build).
+
+**Scripted end-to-end sessions** (real Anvil, DID registry, Gitea, OPA,
+Runner, scripted models; 14 sessions):
+
+| Block | Sessions | Result |
+|---|---|---|
+| original configuration: S1 ×2, S3, REPAIR, FAIL, STOP | 6 | expected outcomes; Draft PR for S1, S3, REPAIR |
+| optimized configuration: same | 6 | same |
+| Child revocation during a write-set (optimized) | 1 | refused at the strict second verification, no publication |
+| local write refusal and non-canonical write order (optimized) | 1 | recovered, Draft PR |
+
+Every Gateway decision sequence equals the reference sequence of the
+development validation of the same code (14 of 14 compared sessions), with
+0 unexpected denials and 0 MCP workers left after any session; the STOP
+session of the original configuration stops during Planning.
+
+**Persistent accountability** (state inspected after the sessions ended):
+28 trails, all in owner-private directories and files (0700/0600), no
+sequence gap, no presentation, challenge, permission list or file content;
+183 authorization records written before their provider calls and 195
+allowed decisions, all with verified presenter, credential, issuer, Root,
+request, Task, authority digest and plan Task; 170 of 170 HMAC effect
+receipts match the audit record of the same request; largest record
+1.6 KB, none reduced. After each block no file descriptor of any audit
+trail remained open in the application container.
+
+**Overhead of accountability** (in-process Gateway, fixture verifier,
+policy and provider, durable sink on local storage): a Prepare+Execute with
+its three fsync'd records takes about 0.6–0.7 ms; a 12-read composite
+Planning read about 1 ms and 6.5 KB of trail, against about 50–60 ms for one
+Gateway verification on the real trust layer.
+
+**Not covered here.** Composite Planning reads are issued only by real
+models, so no scripted session exercises them (the Gateway regressions do);
+no real-model session was run; single host; the security arguments are in
+[`DELEGATION_CREDENTIAL_MECHANISM.md`](DELEGATION_CREDENTIAL_MECHANISM.md),
+tests are evidence about the implementation, not proofs.
