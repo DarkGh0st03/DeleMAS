@@ -378,7 +378,7 @@ on the chain is honest, the accepted depth is the issuance depth (§7.4). See
   accumulator DA1, $f(u, X) = \prod (x + s)\, u$ over a public seed, and
   Theorem 2 (collision resistance under $q$-SDH, with the proof in
   Appendix C). The setting there is symmetric ($\mathbb{G}_1 = \mathbb{G}_2$).
-- **[VB]** G. Vitto and A. Biryukov, CT-RSA 2022:
+- **[VB]** G. Vitto and A. Biryukov, CT-RSA 2022 (appendix numbering of the full version, ePrint 2020/777):
   - §2: secret initialization $V_0 = \prod_{y \in Y_{V_0}} (y + \alpha) P$;
   - §6: the Witness Forgery Attack, in which knowledge of
     $\{P, \alpha P, \dots, \alpha^s P\}$ is functionally equivalent to
@@ -626,15 +626,25 @@ keys.
 **Assumptions.**
 - **A1. Type-3 $t$-SDH in BN254, with $t = 129$.** Given
   $(P, \alpha P, \dots, \alpha^{t} P, \tilde P, \alpha \tilde P)$, it is
-  infeasible to output $(c, (\alpha + c)^{-1} P)$ with $c \neq -\alpha$
-  ([VB] Appendix B, Definition 4, after Boneh and Boyen). Assumptions of this
-  family become weaker as $t$ grows. Cheon's algorithm uses the given powers
-  when $p - 1$ or $p + 1$ has small divisors; for BN254, $128$ divides
-  $p - 1$.
-- **A2.** EUF-CMA of Ed25519 with strict verification.
-- **A3.** Collision resistance of SHA-256 reduced modulo $p$ (element
-  scalars). This is distinct from collision resistance of SHA-256, which
-  covers the parent digests.
+  infeasible to output $(c, (\alpha + c)^{-1} P)$ with $c \neq -\alpha$.
+  This is the formulation of [BB08] (Definition 4), which needs no
+  isomorphism between $\mathbb{G}_2$ and $\mathbb{G}_1$; [VB] restates it.
+  Assumptions of this family become weaker as $t$ grows:
+  - Cheon's algorithm [Che06, Che10] recovers $\alpha$ from $g$, $g^\alpha$
+    and $g^{\alpha^d}$ with $d \mid p - 1$ in about
+    $\sqrt{(p-1)/d} + \sqrt{d}$ group operations;
+  - for BN254, $128$ divides $p - 1$, which costs about 3.5 bits against
+    the generic bound in the order-$p$ groups;
+  - a holder of a credential with at least 128 elements can compute the
+    required powers for its own generator (§7.2).
+- **A2.** EUF-CMA of Ed25519 [RFC8032] with strict verification.
+  [BCJZ21] proves the RFC 8032 variant ($S < L$) SUF-CMA in the random
+  oracle model, assuming discrete logarithms are hard. `verify_strict`
+  additionally rejects small-order $R$ and keys, and checks the cofactorless
+  equation, so every signature it accepts is accepted by that variant.
+- **A3.** Collision resistance of SHA-256 [FIPS180-4] reduced modulo $p$
+  (element scalars). This is distinct from collision resistance of SHA-256,
+  which covers the parent digests.
 - **A4.** A CSPRNG for $r$.
 - **Honest parties.** Issuers keep $\alpha_v$, $r$ and their DID keys secret,
   and sign and accumulate only honestly computed values. The DID, trust and
@@ -650,9 +660,10 @@ keys.
 4. **Hiding.** It is conditional on compatible disclosures. It is perfect
    only for ideal randomness, and it covers the presented credential's
    undisclosed permissions, not the whole chain.
-5. **Security level.** BN254 provides less than its nominal 128-bit
-   security against the best known discrete-logarithm attacks in its target
-   field.
+5. **Security level.** 254-bit BN curves are estimated at about 100 bits
+   against the best known discrete-logarithm attacks in the target field
+   [BD19, §6.2]. That estimate is for a BN parameter different from the one
+   in `ark-bn254`, a curve of the same family and size, so it is indicative.
 6. **Compromised issuers.** A compromised issuer can create credentials
    within the authority its honest ancestors gave it. A compromised trust
    anchor is unbounded. A leaked accumulator secret is not contained by
@@ -664,7 +675,16 @@ keys.
 
 ## 9. References
 
-REFERENCES_PLACEHOLDER
+- **[BB08]** D. Boneh, X. Boyen. Short Signatures Without Random Oracles and the SDH Assumption in Bilinear Groups. *Journal of Cryptology* 21(2):149–177, 2008. doi:10.1007/s00145-007-9005-7.
+- **[BCJZ21]** J. Brendel, C. Cremers, D. Jackson, M. Zhao. The Provable Security of Ed25519: Theory and Practice. *IEEE Symposium on Security and Privacy*, pp. 1659–1676, 2021. doi:10.1109/SP40001.2021.00042.
+- **[BD19]** R. Barbulescu, S. Duquesne. Updating Key Size Estimations for Pairings. *Journal of Cryptology* 32(4):1298–1336, 2019. doi:10.1007/s00145-018-9280-5.
+- **[Che06]** J. H. Cheon. Security Analysis of the Strong Diffie-Hellman Problem. *EUROCRYPT 2006*, LNCS 4004, pp. 1–11. doi:10.1007/11761679_1.
+- **[Che10]** J. H. Cheon. Discrete Logarithm Problems with Auxiliary Inputs. *Journal of Cryptology* 23(3):457–476, 2010. doi:10.1007/s00145-009-9047-0.
+- **[FIPS180-4]** NIST. Secure Hash Standard (SHS). FIPS PUB 180-4, 2015. doi:10.6028/NIST.FIPS.180-4.
+- **[N05]** L. Nguyen. Accumulators from Bilinear Pairings and Applications. *CT-RSA 2005*, LNCS 3376, pp. 275–292. doi:10.1007/978-3-540-30574-3_19.
+- **[RFC8032]** S. Josefsson, I. Liusvaara. Edwards-Curve Digital Signature Algorithm (EdDSA). RFC 8032, January 2017. doi:10.17487/RFC8032.
+- **[VB]** G. Vitto, A. Biryukov. Dynamic Universal Accumulator with Batch Update over Bilinear Groups. *CT-RSA 2022*, LNCS 13161, pp. 395–426. doi:10.1007/978-3-030-95312-6_17. Full version: Cryptology ePrint Archive, Paper 2020/777.
+- W3C Verifiable Credentials Data Model, W3C Bitstring Status List v1.0, W3C Decentralized Identifiers (DIDs) v1.0, ERC-1056 (`did:ethr`).
 
 ## 10. Implementation map
 
