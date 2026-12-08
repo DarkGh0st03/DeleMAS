@@ -16,8 +16,9 @@ Apri `.env` e scegli la password dell'Engineer (`ENGINEER_PASSWORD`, almeno 8
 caratteri) e il tuo account GitHub (`GITHUB_OWNER`), l'unico da cui la console
 importa repository. Facoltativo: `INITIAL_REPOSITORY_URL`
 (`https://github.com/<account>/<nome>`, ed eventualmente `INITIAL_REPOSITORY_SHA`)
-fa importare quella repository già al primo avvio. Il file resta sul tuo
-computer: è escluso da Git.
+fa importare quella repository una sola volta, alla creazione dell'installazione
+(vedi [Repository iniziale facoltativa](#repository-iniziale-facoltativa)). Il
+file resta sul tuo computer: è escluso da Git.
 
 ```bash
 docker compose up -d --build
@@ -37,6 +38,39 @@ Altri comandi utili:
 | `docker compose down` poi `docker compose up -d` | **riavvio corretto** (anche dopo aver riacceso il PC): ferma tutto e riparte da capo mantenendo i dati di Gitea |
 | `docker compose down` | rimuove i container, mantiene i volumi (dati e configurazione) |
 | `docker compose down -v` | **cancella tutto**, compresi Gitea, chiavi e configurazione |
+
+### Repository iniziale facoltativa
+
+Nessuna repository è obbligatoria: le repository si importano dalla console e
+restano finché l'Engineer non le cancella. `INITIAL_REPOSITORY_URL` (con
+l'eventuale `INITIAL_REPOSITORY_SHA`) serve solo a importarne una
+automaticamente **una volta, alla creazione dell'installazione**:
+
+- viene letta solo quando il volume `config` è nuovo; cambiarla dopo non ha
+  effetto (il servizio `setup` lo segnala nel log);
+- `gitea-bootstrap` tenta l'import una sola volta e registra l'esito in
+  `/config/initial-repository.json` (`imported`, `import_failed`,
+  `not_configured` oppure `existing_installation`); ai riavvii successivi non
+  importa, non verifica e non modifica alcuna repository, quindi una
+  repository cancellata dalla console non ricompare;
+- se GitHub non è raggiungibile, la sorgente non esiste più o il commit fissato
+  non corrisponde, l'import è saltato, l'eventuale copia parziale è rimossa e la
+  console parte comunque (avviso nel log). Se invece non si riesce a proteggere
+  la repository importata (branch protetto, collaboratori Gateway e Runner), la
+  preparazione si ferma e ritenta al riavvio: la console non parte mai con una
+  repository non protetta;
+- le installazioni create prima di questa regola (preparazione di Gitea già
+  completata, quindi `/config/gitea.env` presente) sono registrate come
+  `existing_installation` senza import: le repository presenti restano come
+  sono e quelle cancellate non vengono ricreate. Configurazione, chiavi, dati di
+  Gitea e storico delle sessioni non vengono toccati.
+
+Controllo in sola lettura (non stampa password):
+
+```bash
+docker compose logs gitea-bootstrap | grep -iE "initial repository|importing"
+docker compose run --rm --no-deps --entrypoint cat gitea-bootstrap /config/initial-repository.json
+```
 
 ### Scritture atomiche (Fase W)
 
@@ -127,10 +161,11 @@ docker compose up
  │   │                   (password di servizio casuali, login Engineer da .env)
  │   ├─ gitea-users      crea gli account Gitea (admin, gateway, runner,
  │   │                   staging-deployer)
- │   ├─ gitea-bootstrap  crea l'organizzazione e i token di servizio; se è
- │   │                   impostata INITIAL_REPOSITORY_URL importa quella
- │   │                   repository (al commit fissato, se indicato), protegge
- │   │                   main e assegna i permessi
+ │   ├─ gitea-bootstrap  crea l'organizzazione e i token di servizio; solo
+ │   │                   alla creazione dell'installazione, se è impostata
+ │   │                   INITIAL_REPOSITORY_URL, importa quella repository
+ │   │                   (al commit fissato, se indicato), protegge il branch
+ │   │                   predefinito e assegna i permessi
  │   └─ trust-bootstrap  registra i contratti DID/Trust/Issuer su Anvil
  │
  ├─ infrastruttura

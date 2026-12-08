@@ -217,7 +217,7 @@ Edit `.env` (it is ignored by Git):
 | `GITHUB_TOKEN` | no | Read-only fine-grained token ("Contents: read"), only for private repositories. |
 | `GEMINI_API_KEY` | yes, to run sessions | Your Gemini API key. It reaches only the `app` service, never the agents. |
 | `GEMINI_MODEL` | no | `gemini-3.8-flash` by default. |
-| `INITIAL_REPOSITORY_URL`, `INITIAL_REPOSITORY_SHA` | no | A public repository to import automatically on first start, optionally pinned to a commit. |
+| `INITIAL_REPOSITORY_URL`, `INITIAL_REPOSITORY_SHA` | no | A public GitHub repository imported **once**, when the installation is created, optionally pinned to a commit. Read only at the first start (later changes are ignored); a failed import does not stop the console; once deleted from the console it is not recreated. See [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md#repository-iniziale-facoltativa). |
 
 ### 2. Start
 

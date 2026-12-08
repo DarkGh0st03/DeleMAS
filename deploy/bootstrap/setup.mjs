@@ -28,9 +28,11 @@ export const ROLES = Object.freeze(["ENGINEER", "ORCHESTRATOR", ...SPECIALIST_RO
 const CHAIN_HEX = "0x7a69"; // 31337, the local Anvil chain
 
 /**
- * Optional repository imported into Gitea at the first start
- * (INITIAL_REPOSITORY_URL, a public https://github.com/<owner>/<name> URL,
- * optionally pinned to INITIAL_REPOSITORY_SHA). Without it Gitea starts
+ * Optional repository imported into Gitea once, when the installation is
+ * created (INITIAL_REPOSITORY_URL, a public https://github.com/<owner>/<name>
+ * URL, optionally pinned to INITIAL_REPOSITORY_SHA). It is read only here,
+ * when local.env is generated; the import itself is attempted once by
+ * gitea-bootstrap.mjs (initial-repository.mjs). Without it Gitea starts
  * empty and repositories are imported from the console.
  */
 function initialRepositoryLines(url, sha) {
@@ -72,6 +74,9 @@ if (!existsSync(localEnv)) {
   console.log("Generated private local configuration.");
 } else {
   console.log("Private local configuration already present: kept.");
+  if (process.env.INITIAL_REPOSITORY_URL)
+    console.log("INITIAL_REPOSITORY_URL is used only when an installation is created: " +
+      "ignored here; import repositories from the console.");
 }
 
 // Per-role EVM identities (random, generated once). Each role DID is
