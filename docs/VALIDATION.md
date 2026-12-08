@@ -452,3 +452,63 @@ helpers 42, OPA 52/52.
 **Not established.** How often Gemini returns 503, and whether three retries
 over 14 s are enough in practice, can only be observed in real sessions. None
 were run here.
+
+## 10. Implementation consolidation (08/12/2026)
+
+**Scope.** Removal of unused and inactive code, one canonical JSON serializer
+for Gateway evidence, naming and documentation consolidation, and new
+Solidity tests. No change to the credential format, the cryptographic
+verification, the authorization rules or the deployment defaults; changes
+and rationale are in the commit history from `a2d551ba`.
+
+**Behavioural changes, all stricter or equivalent.**
+- An `ownerSourceGate` key in a provision or in the native effect bindings,
+  and a `repairCandidate` key in a Task dispatch, are rejected by the field
+  allowlists (the code paths that used them had no caller).
+- Every Gateway path rejects all reserved staging-ref prefixes, including
+  those of earlier releases (before, the Runner and create paths checked
+  only some of them). New staging refs are named
+  `feature/delemas-staging-{update,create,write-set}-…`.
+- Messages that pointed to manual reconciliation now say to restart the
+  deployment, which retires every earlier Root ([`ARCHITECTURE.md`](ARCHITECTURE.md) §5).
+- The scripted-only option `DELEMAS_W4_PROBE` is now
+  `DELEMAS_SCRIPTED_REVOCATION_PROBE`.
+
+**Serializer equivalence.** The seven former evidence serializers and the
+shared one produce identical output, or the same error, on 51 edge cases,
+20,000 seeded random structures and the evidence objects serialized by the
+unit suites (253 before the change, 294 after, replayed through the other
+implementation). A golden test pins exact outputs and the SHA-256 and HMAC
+of representative evidence of all seven types. On the real stack (below),
+the MACs of all 135 effect receipts of the default block, five evidence
+kinds including atomic updates, verify with the original serializer.
+
+**Real-stack scripted battery.** Image built from `d784b6d2` (413 files under
+`poc/`, `deploy/` and `blockchain/did-client` byte-identical to the commit),
+installed as an update of an existing test installation:
+
+| Block | Sessions | Result |
+|---|---|---|
+| Default configuration: S1 ×2, S3, S4 (Account Suspension), REPAIR, FAIL, STOP | 7 | expected outcomes; decision sequences equal to the reference recordings of `a2d551ba` |
+| Optimized configuration: S1, S3, S4, REPAIR, FAIL, STOP | 6 | equal to the reference |
+| No-change probes (`single_file`, `write_set`) and Child revocation during a write-set | 3 | equal to the reference; the revocation probe also shows the agents' Gateway requests against the new staging ref refused |
+| After `down` and `up -d`: S1 | 1 | equal to the reference |
+
+148 of 148 allowed decisions of the default block carry verified presenter,
+credential, issuer and Root; 135 of 135 receipts match their audit records;
+audit trails are 0600 files in 0700 directories with no sequence gap and no
+presentation or file content. One S4 run first failed because a Runner image
+tag had been removed from the test host; with the tag restored to the same
+image it completed and is the run counted above.
+
+**Update of an existing installation.** Configuration files byte-identical
+after the update, all 271 earlier sessions and their audit trails kept and
+readable through the console, repositories unchanged.
+
+Suites: console 116, plan contracts 31, Gateway 288 (285 + 3 opt-in),
+agent runtime 245, Orchestrator runtime 423, Orchestrator 81, Runner 50,
+MCP helpers 42, OPA 52/52, Solidity 24 (now also in CI), Rust as in CI.
+
+**Not established.** Scripted models do not exercise model behaviour; the
+User Search scenario has no scripted equivalent. Real-model acceptance is
+the student's manual sessions.
