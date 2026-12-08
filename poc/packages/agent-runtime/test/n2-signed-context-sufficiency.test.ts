@@ -76,7 +76,7 @@ test("N2 signed Backend D1 sees only importer read/update without exporter autho
  assert.ok(got.write.includes(importer));
  assert.ok(!got.read.includes(exporter));
  assert.ok(!got.write.includes(exporter));
- assert.ok(got.system.includes("Do not guess a type, imported symbol"));
+ assert.ok(got.system.includes("Do not guess a type, interface, imported symbol"));
  assert.ok(got.system.includes("report the limitation"));
 });
 

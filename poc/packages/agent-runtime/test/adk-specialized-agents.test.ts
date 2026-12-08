@@ -676,9 +676,10 @@ test("Signed implementation Tasks include generic type-safety self-review withou
       trustedFilePermissions:rights
     });
     const prompt=built.profile.system_prompt;
-    assert.match(prompt,/known union\/enum literal values/u);
-    assert.match(prompt,/mutually exclusive types/u);
-    assert.match(prompt,/Do not guess a type, imported symbol, or status literal/u);
+    // Same constraints, language-neutral wording.
+    assert.match(prompt,/use only enumeration, union or constant values that the source defines/u);
+    assert.match(prompt,/avoid comparisons that can never be true/u);
+    assert.match(prompt,/Do not guess a type, interface, imported symbol, dependency or constant value/u);
     // Native read+update Tasks are one-shot: the prompt must never invite a
     // re-read after the update (it would be refused and fail the Task).
     assert.match(prompt,/exactly ONCE in this Task/u);

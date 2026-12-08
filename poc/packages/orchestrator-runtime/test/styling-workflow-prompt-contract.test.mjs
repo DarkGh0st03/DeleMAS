@@ -60,7 +60,8 @@ for (const batchWrites of [false, true]) {
     assert.match(text, /User-interface work always ends with a STYLING PASS/u);
     assert.match(text, /delegate one more Frontend Task whose edited file is the signed styling file/u);
     assert.match(text, /with read grants for that styling file, the changed page\/component and one similar existing page or component/u);
-    assert.match(text, /The styling Task edits only that file \(a one-write Task, never part of a write-set\)/u);
+    assert.match(text, batchWrites ? /The styling Task edits only that file \(a one-write Task, never part of a write-set\)/u
+      : /The styling Task edits only that file \(a one-write Task\)/u);
     assert.match(text, /its verified \\?"no change needed\\?" report completes the pass/u);
     assert.match(text, /Do it before the final run_tests, so the tested commit is the styled one/u);
     assert.match(text, /If no separate styling file is signed .* ask for that consistency in the component edit itself/u);
