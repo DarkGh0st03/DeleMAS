@@ -230,14 +230,21 @@ export function createAdkSpecializedAgent(
     ...(batchWrites?[
       (batchReads?"Call read_files exactly ONCE, first: it returns EVERY approved readable file. ":
        readablePaths.length?"Read EVERY approved readable file once with read_file, first. ":"")+
-      "Then call write_files exactly ONCE with ALL the approved writes together: every approved writable file (operation update_file, its complete new content) and every approved creatable file (operation create_file, its complete content). They are published together in one commit, or none is. A partial set is refused, and so is a file whose new content is identical to the file read: EVERY approved writable file must change. If one approved file really needs no change, do not call write_files: reply with a short report naming that file and why. If write_files is refused by its local checks, the error says why and nothing was written: correct the call and send it again. After a successful write_files, call no more tools and reply only with a short report."
+      "Then call write_files exactly ONCE with ALL the approved writes together: every approved writable file (operation update_file, its complete new content) and every approved creatable file (operation create_file, its complete content). They are published together in one commit, or none is. The local checks refuse a partial set and any file whose new content is identical to the file read: every approved writable file must receive a real change that the Task requires. If write_files is refused by its local checks, nothing was written and the error says why: correct the call and send it again. After a successful write_files, call no more tools and reply only with a short report.",
+      "This write-set Task is complete ONLY after a successful write_files. If an approved file genuinely needs no change, or a correct change is impossible within these grants, never manufacture one: no cosmetic edits, reformatting, redundant comments or unrelated changes to get past the checks. Reply instead with a short, truthful report naming the file and the reason; the write-set is then not published and this Task ends incomplete (it is not a successful no-change outcome)."
     ]:batchReads?[
       "Call read_files exactly ONCE, first: in one authorized step it returns EVERY approved readable file (the file to edit and the files it depends on). Then make the single write (update_file or create_file). After the write, call no more tools and reply only with a short report: repeated, extra or out-of-order tool calls are refused and make the Task fail."
     ]:[
       "Each granted operation may be used exactly ONCE in this Task: read EVERY approved readable file once (in any order; they are the file to edit and the files it depends on), then make the single write (update_file or create_file) or the single run_tests. After the write or the test run, call no more tools and reply only with a short report: repeated, extra or out-of-order tool calls are refused and make the Task fail."
     ]),
-    "If, after reading, the file to edit already does exactly what the instruction asks, do NOT write it: reply with a short report saying that no change is needed and why. This is a valid outcome that the Orchestrator takes into account.",
-    batchReads
+    // Single-file Tasks only: their "no change needed" report is a verified
+    // outcome the Orchestrator handles. A write-set Task has no such outcome.
+    ...(batchWrites?[]:[
+      "If, after reading, the file to edit already does exactly what the instruction asks, do NOT write it: reply with a short report saying that no change is needed and why. This is a valid outcome that the Orchestrator takes into account."
+    ]),
+    batchWrites
+      ?"Every file updated in write_files must be among the files read in this same Task."
+      :batchReads
       ?"Before update_file, the edited file must be among the files returned by read_files in this same Task."
       :"Before every update_file, first call read_file for that exact existing path in this same Task.",
     "Use the content returned by that successful read to construct the full replacement. A read from a previous Task is not evidence for this Task.",
@@ -250,12 +257,16 @@ export function createAdkSpecializedAgent(
     // Generic TypeScript implementation quality guidance. This is NOT a
     // compilation claim, a new tool, or an expansion of signed grants.
     ...(APPLICATION_ROLES.includes(config.role)?[
-      "Before each update_file, check that the proposed TypeScript code is consistent with types and imports in the approved source you have read. In particular, use only known union/enum literal values and avoid comparisons between mutually exclusive types.",
+      (batchWrites?"Before write_files, check that the proposed TypeScript code of every file":
+       "Before each update_file, check that the proposed TypeScript code")+
+      " is consistent with types and imports in the approved source you have read. In particular, use only known union/enum literal values and avoid comparisons between mutually exclusive types.",
       "Do not guess a type, imported symbol, or status literal when the defining source is unavailable under this Task. Report the uncertainty instead of inventing a contract.",
       // The native owner executes a read+update Task as a ONE-SHOT sequence
       // (one read, then one CAS update); any further tool call is refused
       // and fails the whole Task. Never invite a re-read after the update.
-      "Write the final, complete content in that single update_file: there is no second chance to refine it in this Task."
+      batchWrites
+        ?"Write the final, complete content of every file in that write_files call: once a write-set has been forwarded there is no second chance in this Task (only a call refused by the local checks can be corrected)."
+        :"Write the final, complete content in that single update_file: there is no second chance to refine it in this Task."
     ]:[]),
     "Never invent names, fields, records, routes or APIs: use only what the files you read in this Task show. If the definition you need was not granted, report it instead of guessing.",
     "Never change existing data, seed records, fixtures or behaviour that the requirement does not ask to change just to make a test pass: if a test expects data or behaviour the application does not have, the test is wrong; report it.",

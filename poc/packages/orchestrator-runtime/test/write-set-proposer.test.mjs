@@ -82,3 +82,26 @@ test("W3 proposer: the generic workflow keeps one edited file per Task unless ba
  assert.match(off.model.prompt,/implement the requirement, one edited file per Task/u);
  assert.doesNotMatch(off.model.prompt,/WRITE-SET|one specialist step per Task/u);
 });
+
+test("Task composition: signed permissions are a ceiling; write-sets only for certain changes; uncertain files get a single-file Task",async()=>{
+ // These tests check the instructions given to the model, not how a real model follows them.
+ const on=config(delegate(writeSet),{batchWrites:true});await new Proposer(on).propose();
+ const ws=on.model.prompt;
+ assert.match(ws,/root_permission_ceiling is the MAXIMUM authority the Engineer signed, not a list of operations to execute/u);
+ assert.match(ws,/never delegate a Task or a write just because its permission was approved/u);
+ assert.match(ws,/files that are only context read_file \(never update_file\)/u);
+ assert.match(ws,/put a file in a write-set only when it certainly needs a change for this step/u);
+ assert.match(ws,/a write-set Task whose specialist finds that one of its files needs no change ends incomplete/u);
+ assert.match(ws,/A file that may already satisfy the requirement \(its change is genuinely uncertain\) gets its own single-file edit Task/u);
+ assert.match(ws,/a legitimate outcome of a single-file edit Task/u);
+ assert.match(ws,/the files that ONE specialist certainly changes or creates for the same step go in ONE write-set Task, 2 to 8 writes; a single edited file, or a file whose change is uncertain, stays a one-write Task/u);
+ assert.match(ws,/a file whose change is uncertain gets its own single-file Task/u);
+ // No remaining rule makes grouping mandatory regardless of certainty.
+ assert.doesNotMatch(ws,/\(all files that ONE specialist changes or creates for the same step go in ONE write-set Task/u);
+ assert.doesNotMatch(ws,/; the files that ONE specialist changes or creates for the same step go in ONE write-set Task/u);
+ // Write-sets off: the ceiling rule applies, the write-set rules do not appear.
+ const off=config(delegate([p("read_file",A),p("update_file",A)]),{batchWrites:false});await new Proposer(off).propose();
+ assert.match(off.model.prompt,/root_permission_ceiling is the MAXIMUM authority/u);
+ assert.doesNotMatch(off.model.prompt,/WRITE-SET|write-set|certainly needs a change/u);
+ assert.match(off.model.prompt,/To change multiple files, emit ONE separately registered and independently verified Task per file/u);
+});

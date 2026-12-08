@@ -158,6 +158,18 @@ async function run(turns:Turn[],mode:GatewayMode={}){
  return out;
 }
 
+// ---------- 0. Valid write-set at the first call ----------
+test("0. valid write-set at the first call -> Task completed, one presentation, one commit",async()=>{
+ const r=await run([[VALID()]]);
+ assert.deepEqual(r.c.routes,["prepare_write_batch","execute","execute"]);
+ assert.equal(r.c.signed.length,1);
+ assert.notEqual(r.head,r.base);
+ assert.equal(r.error,undefined,`Task must complete, got: ${r.error?.message}`);
+ assert.equal(r.ev("adk_task_outcome").length,0);
+ assert.equal(r.ev("adk_role_timing").length,1);
+ assert.deepEqual(r.writeTimings.map(e=>[e.success,e.attempt_consumed]),[[true,true]]);
+});
+
 // ---------- 1. Correct recovery ----------
 for(const [label,refused,reason] of [["duplicate path",DUPLICATE,"write_set_duplicate_path"],
   ["operation not granted",WRONG_OP,"operation_not_granted"]] as const){

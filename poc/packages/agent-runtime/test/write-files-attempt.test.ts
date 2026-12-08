@@ -153,3 +153,23 @@ test("only local refusals before any forwarding carry the recoverable marker", a
     gateway({fail: new ControlledToolError("tool_unavailable", "Gateway write batch prepare is unavailable: timeout", {reason: "upstream_unavailable"})}));
   assert.ok(marked(r3.outcomes).every(m => m === null));
 });
+
+test("unchanged content, then a truthful text report: nothing is forwarded and the refusal stays unrecovered", async () => {
+  const r = await run([[valid("old a", "new b")], "a.ts already does what the Task asks: no change made"],
+    gateway({unchanged: ["old a"]}));
+  assert.equal(r.forwarded.length, 0, "no write-set reaches the Gateway");
+  assert.deepEqual(r.logs.map(l => [l.success, l.reason ?? null, l.attempt_consumed]),
+    [[false, "write_set_unchanged_content", false]]);
+  const failed = (r.outcomes as {payload: {ok: boolean}; localRefusal?: unknown}[]).filter(o => !o.payload.ok);
+  assert.equal(failed.length, 2, "one failed outcome per signed write");
+  assert.ok(failed.every(o => o.localRefusal), "marked recoverable, but no later commit clears it");
+  assert.ok((r.outcomes as {payload: {ok: boolean}}[]).every(o => !o.payload.ok), "no write succeeded");
+  assert.equal(r.model.requests.length, 2);
+});
+
+test("a valid write-set at the first call is forwarded once and ends the run", async () => {
+  const r = await run([[valid()]]);
+  assert.equal(r.forwarded.length, 1);
+  assert.deepEqual(r.logs.map(l => [l.success, l.attempt_consumed]), [[true, true]]);
+  assert.equal(r.model.requests.length, 1);
+});
