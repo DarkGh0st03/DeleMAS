@@ -428,7 +428,7 @@ Console changes:
 No authorization, credential, Gateway, Runner or accountability code
 changed.
 
-| Evidence (`engineer-console/test/provider-retry.test.mjs`, 15 cases) | Result |
+| Evidence (`engineer-console/test/provider-retry.test.mjs`, 13 cases; `orchestrator-runtime/test/provider-retry-reproduction.test.mjs`, 2 cases) | Result |
 |---|---|
 | Classification: only 503 / `UNAVAILABLE` retryable; 429, 401, 403, 400, 404, 500, 504, network and cancellation not | pass |
 | 503 then success; three 503s then success (waits 2, 4, 8 s); four 503s exhausted (original error, 4 attempts) | pass |
@@ -445,8 +445,8 @@ changed.
 Counter-check: with the retry layer removed, the 5 session-stack and
 reproduction cases fail.
 
-Suites: console 117, plan contracts 31, Gateway 283 (280 + 3 opt-in), agent
-runtime 245, Orchestrator runtime 437, Orchestrator 79, Runner 50, MCP
+Suites: console 115, plan contracts 31, Gateway 283 (280 + 3 opt-in), agent
+runtime 245, Orchestrator runtime 439, Orchestrator 79, Runner 50, MCP
 helpers 42, OPA 52/52.
 
 **Not established.** How often Gemini returns 503, and whether three retries
