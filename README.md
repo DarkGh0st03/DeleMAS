@@ -1,203 +1,250 @@
-# DeleMAS: A Novel Framework for Delegated Authorization and AI Agent Interoperability in Cloud Software Engineering Workflows
+# DeleMAS
 
-Proof of concept for a Master's thesis in Computer Engineering (University of
-Salerno).
+**Delegated Authorization and AI Agent Interoperability in Cloud Software Engineering Workflows**
 
-The thesis studies **delegated authorization**: how a human can hand a bounded
-part of their authority to software agents, how that authority can be passed
-on further (transitive delegation) while only ever shrinking, and how every
-use of it can be verified before a protected resource is touched. The
-delegation mechanism is built on **Delegation Credentials whose permissions are
-encoded in a cryptographic accumulator**. A team of AI agents changing a Git
-repository is the realistic scenario used to show the mechanism at work.
+[![Tests](https://github.com/DarkGh0st03/DeleMAS/actions/workflows/tests.yml/badge.svg)](https://github.com/DarkGh0st03/DeleMAS/actions/workflows/tests.yml)
 
-> **Name, history and provenance.** DeleMAS is the name of the framework in
-> the thesis. Until 3 December 2026 the project was developed in the repository
-> `DarkGh0st03/delegation`, which is now a **private archive**: it keeps the
-> full development history, the experimental branches, pull requests and CI
-> runs, and is not accessible to external readers. This repository starts from
-> the same content as that archive at commit `01591cf6` (here `72959e1c`).
->
-> The core Rust library in `src/` (crate `delegation`) was not written from
-> scratch for this thesis: it originates from a pre-existing research
-> implementation of accumulator-based Delegation Credentials, imported into the
-> archive as a single commit on 25 August 2026, and was then adapted and
-> extended for the thesis (structured permission model, hierarchical scopes,
-> public verification artifacts). The Rust services in `services/`, the
-> multi-agent proof of concept in `poc/` and the trust-layer client in
-> `blockchain/did-client/` were developed for the thesis.
+DeleMAS is a research framework for delegated authorization in multi-agent
+systems. A human approves a bounded set of permissions. AI agents can
+delegate parts of that authority to other agents, and the authority can only
+narrow along the way. Every operation is verified independently of the agents
+before it reaches a protected resource.
 
-> **Status:** research prototype. It runs entirely on your machine with Docker
-> and is meant to be studied, run and verified, not deployed in production.
+The framework is demonstrated in a software-engineering setting. A team of AI
+agents implements a requirement in a Git repository, tests it and opens a
+Draft Pull Request, and each agent holds only the authority its current Task
+needs.
 
----
+DeleMAS was developed in the context of a Master's thesis in Computer
+Engineering at the University of Salerno. It is a **research prototype**,
+intended to be studied, run and evaluated, not deployed in production.
 
-## Contents
-
-- [The delegation mechanism](#the-delegation-mechanism)
-- [The scenario: a team of AI agents on a repository](#the-scenario-a-team-of-ai-agents-on-a-repository)
-- [How a session works](#how-a-session-works)
+- [Motivation](#motivation)
+- [Key features](#key-features)
 - [Architecture](#architecture)
+- [Execution workflow](#execution-workflow)
+- [Technology stack](#technology-stack)
 - [Getting started](#getting-started)
-- [Using the console](#using-the-console)
-- [Running the tests](#running-the-tests)
-- [Repository layout](#repository-layout)
-- [Limitations](#limitations)
+- [Usage](#usage)
+- [Documentation](#documentation)
+- [Research status and limitations](#research-status-and-limitations)
+- [Acknowledgments and attribution](#acknowledgments-and-attribution)
 
----
+## Motivation
 
-## The delegation mechanism
+AI agents increasingly read code, change it, run tests and open pull requests.
+To do so they need authority over real resources. Typically an agent receives
+a broad credential, such as an API token or a service account, and unrestricted
+access to its tools. That approach has three problems:
 
-The core of the project is a Rust library (`src/`) that implements decentralized,
-transitive delegation on top of W3C Verifiable Credentials. It derives from an
-existing open-source research prototype of the Delegation Credential protocol,
-adapted and extended for this work.
+- **Over-privilege.** A mistaken or manipulated agent, for example one
+  following instructions injected into repository content, can use everything
+  the credential allows.
+- **Opaque delegation.** When an agent hands work to another agent, the
+  credential is shared or copied. Nothing bounds what the second agent may do
+  or records on whose behalf it acts.
+- **Weak verification and accountability.** The resource sees a valid token.
+  It cannot check that a specific operation by a specific agent was approved
+  by a human.
 
-| Concept | What it does |
-| --- | --- |
-| **Delegation Credential (DC)** | A Verifiable Credential in which a delegator grants permissions to a delegatee. A permission is an *operation* on a *resource URI* (e.g. `update_file` on one file of a branch). |
-| **Cryptographic accumulator** | All the permissions of a DC (at most 128) and one metadata element are folded into one constant-size accumulator value (positive VB accumulator on BN254) that starts from a secret random value chosen for each credential. For each permission the delegatee holds a **witness** that proves membership. |
-| **Issuer authentication** | The issuer signs (Ed25519, its DID key) a commitment to the accumulator value, its identity, the credential identifier, the accumulator material version and the parent credential, so only the issuer can create valid evidence. |
-| **Selective disclosure** | To use one permission, the delegatee presents only that permission and its witness. Without the holder's cooperation the verifier learns neither the other permissions nor how many there are; presentations of the same credential remain linkable. |
-| **Hierarchy and attenuation** | Each DC records its place in the chain, and its issuer signature binds the digest of the parent's signed commitment, so a presentation verifies only with its actual issuance chain. A delegatee can re-delegate only permissions it actually holds, with the same operation, so authority can only narrow from Root to leaf. Directory scopes let a parent grant a folder and a child receive one file in it. The verifier also enforces a trusted maximum delegation depth. |
-| **Verifiable Presentation (VP)** | Signed by the holder and bound to a single request (a challenge issued by the verifier), so it cannot be replayed. A VP can prove several permissions at once, all checked together. |
-| **Revocation** | Credential status follows the W3C **Bitstring Status List**. The list is published off-chain and anchored on-chain, so revoking a Root immediately invalidates everything derived from it. |
-| **Trust layer** | Identities are `did:ethr` DIDs (ERC-1056). An enterprise trust registry and an issuer registry on an EVM chain hold trust anchors, accumulator-material commitments and status-list anchors. Credentials, permissions and witnesses stay off-chain. |
+Agent protocols such as A2A and MCP provide **interoperability**: how agents
+exchange tasks and call tools. They do not define **delegated
+authorization**: who granted which rights, how those rights shrink when work
+is delegated again, and how each request is verified. DeleMAS keeps these
+concerns separate:
 
-The construction, its issuance and verification algorithms and its security
-assumptions are specified in
+- A2A carries the work.
+- Delegation Credentials carry the authority.
+- A gateway verifies that authority on every request.
+
+## Key features
+
+- **Human-approved authority.**
+  - An agent proposes the permissions a requirement needs.
+  - The Engineer can only remove entries before signing.
+  - The signature also covers the repository's test profile.
+  - The resulting Root credential carries exactly the approved authority.
+- **Transitive delegation with attenuation.**
+  - Permissions are `operation` on `resource` pairs with hierarchical scopes:
+    a directory grant can be narrowed to a single file.
+  - A delegatee can re-delegate only permissions it holds, so authority
+    only narrows.
+  - A trusted depth policy fixes where each role may appear in a delegation
+    chain.
+- **Accumulator-based Delegation Credentials.**
+  - A credential's permissions and one metadata element are encoded in a
+    constant-size cryptographic accumulator.
+  - The issuer signs a commitment to the accumulator value that also binds
+    the parent credential. A credential therefore verifies only within its
+    actual issuance chain.
+- **Selective disclosure.**
+  - The holder reveals only the permissions an operation uses.
+  - Under the mechanism's assumptions, the verifier learns neither the
+    undisclosed permissions nor their number (cardinality hiding).
+  - Presentations of the same credential are **linkable**: DeleMAS does not
+    provide unlinkability.
+- **Request-bound presentations.** The agent's wallet signs a Verifiable
+  Presentation bound to a single-use challenge for one specific request. The
+  verifier checks that holder signature and, separately, the issuer signature
+  of every credential in the chain. Replayed or mismatched presentations are
+  refused.
+- **Revocation.**
+  - Credentials use W3C Bitstring Status Lists, anchored on an EVM chain.
+  - Each verification checks the status of the credential and all its
+    ancestors against the currently anchored list. A revocation therefore
+    takes effect for every verification made after the issuer publishes
+    and anchors the updated list.
+- **Independent enforcement.** For every operation:
+  - a native Rust verifier checks the whole credential chain;
+  - the Gateway checks that the request matches the delegated Task;
+  - Open Policy Agent applies the repository policy.
+
+  All three must allow the operation.
+- **Dynamic specialist selection.** An Orchestrator splits the work into Tasks
+  and assigns each one to a specialist role:
+  - Backend, Frontend, Documentation, Data, DevOps or Test.
+  - Only the roles the work needs take part.
+  - Each Task gets a short-lived Child credential with only that Task's
+    permissions.
+- **Accountability.** Before any effect, the Gateway durably records who acted
+  and on what authority (presenter, credential, issuer, Root), and what was
+  requested. It also records outcomes, refusals and replays.
+- **Independently verified tests.**
+  - A separate Runner executes the Engineer-approved test commands on the
+    exact commit and returns authenticated results.
+  - A Draft Pull Request requires a pass on the latest commit.
+  - A pass shows that the approved test profile succeeds. It does not prove
+    that the change is functionally correct.
+
+The credential mechanism, its algorithms and its security arguments, which
+are proof sketches under stated assumptions, are specified in
 [`docs/DELEGATION_CREDENTIAL_MECHANISM.md`](docs/DELEGATION_CREDENTIAL_MECHANISM.md).
-
-In this proof of concept the chain looks like this:
-
-```text
-Software Engineer ──Root DC──▶ Orchestrator ──Child DC──▶ Specialist agent
-   (signs the scope)            (one per Task, narrower)        │
-                                                                ▼ VP bound to the request
-                                    Gateway: Rust verification of the chain + OPA policy
-                                                                │ allow
-                                                                ▼
-                                                  Git repository / test runner
-```
-
----
-
-## The scenario: a team of AI agents on a repository
-
-AI agents are entering enterprise software engineering: they read code, change
-it, run tests and open pull requests. When several agents collaborate on the
-same project, each one should hold **only the authority its current task
-needs**, and that authority should be verifiable independently of the agents
-themselves.
-
-The scenario reproduces this setting:
-
-- a **Software Engineer** uses a web console to choose a repository and
-  describe a requirement in natural language;
-- an **Orchestrator** agent analyses the repository, proposes the permissions
-  the work needs and, once the Engineer has approved and signed them, splits
-  the work into Tasks;
-- **specialist agents** carry out the Tasks, each with its own identity,
-  wallet and Child credential;
-- every operation goes through a **Cloud Access Gateway**, which verifies the
-  credential chain in Rust and asks **Open Policy Agent** for a policy
-  decision before touching the repository;
-- the result is a **Draft Pull Request**. Merging stays a human decision.
-
-| Agent | Works on |
-| --- | --- |
-| Orchestrator | Plans the work, creates the branch and Tasks, issues Child credentials, opens the Draft PR |
-| Backend | Server-side code, APIs, shared contracts |
-| Frontend | User interface code and styles |
-| Documentation | README and documentation |
-| Data | Seed data, schemas, migrations |
-| DevOps | Dockerfile and build configuration |
-| Test | The project's test sources; the only role that may run the tests |
-
-The agents use Google ADK with Gemini models and talk to each other over the
-A2A protocol. A2A carries the work; the credentials carry the authority, and
-the two are verified separately.
-
----
-
-## How a session works
-
-1. **Planning (read-only).** The Engineer's key issues a *preliminary Root*
-   that only allows reading the repository. The Orchestrator reads the code
-   through the Gateway and proposes a list of permissions.
-2. **Approval.** The Engineer reviews the proposal and can only **remove**
-   permissions, never add them. Signing (Ed25519, unlocked by the Engineer's
-   password) also binds the repository's **test profile**: the commands that
-   define what "the tests pass" means.
-3. **Execution.** The preliminary Root is revoked and an *operational Root*
-   with exactly the signed permissions is issued. The Orchestrator delegates
-   one Task at a time with a Child DC holding only that Task's permissions
-   (up to 15 reads and one write). Every operation is a VP checked by the
-   Gateway: Rust verification, status check, OPA decision, then execution.
-4. **Tests.** The Test agent writes tests for the new behaviour and asks for a
-   test run. An isolated runner executes the signed test profile on the exact
-   commit. When a test fails, the Orchestrator uses the reported errors to
-   assign a repair, within the same signed permissions.
-5. **Draft PR.** Only after every phase of the test profile passes on the
-   final commit does the Orchestrator open a Draft PR. The Root is then
-   revoked. The Engineer can preview the PR branch as a running application,
-   then merge it in Git; after the merge, the new `main` is deployed to a local
-   staging environment.
-
----
 
 ## Architecture
 
-Everything runs locally with Docker Compose:
+```mermaid
+flowchart LR
+  eng(["Software Engineer<br/>Engineer Console"])
 
-| Service | Role | Address |
-| --- | --- | --- |
-| `app` | DeleMAS Engineer console; for each session it starts the Gateway, the Orchestrator, the specialist agents and their wallets | http://127.0.0.1:8700 |
-| `gitea` | Git server holding the repositories the agents work on | http://127.0.0.1:3000 |
-| `opa` | Open Policy Agent, per-repository policy | http://127.0.0.1:8181 |
-| `anvil` | Local EVM chain for the trust layer (DIDs, registries) | http://127.0.0.1:8545 |
-| `runner` | Runs a repository's tests in throw-away containers | internal only |
-| `staging` | Builds and serves merged `main` and Draft PR previews in isolated containers | apps on 127.0.0.1:8801+, previews on 127.0.0.1:8901+ |
-| `setup`, `gitea-users`, `gitea-bootstrap`, `trust-bootstrap` | One-off preparation: private configuration, accounts and tokens, on-chain contracts | exit when done |
+  subgraph models["Untrusted: model reasoning and output"]
+    llm["Gemini API<br/>external provider"]
+    omodel["Orchestrator model<br/>proposes Tasks"]
+    agents["Specialist agents<br/>Google ADK"]
+  end
 
-All ports are bound to `127.0.0.1` and are not reachable from other machines.
+  subgraph owner["Trusted owner: deterministic orchestration and enforcement"]
+    core["Engineer core<br/>Root issuance and revocation"]
+    control["Orchestration control<br/>validates proposals, delegates Tasks"]
+    wallets["Role wallets<br/>Child issuance, presentation signing"]
+    gw["Cloud Access Gateway<br/>Rust verifier, Task binding, audit trail"]
+  end
 
-Main design choices:
+  subgraph trustsvc["Trusted services"]
+    opa["Open Policy Agent<br/>repository policy"]
+    chain[("EVM registries<br/>DIDs, trust anchors, status lists")]
+    runner["Test Runner<br/>authenticated results"]
+  end
 
-- **Models propose, the delegation system decides.** Model output is
-  validated and treated as a proposal; authority comes only from the
-  Engineer's signature and flows down the credential chain.
-- **One wallet per role.** The Orchestrator and each specialist have their own
-  wallet process that holds only that role's signing key (its public key is
-  published on-chain). A wallet refuses a credential that was not delegated
-  to its identity.
-- **Two independent checks.** An operation needs a permission in the verified
-  chain *and* an OPA allow decision. Repository policy (protected branches,
-  paths agents may not modify, Draft PR allowed) is data edited by the
-  Engineer, not code.
-- **Repository content is data, not authority.** Files, logs and test output
-  can guide the agents but never grant permissions.
+  gitea[("Gitea<br/>protected repositories")]
 
-The framework as a whole (layers, authorization path, configuration,
-assumptions) is summarized in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md);
-accountability of every Gateway decision in
-[`docs/ACCOUNTABILITY.md`](docs/ACCOUNTABILITY.md). Design decisions are
-recorded in [`docs/ARCHITECTURE_DECISIONS.md`](docs/ARCHITECTURE_DECISIONS.md).
+  eng -->|"requirement, signed approval"| core
+  core -->|"Root credential"| control
+  omodel -.->|"proposed Task"| control
+  control -->|"A2A: Task and Child credential"| agents
+  control -.->|"MCP: issue Child"| wallets
+  agents -.->|"MCP: sign presentation"| wallets
+  agents -->|"operation and presentation"| gw
+  control -->|"own operations"| gw
+  gw -->|"policy query"| opa
+  gw -->|"keys, anchors, status"| chain
+  gw -->|"allowed effect"| gitea
+  gw -->|"allowed test run"| runner
+  runner -->|"reads the tested commit"| gitea
+  omodel <-->|"prompts and responses"| llm
+  agents <-->|"prompts and responses"| llm
+```
 
----
+The diagram shows **logical** trust boundaries. Model output is treated only
+as a proposal: Tasks, tool calls and file contents become effects only after
+the trusted components validate them against the signed approval, the
+verified credential chain and the policy. Repository content and test output
+are data and never grant authority.
+
+The process layout is different. The console, Engineer core, orchestration
+control, Gateway and agent runtimes share one Node.js process in the `app`
+container. The role wallets are separate processes in the same container.
+OPA, Gitea, the EVM chain and the Runner are separate containers. The Runner
+executes each test run in a throw-away container. The Gateway's checks do
+not depend on that layout, but the prototype does not isolate the agent
+runtimes from the owner components at process level.
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the authorization path
+of a single operation.
+
+## Execution workflow
+
+1. **Requirement.** The Engineer selects a repository and describes the change
+   in natural language.
+2. **Read-only planning.** A preliminary Root allows only reading the
+   repository at a pinned revision. The Orchestrator reads relevant files
+   through the Gateway and proposes the permissions the work needs.
+3. **Human approval.** The Engineer reviews the proposal, removes anything
+   unnecessary and signs the permissions together with the test profile. The
+   preliminary Root is revoked and an operational Root with exactly the signed
+   permissions is issued.
+4. **Delegation.** The Orchestrator decides one Task at a time, chooses the
+   specialist and issues a Child credential with that Task's permissions
+   only. A Task holds a bounded number of permissions. Several files changed
+   by the same specialist can be published as one atomic write-set. The
+   signed permissions are a ceiling, not a list of operations to perform.
+5. **Verified execution.** Every read, write, branch creation and test run
+   passes the Gateway checks before it takes effect.
+6. **Testing and recovery.** The Test specialist writes tests for the new
+   behaviour, and the Runner executes the signed test profile. Failures are
+   repaired within the same signed permissions and a bounded number of
+   attempts; beyond that, the session stops without a pull request.
+7. **Draft Pull Request.** After a pass on the latest commit, the Orchestrator
+   opens a Draft Pull Request and the operational Root is revoked.
+8. **Human review and merge.** The Engineer reviews the Draft PR, optionally
+   with a running preview, and decides whether to merge.
+
+The Engineer can stop a session at any time, which revokes its Root.
+
+## Technology stack
+
+| Area | Technologies |
+|---|---|
+| Delegation core | Rust: W3C Verifiable Credentials, pairing-based accumulators on BN254 (`arkworks`, `vb_accumulator`), Ed25519 |
+| Trust layer | Solidity contracts on a local EVM chain (Foundry, Anvil), `did:ethr` (ERC-1056), W3C Bitstring Status List |
+| Gateway, Orchestrator, console | Node.js 22 and TypeScript, native Rust modules through N-API |
+| Agents | Google Agent Development Kit with Gemini; A2A between Orchestrator and specialists; MCP for wallet workers |
+| Policy and resources | Open Policy Agent (Rego), Gitea, Docker-based test Runner |
+| Deployment | Docker Compose |
 
 ## Getting started
 
-### Requirements
+### Data leaving your machine
 
-| Requirement | Notes |
-| --- | --- |
-| **Docker** with Compose v2 (`docker compose`) | Linux: Docker Engine. Windows: Docker Desktop with the WSL 2 backend. macOS: Docker Desktop. Nothing else needs to be installed on the host: Rust, Node.js, Foundry and OPA are built or pulled inside the images. |
-| **Git** | To clone this repository. |
-| **A GitHub account** | The console imports repositories **only** from the account set in `.env`. Public repositories need no token. |
-| **A Gemini API key** | Sessions use Gemini (default `gemini-3.8-flash`). Calls are **paid**; each session is capped by call and token limits, but set a spending limit in your Google project as well. |
-| **Free local ports** | 3000, 8181, 8545, 8700, and 8801+ / 8901+ for the staged apps. |
-| **Disk space and time** | The first build downloads the base images and compiles the Rust modules: allow several minutes and a few GB of disk space. |
+DeleMAS is deployed locally, but it is not an offline system.
+
+- **Real-model sessions** send prompts to the Gemini API. The prompts include
+  the requirement and relevant repository content, such as file contents,
+  test failures and compiler messages.
+- **Costs.** Gemini calls may incur costs on your Google account. Per-session
+  call and token limits are not monetary limits, so set a spending limit in
+  your Google project too.
+- **GitHub** is contacted to list and import repositories.
+- **Scripted sessions** make no model calls.
+
+### Prerequisites
+
+- Docker with Compose v2. On Windows, use Docker Desktop with the WSL 2
+  backend. Everything else is built inside the images.
+- Git, and a GitHub account to import repositories from.
+- A Gemini API key, for real-model sessions only.
+- Free local ports 3000, 8181, 8545 and 8700, plus 8801+ and 8901+ for staged
+  applications. All ports are bound to `127.0.0.1`.
+- Several minutes and a few GB of disk for the first build.
 
 ### 1. Clone and configure
 
@@ -207,50 +254,41 @@ cd DeleMAS
 cp .env.example .env
 ```
 
-Edit `.env` (it is ignored by Git):
+Edit `.env`. It is ignored by Git; keep it private.
 
-| Variable | Required | Meaning |
-| --- | --- | --- |
-| `ENGINEER_PASSWORD` | yes | Password of the console user (at least 8 characters). It also unlocks the Engineer's signing key. |
-| `ENGINEER_USERNAME` | no | Console user name, `engineer` by default. |
-| `GITHUB_OWNER` | yes | Your GitHub user name: the only account repositories can be imported from. |
-| `GITHUB_TOKEN` | no | Read-only fine-grained token ("Contents: read"), only for private repositories. |
-| `GEMINI_API_KEY` | yes, to run sessions | Your Gemini API key. It reaches only the `app` service, never the agents. |
-| `GEMINI_MODEL` | no | `gemini-3.8-flash` by default. |
-| `INITIAL_REPOSITORY_URL`, `INITIAL_REPOSITORY_SHA` | no | A public GitHub repository imported **once**, when the installation is created, optionally pinned to a commit. Read only at the first start (later changes are ignored); a failed import does not stop the console; once deleted from the console it is not recreated. See [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md#repository-iniziale-facoltativa). |
+| Variable | Purpose |
+|---|---|
+| `ENGINEER_PASSWORD` | Required. Console password (at least 8 characters); it also unlocks the Engineer's signing key. `ENGINEER_USERNAME` defaults to `engineer`. |
+| `GITHUB_OWNER` | Required. The only GitHub account repositories are imported from. `GITHUB_TOKEN` (read-only) is needed only for its private repositories. |
+| `GEMINI_API_KEY` | Required for real-model sessions. Only the `app` service receives it, and only its model clients use it; DeleMAS never places it in prompts, tool arguments, A2A messages or credentials. `GEMINI_MODEL` defaults to `gemini-3.8-flash`. |
+| `INITIAL_REPOSITORY_URL` | Optional. A public GitHub repository, optionally pinned with `INITIAL_REPOSITORY_SHA`. It is imported once, when the installation is first created. Later changes are ignored, a failed import does not block startup, and a repository deleted from the console is not recreated. |
 
 ### 2. Start
 
 ```bash
 docker compose up -d --build
-```
-
-Check that the preparation services finished (`Exited (0)`) and the others are
-running:
-
-```bash
 docker compose ps -a
 ```
 
-**Free scripted sessions (optional, no AI, no cost).** The default
-deployment offers only real-model sessions. To also offer "Simulated (no AI)"
-sessions, which run the whole authorization path with deterministic scripted
-agents, start with the opt-in override:
+The preparation services (`setup`, `gitea-users`, `gitea-bootstrap`,
+`trust-bootstrap`) should show `Exited (0)`. The other services should be
+running.
+
+To also enable free **scripted sessions**, add the override file. Then repeat
+the same `-f` options on every later `docker compose` command:
 
 ```bash
 docker compose -f compose.yaml -f deploy/compose.scripted.yaml up -d --build
 ```
 
-Use the same `-f` options for every later `docker compose` command (`ps`,
-`logs`, `down`).
+<details>
+<summary>Behind a TLS-intercepting proxy</summary>
 
-**Behind a TLS-intercepting proxy.** If the build fails with certificate
-errors (`SELF_SIGNED_CERT_IN_CHAIN`, `unable to get local issuer
-certificate`), the network inspects TLS traffic. The image build accepts the
-proxy's CA bundle as the optional build secret `extra_ca`. Copy the bundle
-to `proxy-ca.pem` in the repository root and create `ca-override.yaml` next
-to it (both names are ignored by Git; the images never copy root-level
-files):
+If the build fails with certificate errors (`SELF_SIGNED_CERT_IN_CHAIN`),
+pass the proxy's CA bundle as the optional build secret `extra_ca`:
+
+1. Copy the bundle to `proxy-ca.pem` in the repository root.
+2. Create `ca-override.yaml` with the content below. Git ignores both files.
 
 ```yaml
 services:
@@ -260,145 +298,161 @@ secrets:
   extra_ca: {file: ./proxy-ca.pem}
 ```
 
-`docker compose -f compose.yaml -f ca-override.yaml up -d --build` (add
-`-f deploy/compose.scripted.yaml` for scripted sessions). With a CA file
-outside the repository, Compose asks to grant read access to it (or, without
-a terminal, fails with "additional privileges requested"). The CA is used
-only by the build: importing from GitHub still needs a network where the
-containers reach GitHub without TLS interception.
+3. Start with `docker compose -f compose.yaml -f ca-override.yaml up -d --build`.
+
+The CA is used only by the build. Importing from GitHub still requires
+container access to GitHub without TLS interception.
+
+</details>
 
 ### 3. Open the console
 
-Go to **http://127.0.0.1:8700** and sign in with `engineer` and your password.
-The gear icon shows the state of every component; start a session when it is
-green.
+Open **http://127.0.0.1:8700** and sign in. The status panel (gear icon) shows
+when all components are ready.
 
-### Stop, restart, reset
+### Stop, restart and update
 
-| Command | Effect |
-| --- | --- |
-| `docker compose down` then `docker compose up -d` | Correct restart. The local chain starts empty at every start and identities are registered again, so always restart the whole stack. |
-| `docker compose down` | Stops everything, keeps the data. |
-| `docker compose down -v` | Deletes everything, including repositories, keys and configuration. |
-| `docker compose logs -f app` | Console and session logs (`staging`, `runner` for the other services). |
+The local EVM chain starts empty at every start, and identities are registered
+again. Always stop and start the whole stack. Repositories, keys,
+configuration and session records persist in Docker volumes. Sessions that
+were running are not resumed.
 
-A step-by-step guide in Italian, with troubleshooting, is in
-[`docs/LOCAL_SETUP.md`](docs/LOCAL_SETUP.md).
+| Action | Commands |
+|---|---|
+| Restart | `docker compose down`, then `docker compose up -d` |
+| Update | `git pull --ff-only`, `docker compose down`, then `docker compose up -d --build` |
+| Logs | `docker compose logs -f app` |
+| Delete everything | `docker compose down -v` removes all data, including repositories and keys |
 
----
-
-## Using the console
-
-1. **Import a repository** from your GitHub account. To try the demo
-   projects, fork one of them into your account first:
-   - [delemas-demo-iam-console](https://github.com/DarkGh0st03/delemas-demo-iam-console), a small
-     identity-management web app (backend, frontend, end-to-end tests);
-   - [delemas-demo-campus-library](https://github.com/DarkGh0st03/delemas-demo-campus-library), a web app
-     with data, documentation and a Dockerfile, which involves all six
-     specialists;
-   - [delemas-demo-unit-convert](https://github.com/DarkGh0st03/delemas-demo-unit-convert), a library
-     without a user interface.
-2. **Configure the policy and the test profile** ("Configure policy"):
-   protected branches, paths the agents may not modify, Draft PR allowed, and
-   the test profile (Docker image, ordered test phases, test folders). A
-   repository can declare its own profile in `.github/test-profile.json`;
-   otherwise an npm template (`npm ci`, `npm test`) is proposed.
-3. **Publish the app** (optional). The console detects whether the repository
-   has a web interface and proposes how to build and start it. After every
-   merge the staging service deploys the new `main`, opened with "Open app".
-4. **Write the requirement** and send it. Follow the session live: Planning,
-   approval dialog, Tasks and Gateway decisions, test runs, Draft PR.
-5. **Review** the Draft PR in Gitea (http://127.0.0.1:3000) and its running
-   preview, then decide whether to merge. The repositories are private; the
-   local Gitea administrator login is generated at first start and shown by
-   `docker compose exec app sh -c 'grep -E "^GITEA_ADMIN_(USER|PASSWORD)=" /config/local.env'`
-   (keep it on your computer).
-
-A step-by-step acceptance test, with expected outcomes and a checklist, is in
+More detail and troubleshooting are in [`docs/LOCAL_SETUP.md`](docs/LOCAL_SETUP.md)
+(Italian). A step-by-step acceptance test is in
 [`docs/ACCEPTANCE_TESTING.md`](docs/ACCEPTANCE_TESTING.md).
 
-The session page shows two diagnostic tables side by side: **Gemini calls**
-(what the models proposed, with tokens and timings) and **Gateway decisions**
-(what was actually allowed or denied, and why).
+## Usage
 
-If Gemini answers a request with HTTP 503 UNAVAILABLE (temporary overload),
-that same request is sent again after 2, 4 and 8 seconds, within the call's
-limits. Each retry appears in the activity log. Nothing else is repeated:
-tool calls, Gateway operations, commits, credentials, test runs and pull
-requests. Other provider errors (quota, key, invalid request) are not
-retried. If the provider still fails, the session stops and the console names
-the provider failure as the cause. Details:
-[`docs/POC_LIMITATIONS.md`](docs/POC_LIMITATIONS.md#model-provider).
+1. **Import a repository** from your GitHub account. To try the demonstration
+   projects, fork one first:
+   - [delemas-demo-iam-console](https://github.com/DarkGh0st03/delemas-demo-iam-console): web application with a backend, a frontend and tests;
+   - [delemas-demo-campus-library](https://github.com/DarkGh0st03/delemas-demo-campus-library): web application with data, documentation and a Dockerfile;
+   - [delemas-demo-unit-convert](https://github.com/DarkGh0st03/delemas-demo-unit-convert): library without a user interface.
+2. **Configure the policy and the test profile** ("Configure policy").
+   - The policy sets protected branches, paths agents may not modify and
+     Draft-only pull requests.
+   - The test profile sets the Docker image and the test commands. A
+     repository may supply its own profile in `.github/test-profile.json`.
+3. **Submit a requirement** and choose the mode:
+   - **Gemini** uses real models.
+   - **Simulated (no AI)**, available with the scripted override, runs the
+     same authorization, Gateway, policy, Runner and pull-request path with
+     deterministic agents at no cost.
+4. **Review and sign the permissions.**
+5. **Follow the execution.** The session page shows the Tasks, every Gateway
+   decision with its reason, the model calls and the test runs.
+6. **Review the Draft Pull Request** in Gitea at http://127.0.0.1:3000, with
+   an optional running preview, and decide whether to merge. To read the
+   local Gitea administrator login:
 
----
+   ```bash
+   docker compose exec app sh -c 'grep -E "^GITEA_ADMIN_(USER|PASSWORD)=" /config/local.env'
+   ```
 
-## Running the tests
+**Provider failures.** DeleMAS retries a model request only after an
+eligible transient error (HTTP 503 `UNAVAILABLE`), and only when the failed
+attempt returned no response. The retry waits briefly, stays within the
+call's time and usage budget, and stops at once if the session is stopped.
+A partially received response is never re-sent. Tool calls, repository
+changes, credentials, test runs and pull requests are never repeated. Other
+provider errors stop the session, and the console reports the provider as
+the cause.
 
-The unit tests make no paid model calls. With Node.js 22 and Rust installed
-locally:
+## Documentation
 
-```bash
-npm --prefix poc ci --ignore-scripts --no-audit --no-fund
-npm --prefix poc run console:test
-npm --prefix poc run gateway:test
-npm --prefix poc run agent-runtime:test
-npm --prefix poc run orchestrator-runtime:test
-npm --prefix poc run orchestrator:test
-npm --prefix poc run plan-contracts:test
-npm --prefix poc run runner:test
-npm --prefix poc run mcp-shared:test
-npm --prefix poc run opa:test
-cargo test --locked --lib
-cargo check --locked --examples
-cargo test --locked --manifest-path services/delemas-adapter/Cargo.toml
-cargo test --locked --manifest-path services/delemas-core-node/Cargo.toml
-cargo test --locked --manifest-path services/delemas-engineer-node/Cargo.toml
-```
+| Document | Content |
+|---|---|
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers, authorization path, configuration, security assumptions |
+| [`docs/DELEGATION_CREDENTIAL_MECHANISM.md`](docs/DELEGATION_CREDENTIAL_MECHANISM.md) | Credential representation, accumulator, issuer commitment, algorithms, revocation, security analysis |
+| [`docs/DELEGATION_DEPTH_POLICY.md`](docs/DELEGATION_DEPTH_POLICY.md) | Trusted delegation-depth policy |
+| [`docs/ACCOUNTABILITY.md`](docs/ACCOUNTABILITY.md) | Attribution of Gateway decisions and the audit trail |
+| [`docs/VALIDATION.md`](docs/VALIDATION.md) | Test suites, security regressions, CI, benchmarks, end-to-end sessions, commands to run the tests |
+| [`docs/POC_LIMITATIONS.md`](docs/POC_LIMITATIONS.md) | Limitations of the current implementation and deployment |
+| [`docs/OPTIMIZATIONS.md`](docs/OPTIMIZATIONS.md) | Optional performance modes |
+| [`docs/LOCAL_SETUP.md`](docs/LOCAL_SETUP.md) | Detailed setup and troubleshooting (Italian) |
+| [`docs/ACCEPTANCE_TESTING.md`](docs/ACCEPTANCE_TESTING.md) | Step-by-step acceptance test |
 
-The same tests run in CI on every push (`.github/workflows/tests.yml`),
-including a mandatory job for the Rust crates and the cryptographic security
-regressions. Test coverage, benchmarks and validation results:
-[`docs/VALIDATION.md`](docs/VALIDATION.md).
+The test suites run in CI on every push
+([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). The full
+documentation index is [`docs/README.md`](docs/README.md).
 
----
+## Research status and limitations
 
-## Repository layout
+DeleMAS demonstrates the delegation mechanism and the architecture end to
+end. It is not a hardened product.
 
-| Path | Content |
-| --- | --- |
-| `src/` | Rust delegation core: Delegation Credentials, accumulators, presentations, verification, status lists, trust resolution |
-| `services/` | Native Rust modules for the Engineer (issuance, revocation), the Gateway (verification) and the role wallets |
-| `blockchain/` | Trust-layer contracts (DID registry, enterprise trust registry, issuer registry) |
-| `poc/engineer-console/` | DeleMAS Engineer console: web UI, sessions, policy and test profile, staging |
-| `poc/apps/orchestrator/` | Planning, signed review and the assembly of an execution |
-| `poc/packages/orchestrator-runtime/` | Orchestrator Task decisions |
-| `poc/packages/agent-runtime/` | Specialist agents (Google ADK, A2A) |
-| `poc/packages/plan-contracts/` | Shared contracts: agent roles, test profile, permissions |
-| `poc/apps/gateway/` | Cloud Access Gateway |
-| `poc/opa/` | OPA policy (Rego) |
-| `poc/apps/test-runner-controller/`, `deploy/runner/` | Test runner |
-| `deploy/staging/` | Staging and Draft PR previews |
-| `compose.yaml`, `deploy/Dockerfile` | Local deployment |
-| `docs/` | Documentation index ([`docs/README.md`](docs/README.md)): architecture, Delegation Credential mechanism, depth policy, accountability, validation, local setup; historical records |
+**Mechanism.**
+- The security arguments are proof sketches, not complete formal proofs.
+- They rely on standard cryptographic assumptions, on honest issuers and
+  registries, and on verifiers that issue fresh challenges.
+- Presentations are linkable.
+- See §7 and §9 of the
+  [mechanism specification](docs/DELEGATION_CREDENTIAL_MECHANISM.md).
 
----
+**Prototype.** These choices belong to this implementation, not to the
+approach:
+- The owner host is trusted, and the audit trail is not tamper-evident against
+  it.
+- The Engineer's signing key is held by the `app` container, not by a
+  hardware key.
+- The owner components and agent runtimes share one process.
+- The Runner and staging services use the host Docker socket.
+- Agents work on a local Gitea, and real sessions use Gemini only.
+- Repository size, per-Task permissions and session budgets are bounded.
+- Structured test feedback and test-file conventions target
+  JavaScript/TypeScript projects.
 
-## Limitations
+**Evidence.** Evaluation used a small number of small JavaScript/TypeScript
+web repositories, mostly with deterministic scripted agents, plus a limited
+number of real-model sessions. Behaviour on larger repositories, other
+ecosystems or other models has not been measured.
 
-This is a proof of concept. Known simplifications:
+Details: [`docs/POC_LIMITATIONS.md`](docs/POC_LIMITATIONS.md).
 
-- the Engineer's signing key is kept by the `app` container and unlocked by
-  the password, not by a personal hardware key;
-- the Gateway, the Orchestrator, the agents and their wallets run as separate
-  processes inside the same container; separate containers on isolated
-  networks are the next step;
-- the `runner` and `staging` services mount the host Docker socket, which is
-  equivalent to root on the host;
-- the local chain restarts empty at every start, so sessions from before a
-  restart are no longer active;
-- Gemini limits apply to calls and tokens, not to money.
+## Acknowledgments and attribution
 
-Limits of the current implementation (repository hosting and size, execution
-budgets, test-source naming, structured test diagnostics, staging detection),
-as opposed to properties of the delegation mechanism, are listed with their
-sources in [docs/POC_LIMITATIONS.md](docs/POC_LIMITATIONS.md).
+**Pre-existing work**
+
+- **Delegation credential core.** The Rust library in `src/` originates from
+  a pre-existing research implementation of transitive delegation with
+  accumulator-based Delegation Credentials, developed outside this thesis.
+- **Accumulator foundations.**
+  - L. Nguyen, *Accumulators from Bilinear Pairings and Applications*,
+    CT-RSA 2005.
+  - G. Vitto and A. Biryukov, *Dynamic Universal Accumulator with Batch Update
+    over Bilinear Groups*, CT-RSA 2022.
+  - The `vb_accumulator` and `arkworks` libraries.
+- **Selective disclosure.** The use of accumulators for compact selective
+  disclosure is inspired by A. Buldini, C. Mazzocca, R. Montanari and
+  S. Uluagac, *Compact and Selective Disclosure for Verifiable Credentials*
+  (CSD-JWT), ACSAC 2025.
+- **Standards and protocols.** W3C Verifiable Credentials and Bitstring Status
+  List, `did:ethr` (ERC-1056), A2A and the Model Context Protocol.
+- **Vendored ERC-1056 registry.** The registry in `blockchain/src/vendor/`
+  is the ERC-1056 registry by Pelle Braendgaard (uPort), MIT licence.
+
+**Developed for DeleMAS**
+
+- **Extensions of the credential core.**
+  - The `operation` on `resource` permission model with hierarchical scopes.
+  - Issuer-authenticated accumulator commitments with parent binding.
+  - Randomized accumulator initialization.
+  - The trusted depth policy.
+  - The on-chain trust and issuer registries.
+- **The multi-agent framework**, in `poc/`, `services/` and
+  `blockchain/did-client/`:
+  - the Engineer Console;
+  - the Cloud Access Gateway;
+  - the Orchestrator and specialist agents;
+  - the role wallets;
+  - the test Runner and the deployment.
+
+This repository does not yet include a licence. Third-party components keep
+their own licences, as stated in their source files and package metadata.
