@@ -11,8 +11,8 @@ import {TrustedAuthorityOnlyGatewayAdmissions as TrustedAuthorityOnlyGatewayAdmi
  from "../../../apps/gateway/src/trusted-authority-only-admissions.ts";
 import {AuthenticatedRunnerFailureObserver}
  from "../../../apps/gateway/src/trusted-authority-only-runner-failure-evidence.ts";
-import {preflightNativeRepairCandidate,observeTrustedNativeTestFailure}
- from "../src/trusted-native-runner-failure-repair-preflight.ts";
+import {observeTrustedNativeTestFailure}
+ from "../src/trusted-native-test-failure-observation.ts";
 /** Test default: the sample repository test-source profile. */
 class TrustedAuthorityOnlyGatewayAdmissions extends TrustedAuthorityOnlyGatewayAdmissionsBase{constructor(c){super({projectTestSourceProfile:SAMPLE_TEST_SOURCES,...c});}
  get projectTestSourceProfile(){return super.projectTestSourceProfile??SAMPLE_TEST_SOURCES;}}
@@ -110,20 +110,6 @@ function fixture(patch?:{root?:typeof root;row?:typeof row;child?:typeof child;
  return {config:{coordinator,childIssuer:issuer,gateway,failureObserver:observer,
   failedRunnerIntent:intent,candidate},get reads(){return reads;}};
 }
-test("authentic Test FAIL only permits original-ceiling planning preflight",async()=>{
- const f=fixture();
- const output=await preflightNativeRepairCandidate(f.config);
- assert.equal(output.status,"native_repair_failure_source_preflight_only");
- assert.equal(output.failed_phase,"typecheck");
- assert.equal(output.tested_commit_sha,intent.expected_head_sha);
- assert.equal(output.candidate_role,"backend");
- assert.match(output.candidate_permissions_sha256,/^[0-9a-f]{64}$/);
- assert.equal(output.task_registered,false);
- assert.equal(output.gateway_task_completed,false);
- assert.equal(output.child_credential_issued,false);
- assert.equal(output.recovery_authorized,false);
- assert.equal(f.reads,1);
-});
 test("foreign Child, Test Task, stale HEAD, non-actionable FAIL deny",async()=>{
  for(const bad of [
   {child:{...child,credential_id:"wrong"}},
@@ -133,29 +119,14 @@ test("foreign Child, Test Task, stale HEAD, non-actionable FAIL deny",async()=>{
   {expected:{...expected,first_failed_phase:"dependency_install"}},
   {secondRoot:{...root,root_credential_id:"foreign-root"}}
  ]){
-  await assert.rejects(preflightNativeRepairCandidate(
+  await assert.rejects(observeTrustedNativeTestFailure(
    fixture(bad as never).config),/NO-GO/);
- }
-});
-test("repair cannot expand original signed resource or operation ceiling",async()=>{
- for(const permissions of [
-  [{resource:canonicalFileUri(repo,branch,"apps/frontend/src/app.ts"),
-    operation:"update_file"}],
-  [{resource:canonicalFileUri(repo,branch,"apps/backend/src/users/user.service.ts"),
-    operation:"create_file"}],
-  [{resource:canonicalFileUri(repo,"feature/foreign","apps/backend/src/users/user.service.ts"),
-    operation:"update_file"}],
-  []
- ]){
-  await assert.rejects(preflightNativeRepairCandidate({
-   ...fixture().config,candidate:{role:"backend",permissions}
-  } as never),/NO-GO/);
  }
 });
 test("expired original root denies even a valid independent FAIL",async()=>{
  const f=fixture({root:{...root,expires_at:
   new Date(Date.now()-60000).toISOString()}});
- await assert.rejects(preflightNativeRepairCandidate(f.config),
+ await assert.rejects(observeTrustedNativeTestFailure(f.config),
   /NO-GO/);
  assert.equal(f.reads,0);
 });
@@ -168,7 +139,7 @@ test("original Gateway flight must be exact, never model-reconstructed",async()=
   {gateway_task_completed:true}
  ]){
   const f=fixture({flight:{...flight,...bad}} as never);
-  await assert.rejects(preflightNativeRepairCandidate(f.config),/NO-GO/);
+  await assert.rejects(observeTrustedNativeTestFailure(f.config),/NO-GO/);
   assert.equal(f.reads,0);
  }
 });
@@ -232,94 +203,3 @@ test("FAIL paths are scoped to the original signed read grants",async()=>{
  * prior Test FAIL is a genuine owner-observed MAC proof in this offline
  * fixture; repair preflight never performs provider writes or checks absence.
  */
-test("authentic Runner FAIL allows create-only Backend/Frontend repair under original Engineer ceiling",async()=>{
- const path="apps/backend/src/users/sample-change-created.ts";
- const permission={
-  resource:canonicalFileUri(repo,branch,path),operation:"create_file" as const
- };
- const expanded={...root,root_permissions:[
-  ...approved,{resource:uri+"/directories/apps/backend",operation:"create_file" as const}
- ]};
- for(const role of ["backend","frontend"] as const){
-  const f=fixture({root:expanded});
-  const output=await preflightNativeRepairCandidate({
-   ...f.config,candidate:{role,permissions:[permission]}
-  });
-  assert.equal(output.status,"native_repair_failure_source_preflight_only");
-  assert.equal(output.candidate_role,role);
-  assert.equal(output.failed_task_id,intent.task_id);
-  assert.equal(output.failed_runtime_task_id,intent.runtime_task_id);
-  assert.equal(output.tested_commit_sha,intent.expected_head_sha);
-  assert.equal(output.recovery_authorized,false);
-  assert.equal(output.child_credential_issued,false);
-  assert.equal(output.gateway_task_completed,false);
-  assert.equal(output.task_registered,false);
-  assert.match(output.candidate_permissions_sha256,/^[0-9a-f]{64}$/u);
-  assert.equal(f.reads,1);
- }
-});
-test("CREATE recovery cannot expand scope, mix effects, change branch or gain Test role",async()=>{
- const newPath="apps/backend/src/users/sample-change-created.ts";
- const exact={
-  resource:canonicalFileUri(repo,branch,newPath),operation:"create_file"
- };
- const expanded={...root,root_permissions:[
-  ...approved,{resource:uri+"/directories/apps/backend",operation:"create_file" as const}
- ]};
- const cases=[
-  {role:"backend",permissions:[exact],signedRoot:root},
-  {role:"test",permissions:[exact],signedRoot:expanded},
-  {role:"backend",permissions:[exact,{
-   resource:canonicalFileUri(repo,branch,newPath),operation:"read_file"
-  }],signedRoot:expanded},
-  {role:"backend",permissions:[exact,{
-   resource:canonicalFileUri(repo,branch,newPath),operation:"update_file"
-  }],signedRoot:expanded},
-  {role:"backend",permissions:[exact,{
-   resource:canonicalFileUri(repo,branch,"apps/backend/src/users/another.ts"),
-   operation:"create_file"
-  }],signedRoot:expanded},
-  {role:"backend",permissions:[exact,exact],signedRoot:expanded},
-  {role:"backend",permissions:[{
-   resource:canonicalFileUri(repo,branch,"apps/frontend/src/foreign.ts"),
-   operation:"create_file"
-  }],signedRoot:expanded},
-  {role:"backend",permissions:[{
-   resource:canonicalFileUri(repo,"feature/foreign",newPath),
-   operation:"create_file"
-  }],signedRoot:expanded},
-  {role:"backend",permissions:[{
-   resource:uri+"/files/apps/backend/src/users/%2E%2E/escape.ts",
-   operation:"create_file"
-  }],signedRoot:expanded}
- ];
- for(const {role,permissions,signedRoot} of cases){
-  const f=fixture({root:signedRoot});
-  await assert.rejects(preflightNativeRepairCandidate({
-   ...f.config,candidate:{role,permissions}
-  } as never),/NO-GO/u);
-  assert.equal(f.reads,0,
-   "a malformed/excessive CREATE candidate cannot even consume native FAIL observation");
- }
-});
-test("native CREATE recovery still rejects forged FAIL, stale HEAD or changed signed root",async()=>{
- const permission={
-  resource:canonicalFileUri(repo,branch,"apps/backend/src/users/new.ts"),
-  operation:"create_file" as const
- };
- const expanded={...root,root_permissions:[
-  ...approved,{resource:uri+"/directories/apps/backend",operation:"create_file" as const}
- ]};
- for(const bad of [
-  {child:{...child,credential_id:"foreign"}},
-  {expected:{...expected,tested_commit_sha:"e".repeat(40)}},
-  {expected:{...expected,repair_candidate:false}},
-  {expected:{...expected,first_failed_phase:"dependency_install"}},
-  {secondRoot:{...expanded,authority_digest:"b".repeat(64)}}
- ]){
-  const f=fixture({root:expanded,...bad} as never);
-  await assert.rejects(preflightNativeRepairCandidate({
-   ...f.config,candidate:{role:"backend",permissions:[permission]}
-  }),/NO-GO/u);
- }
-});

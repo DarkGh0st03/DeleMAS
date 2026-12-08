@@ -554,7 +554,7 @@ test("simulated execution plans only from APPROVED permissions, one Task per rea
 
 test("execution errors from the canonical fail-closed stops are explained in plain words", async () => {
   const {friendlyExecutionError} = await import("../src/sessions.mjs");
-  assert.match(friendlyExecutionError(Error("Native repair failure preflight NO-GO: original Runner FAIL is not independently actionable")),
+  assert.match(friendlyExecutionError(Error("Native Test failure observation NO-GO: original Runner FAIL is not independently actionable")),
     /test environment/u);
   assert.match(friendlyExecutionError(Error("ENOENT: no such file or directory, open '/x/runnerFailureReceipts/a.runner-fail.json'")),
     /verifiable result/u);

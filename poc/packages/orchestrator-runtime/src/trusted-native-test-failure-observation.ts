@@ -1,10 +1,11 @@
 /**
- * Only a trusted owner can PREFLIGHT a possible repair task after a
- * durable, independently verified native Runner FAIL. This is not a
- * recovery admission, a new child grant or a successful Test Task.
+ * Owner-only, independent observation of a native Test FAIL: the original
+ * Runner intent, its MAC-protected failure evidence, the Gateway flight,
+ * the Child and the live Root must all match. The result feeds the
+ * adaptive work loop as verified failure context; it is not a recovery
+ * admission, a new Child grant or a successful Test Task.
  */
 import {isRunnerPhaseName} from "../../plan-contracts/src/project-profile.mjs";
-import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {canonicalBranchUri,canonicalFileUri}
  from "../../../apps/gateway/src/canonical.ts";
@@ -21,11 +22,7 @@ import {AuthenticatedRunnerFailureObserver}
 import {DurableAuthorityOnlyRunnerIntentJournal,
  type TrustedAuthorityOnlyRunnerIntent}
  from "../../../apps/gateway/src/trusted-authority-only-runner-intent-journal.ts";
-import type {DelegatedPermission} from "./delegated-permission.ts";
-import {SPECIALIST_ROLES,APPLICATION_ROLES} from "../../plan-contracts/src/agent-roles.mjs";
-import type {SpecialistRole} from "../../plan-contracts/src/agent-roles.mjs";
 
-type Role=SpecialistRole;
 const SHA64=/^[a-f0-9]{64}$/u;
 // Any phase of the approved profile; the Gateway marks a failure of the
 // environment phase as not a repair candidate.
@@ -33,7 +30,7 @@ const actionable={has:(phase:unknown)=>isRunnerPhaseName(phase)};
 const keys=["session_id","authority_digest","root_credential_id","task_id",
  "runtime_task_id","epoch","agent_did","credential_id",
  "request_id","request_fingerprint"] as const;
-function deny(s:string):never{throw Error("Native repair failure preflight NO-GO: "+s);}
+function deny(s:string):never{throw Error("Native Test failure observation NO-GO: "+s);}
 type NativeFailedTestSource={
  coordinator:TrustedAuthorityOnlyExecutionCoordinator;
  childIssuer:TrustedAuthorityOnlyChildIssuer;
@@ -166,75 +163,5 @@ export async function observeTrustedNativeTestFailure(
   child_credential_issued:false as const,
   gateway_task_completed:false as const,
   task_registered:false as const
- });
-}
-/** Original repair admission path remains candidate-scoped and fail-closed.
- * Its candidate does NOT influence the independent FAIL observation. */
-export async function preflightNativeRepairCandidate(input:
- NativeFailedTestSource & {
-  candidate:{role:Role;permissions:readonly DelegatedPermission[]};
- }):Promise<Readonly<Omit<NativeVerifiedFailedTest,"status"> & {
-  status:"native_repair_failure_source_preflight_only";
-  candidate_role:Role;candidate_permissions_sha256:string;
- }>>{
- if(!(input?.coordinator instanceof TrustedAuthorityOnlyExecutionCoordinator))
-  deny("original live Engineer required");
- const root=input.coordinator.assertTrustedGatewayAuthorityBinding();
- const branchUri=canonicalBranchUri(root.repository,root.branch);
- const proposed=input.candidate;
- if(!proposed||!SPECIALIST_ROLES.includes(proposed.role)||
-    !Array.isArray(proposed.permissions)||proposed.permissions.length<1||
-    proposed.permissions.length>32)
-  deny("bounded, trusted owner-selected repair candidate required");
- let effects=0,creates=0;
- const seen=new Set<string>();
- for(const permission of proposed.permissions){
-  if(!permission||Object.keys(permission).sort().join(",")!=="operation,resource"||
-     typeof permission.resource!=="string"||
-     typeof permission.operation!=="string")
-   deny("malformed permission pair");
-  const key=JSON.stringify([permission.resource,permission.operation]);
-  if(seen.has(key)||!root.root_permissions.some(parent=>
-     giteaPermissionCovers(parent,permission)))
-   deny("proposed repair permission exceeds original Engineer ceiling");
-  seen.add(key);
-  if(permission.operation==="run_tests"){
-   if(proposed.role!=="test"||permission.resource!==branchUri)
-    deny("branch Runner effect must be a signed Test Task");
-   effects++;continue;
-  }
-  if(!["read_file","update_file","create_file"].includes(permission.operation)||
-     proposed.role==="test")
-   deny("unsupported repair operation for specialized role");
-  const prefix=branchUri+"/files/";
-  if(!permission.resource.startsWith(prefix))
-   deny("noncanonical file permission branch");
-  let file:string;
-  try{file=permission.resource.slice(prefix.length).split("/")
-    .map(decodeURIComponent).join("/");}
-  catch{deny("invalid encoded file scope");}
-  if(!file||file.startsWith("/")||file.includes("\\")||file.includes("%")||
-     file.split("/").some(s=>!s||s==="."||s==="..")||
-     canonicalFileUri(root.repository,root.branch,file)!==permission.resource)
-   deny("noncanonical repair path");
-  if(permission.operation==="update_file")effects++;
-  if(permission.operation==="create_file"){
-   // A native CREATE cannot be hidden in a read/update or multi-file repair.
-   // Its independently pinned absence, O_EXCL intent and CAS/MAC evidence
-   // are checked only by the original owner after this preflight.
-   creates++;effects++;
-  }
- }
- if(effects!==1||creates>1||
-    (creates===1&&(proposed.permissions.length!==1||
-      !APPLICATION_ROLES.includes(proposed.role))))
-  deny("exactly one approved side effect per candidate Task");
- const observed=await observeTrustedNativeTestFailure(input);
- return Object.freeze({
-  ...observed,
-  status:"native_repair_failure_source_preflight_only" as const,
-  candidate_role:proposed.role,
-  candidate_permissions_sha256:createHash("sha256")
-   .update(JSON.stringify(proposed.permissions)).digest("hex")
  });
 }

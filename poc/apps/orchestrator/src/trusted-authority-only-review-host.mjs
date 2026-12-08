@@ -13,7 +13,6 @@ import {TrustedAuthorityOnlyBranchExecutor} from '../../gateway/src/trusted-auth
  * The caller owns listener binding; this factory never starts inference until
  * invoked with an explicitly provisioned model and trusted service ports. */
 import {isDeepStrictEqual} from 'node:util';
-import {createHash} from 'node:crypto';
 import {createAuthenticatedEngineerServer} from './engineer-approval-server.mjs';
 import {TrustedAuthorityOnlyEngineerSession} from '../../../packages/orchestrator-runtime/src/trusted-authority-only-engineer-session.ts';
 import {SignedAuthorityOnlyFileStore} from '../../../packages/orchestrator-runtime/src/signed-authority-only-store.ts';
@@ -51,7 +50,7 @@ import {AuthenticatedGiteaMutationCompletionObserver}
 import {AuthenticatedGiteaReadCompletionObserver}
  from '../../gateway/src/trusted-authority-only-gitea-evidence.ts';
 import {canonicalFileUri} from '../../gateway/src/canonical.ts';
-import {isTestAgentReadGrant,readUpdateGrantShape,isProjectTestCreateGrant,isProjectTestSource,
+import {isTestAgentReadGrant,readUpdateGrantShape,isProjectTestCreateGrant,
  readCreateGrantShape,isProjectTestReadCreateGrant,
  isTrustedProjectTestSourceProfile,exactFilePath,readsWriteSetGrantShape}
  from '../../../packages/plan-contracts/src/gitea-permission-containment.mjs';
@@ -64,19 +63,12 @@ import {TrustedAuthorityOnlyPullRequestExecutor}
 import {GiteaClient} from '../../gateway/src/gitea-client.ts';
 import {InMemoryRequestStore} from '../../gateway/src/prepare.ts';
 import {TrustedAuthorityOnlyChildIssuer} from '../../../packages/orchestrator-runtime/src/trusted-authority-only-child-issuer.ts';
-import {preflightNativeRepairCandidate,observeTrustedNativeTestFailure}
- from '../../../packages/orchestrator-runtime/src/trusted-native-runner-failure-repair-preflight.ts';
-import {DurableNativeRepairTaskAdmissionJournal,
- admitFirstNativeRepairTask}
- from '../../../packages/orchestrator-runtime/src/trusted-native-repair-task-admission.ts';
-import {enrollFirstNativeRepairChildAtGateway}
- from '../../../packages/orchestrator-runtime/src/trusted-native-repair-child-gateway-bind.ts';
+import {observeTrustedNativeTestFailure}
+ from '../../../packages/orchestrator-runtime/src/trusted-native-test-failure-observation.ts';
 import {AuthenticatedRunnerCompletionObserver}
  from '../../gateway/src/trusted-authority-only-runner-evidence.ts';
 import {AuthenticatedRunnerFailureObserver}
  from '../../gateway/src/trusted-authority-only-runner-failure-evidence.ts';
-import {DurableAuthorityOnlyRunnerIntentJournal}
- from '../../gateway/src/trusted-authority-only-runner-intent-journal.ts';
 import {startTrustedAuthorityOnlySdkA2AOwner} from '../../../packages/orchestrator-runtime/src/trusted-authority-only-a2a-owner.ts';
 import {DurableAuthorityOnlyChildJournal} from '../../../packages/orchestrator-runtime/src/trusted-authority-only-child-journal.ts';
 import {SPECIALIST_ROLES,APPLICATION_ROLES} from "../../../packages/plan-contracts/src/agent-roles.mjs";
@@ -191,14 +183,6 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
  const dispatchedReports=new Map();
  const completionAttempts=new Set();
  let completionFlight,completionFailed=false;
- // A verified Runner FAIL is NOT a successful Test completion.
- // This separate one-shot repair preflight can never unlock normal Task decisions.
- let repairPreflightAttempted=false,repairPreflightFlight,
-  repairPreflightFailed=false,repairVerifiedFailure,
-  repairProposalAttempted=false,repairProposal,
-  repairAdmissionAttempted=false,repairAdmissionFlight,
-  repairDispatchPin,repairAttested=false,
-  retestAttempted=false,retestPin,retestPassed=false;
  let nativeEffectBindingAttempted=false,nativeEffectBinding;
  let decisionFlight,decisionCalls=0;
  let adaptiveLoopAttempted=false,adaptiveLoopFlight;
@@ -633,7 +617,6 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
      if(closed||session.phase!=='operational'||gateway.phase!=='active'||
         taskStageFailed||dispatchFailed||completionFailed||
         taskStageFlight||dispatchFlight||completionFlight||decisionFlight||
-        repairPreflightFlight||repairAdmissionFlight||
         !nativeEffectBinding?.runnerPassObserver||
         !fields(input,['taskId','runtimeTaskId']))
       deny('PR tested HEAD requires live original owner and installed Runner observer');
@@ -1069,8 +1052,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
      if(closed||session.phase!=='operational'||gateway.phase!=='active'||
         taskStageFailed||dispatchFailed||completionFailed||
         pullRequestAdmissionAttempted||taskStageFlight||dispatchFlight||
-        completionFlight||decisionFlight||repairPreflightFlight||
-        repairAdmissionFlight||
+        completionFlight||decisionFlight||
         !fields(input,['model','sourceTestTaskId','sourceTestRuntimeTaskId',
          'runtimeTaskId']))
       deny('PR Task admission requires quiescent original owner and one decision');
@@ -1086,9 +1068,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
       pending.every(p=>adaptiveSpecialistNoChanges.some(x=>x.task_id===p.task_id)||
        adaptiveVerifiedFailures.some(f=>
         p.task_id===f.failed_task_id&&f.gateway_task_completed===false));
-     if(pending.length&&!(retestPassed&&pending.length===1&&
-        pending[0].task_id===repairVerifiedFailure?.proof?.failed_task_id)&&
-        !adaptiveReady)
+     if(pending.length&&!adaptiveReady)
       deny('PR Task requires independent completion of earlier work or ready adaptive recovery evidence');
      const before=operationalCoordinator.assertTrustedGatewayAuthorityBinding();
      const permission=before.root_permissions.find(p=>p.operation==='create_pull_request');
@@ -1394,10 +1374,9 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
      async dispatchEnrolledTask(input){
       if(closed||session.phase!=='operational'||!a2aOwner||
          taskStageFailed||dispatchFailed||dispatchFlight||
-         repairPreflightFlight||repairPreflightFailed||
          taskStageFlight||gateway.phase!=='active')
        deny('protected A2A dispatch requires quiescent live original session');
-      if(!fields(input,['taskId','runtimeTaskId','instruction','effectStager','repairCandidate']))
+      if(!fields(input,['taskId','runtimeTaskId','instruction','effectStager']))
        deny('protected A2A dispatch rejects credentials or authority overrides');
       const pin=stagedTaskIds.get(input.runtimeTaskId);
       const ordinary=input.effectStager instanceof TrustedAuthorityOnlyEffectStager&&
@@ -1440,24 +1419,6 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
          issuedEffectStagers.get(input.runtimeTaskId)!==input.effectStager||
          !(ordinary||sequential||created||writeSetStaged))
        deny('protected A2A dispatch requires an original owner-bound effect stager');
-      if(input.repairCandidate!==undefined&&
-         (pin.operation!=='run_tests'||pin.agent_id!=='test'||
-          !nativeEffectBinding?.failureObserver||
-          repairPreflightAttempted))
-       deny('repair failure observer must be installed before original Test dispatch');
-      // A repair candidate may propose instructions, never a mutable dispatch
-      // command. Pin the first admitted native repair to that exact choice:
-      // roles/permissions alone do not protect model-authored intent.
-      if(repairDispatchPin&&input.runtimeTaskId===repairDispatchPin.runtimeTaskId&&
-         (input.taskId!==repairDispatchPin.taskId||
-          input.instruction!==repairDispatchPin.instruction||
-          input.repairCandidate!==undefined))
-       deny('repair dispatch requires original owner-pinned repair instruction');
-      if(retestPin&&input.runtimeTaskId===retestPin.runtimeTaskId&&
-         (input.taskId!==retestPin.taskId||
-          input.instruction!==retestPin.instruction||
-          input.repairCandidate!==undefined))
-       deny('retest dispatch requires original owner-pinned Test instruction');
       if(dispatchAttempts.has(input.runtimeTaskId))
        deny('protected A2A dispatch replayed');
       dispatchAttempts.add(input.runtimeTaskId); // before sending A2A / private IPC
@@ -1483,58 +1444,11 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
       })();
       try{return await dispatchFlight;}
       catch(error){
-       if(input.repairCandidate!==undefined&&
-          pin.operation==='run_tests'&&
-          nativeEffectBinding?.failureObserver){
-        // A Test agent finishes A2A in FAILED state after controlled Docker
-        // FAIL. Never treat that A2A error as evidence; cross-check the
-        // exact original immutable Runner POST, MAC, native Gateway flight,
-        // Gitea HEAD, signed root and Child BEFORE preserving this root.
-        repairPreflightAttempted=true;
-        try{
-         const intent=await nativeEffectBinding.runner
-          .getAttemptedIntentForOwnerTask(input.runtimeTaskId);
-         const proof=await preflightNativeRepairCandidate({
-          coordinator:operationalCoordinator,childIssuer,gateway,
-          failureObserver:nativeEffectBinding.failureObserver,
-          failedRunnerIntent:intent,candidate:input.repairCandidate
-         });
-         if(closed||session.phase!=='operational'||
-            gateway.phase!=='active'||
-            proof.status!=='native_repair_failure_source_preflight_only'||
-            proof.failed_task_id!==input.taskId||
-            proof.failed_runtime_task_id!==input.runtimeTaskId||
-            proof.gateway_task_completed!==false||
-            proof.child_credential_issued!==false||
-            proof.recovery_authorized!==false||
-            proof.task_registered!==false)
-          deny('authenticated failure flight differs from dispatched Test');
-         repairVerifiedFailure=Object.freeze({
-          proof,candidate:structuredClone(input.repairCandidate),
-          // Never accept this provenance from the model or an A2A report.
-          intent,failureObserver:nativeEffectBinding.failureObserver
-         });
-         // The failed Test Task is NEVER put in the successful dependency
-         // ledger, and no model/agent response is returned as a PASS.
-         return Object.freeze({
-          ...proof,status:'owner_verified_native_test_failure_preflight_only',
-          gateway_task_completed:false,recovery_authorized:false,
-          child_credential_issued:false,task_registered:false
-         });
-        }catch(verificationError){
-         dispatchFailed=true;
-         if(session.phase==='operational'){
-          try{await retire();}
-          catch{deny('unverified native Test FAIL and root retirement unconfirmed');}
-         }
-         throw verificationError;
-        }
-       }
        // An adaptive Test may expose bounded verified Runner FAILs
        // without a preselected repair. A2A error text never becomes proof;
        // independently check original flight, MAC, Child, root and HEAD.
        let failure=error;
-       if(adaptiveLoopAttempted&&input.repairCandidate===undefined&&
+       if(adaptiveLoopAttempted&&
           pin.agent_id==='test'&&pin.operation==='run_tests'&&
           nativeEffectBinding?.failureObserver&&
           adaptiveVerifiedFailures.length<adaptiveMaxVerifiedFailures){
@@ -1563,7 +1477,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
          adaptiveVerifiedFailures.push(verified);
          return verified;
         }catch(observeError){failure=observeError;}
-       }else if(adaptiveLoopAttempted&&input.repairCandidate===undefined&&
+       }else if(adaptiveLoopAttempted&&
           pin.agent_id==='test'&&pin.operation==='run_tests'&&
           adaptiveVerifiedFailures.length>=adaptiveMaxVerifiedFailures){
         // The Test run did not pass and no repair attempt is left: say so,
@@ -1625,241 +1539,6 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
        throw failure;
       }finally{dispatchFlight=undefined;}
      },
-     /** A verified failure may invite ONE bounded ADK proposal.
-      * The output is intentionally NOT a Task, a Child, a new permission,
-      * a Test PASS, or a Gateway recovery admission. */
-     async proposeVerifiedRepairTask(input){
-      if(closed||session.phase!=='operational'||
-         gateway.phase!=='active'||!repairVerifiedFailure||
-         repairProposalAttempted||dispatchFlight||completionFlight||
-         repairPreflightFlight||decisionFlight||
-         !fields(input,['model']))
-       deny('repair model proposal requires authenticated original Runner failure');
-      repairProposalAttempted=true; // irreversible decision budget
-      const {proof,candidate}=repairVerifiedFailure;
-      const live=operationalCoordinator.assertTrustedGatewayAuthorityBinding();
-      const proposer=new TrustedAuthorityOnlyAdkDecisionProposer({
-       model:input.model,projectTestSourceProfile,requirement,branch:live.branch,
-       rootPermissions:live.root_permissions,
-       agents:Object.fromEntries(Object.entries(options.trustedAgentRegistry)
-        .map(([agent_id,pin])=>[agent_id,{capabilities:pin.capabilities}])),
-       previousTasks:[...gatewayAttestedTaskIds.values()],
-       nextEpoch:operationalCoordinator.registeredTaskCount+1,
-       verifiedFailure:{
-        failed_phase:proof.failed_phase,
-        source_evidence_sha256:proof.source_evidence_sha256
-       }
-      });
-      const choice=await proposer.propose();
-      const current=operationalCoordinator.assertTrustedGatewayAuthorityBinding();
-      if(closed||session.phase!=='operational'||
-         current.root_credential_id!==live.root_credential_id||
-         current.authority_digest!==live.authority_digest||
-         choice.agent_id!==candidate.role||
-         createHash('sha256').update(JSON.stringify(choice.permissions))
-          .digest('hex')!==proof.candidate_permissions_sha256)
-       deny('model repair candidate not identical to original preflighted permission pair');
-      const failed=operationalCoordinator.assertTrustedGatewayRegisteredTask(
-       proof.failed_task_id);
-      // A failed Test is NOT a predecessor of its own repair. The owner
-      // fixes the repair dependencies to the already-attested Test prerequisites.
-      if(!isDeepStrictEqual(choice.depends_on,failed.depends_on)||
-         choice.task_id===failed.task_id)
-       deny('repair proposal changed the original Test prerequisite chain');
-      repairProposal=Object.freeze({
-       task_id:choice.task_id,agent_id:choice.agent_id,
-       depends_on:Object.freeze([...choice.depends_on]),
-       permissions:Object.freeze(structuredClone(choice.permissions)),
-       instruction:choice.instruction,
-       source_evidence_sha256:proof.source_evidence_sha256
-      });
-      return Object.freeze({
-       status:'repair_model_candidate_not_recovery_authorized',
-       task_id:choice.task_id,agent_id:choice.agent_id,
-       depends_on:choice.depends_on,permissions:choice.permissions,
-       instruction:choice.instruction,
-       failed_phase:proof.failed_phase,
-       source_evidence_sha256:proof.source_evidence_sha256,
-       recovery_authorized:false,child_credential_issued:false,
-       task_registered:false,gateway_task_completed:false
-      });
-     },
-     /** Original protected Engineer owner consumes a previously
-      * verified model proposal exactly once. Existing components
-      * revalidate the full independent FAIL, reserve a crash-durable source
-      * BEFORE Coordinator registration, then issue/enroll a NEW native Child.
-      * The failed Test remains uncompleted; this is NOT repair execution. */
-     async admitVerifiedD1RepairTask(input){
-      if(closed||session.phase!=='operational'||
-         gateway.phase!=='active'||!repairVerifiedFailure||!repairProposal||
-         !repairProposalAttempted||repairAdmissionAttempted||
-         repairAdmissionFlight||repairPreflightFlight||
-         decisionFlight||taskStageFlight||dispatchFlight||completionFlight||
-         taskStageFailed||dispatchFailed||completionFailed||
-         !fields(input,['journal','freshStatusEntry'])||
-         !(input.journal instanceof DurableNativeRepairTaskAdmissionJournal)||
-         !fields(input.freshStatusEntry,
-          ['statusListCredential','statusListIndex']))
-       deny('repair admission requires one original verified proposal and private journal');
-      repairAdmissionAttempted=true; // no retries after crash/ambiguous write
-      repairAdmissionFlight=(async()=>{
-       const {proof,candidate,intent,failureObserver}=repairVerifiedFailure;
-       const proposal=repairProposal;
-       const rootBefore=operationalCoordinator.assertTrustedGatewayAuthorityBinding();
-       const failed=operationalCoordinator.assertTrustedGatewayRegisteredTask(
-        intent.task_id);
-       if(proof.failed_task_id!==intent.task_id||
-          proof.original_session_id!==rootBefore.session_id||
-          rootBefore.root_credential_id!==intent.root_credential_id||
-          proposal.source_evidence_sha256!==proof.source_evidence_sha256||
-          proposal.agent_id!==candidate.role||
-          !isDeepStrictEqual(proposal.permissions,candidate.permissions)||
-          !isDeepStrictEqual(proposal.depends_on,failed.depends_on)||
-          failed.agent_id!=='test'||
-          failed.epoch!==intent.epoch||
-          stagedTaskIds.has(intent.runtime_task_id)===false||
-          gatewayAttestedTaskIds.has(intent.task_id)||
-          operationalCoordinator.registeredTaskCount!==intent.epoch)
-        deny('repair proposal, original failed Runner and signed epoch disagree');
-       const admitted=await admitFirstNativeRepairTask({
-        coordinator:operationalCoordinator,childIssuer,gateway,
-        failureObserver,failedRunnerIntent:intent,candidate,
-        journal:input.journal
-       });
-       if(admitted.status!=='native_repair_task_registered_without_gateway_or_child'||
-          admitted.task_registered!==true||admitted.gateway_registered!==false||
-          admitted.child_credential_issued!==false||
-          admitted.recovery_execution_authorized!==false||
-          admitted.epoch!==intent.epoch+1||
-          admitted.source_evidence_sha256!==proof.source_evidence_sha256)
-        deny('original repair Coordinator Task admission is not canonical');
-       const enrolled=await enrollFirstNativeRepairChildAtGateway({
-        coordinator:operationalCoordinator,childIssuer,gateway,
-        failureObserver,failedRunnerIntent:intent,
-        journal:input.journal,admission:admitted,
-        freshStatusEntry:input.freshStatusEntry
-       });
-       if(enrolled.status!=='native_repair_child_enrolled_no_provider_effect'||
-          enrolled.task_id!==admitted.task_id||
-          enrolled.epoch!==admitted.epoch||
-          enrolled.original_root_credential_id!==rootBefore.root_credential_id||
-          enrolled.source_evidence_sha256!==proof.source_evidence_sha256||
-          enrolled.native_child_issued!==true||
-          enrolled.gateway_child_enrolled!==true||
-          enrolled.provider_executed!==false||
-          enrolled.recovery_completed!==false||
-          enrolled.gateway_execution_authorized!==false||
-          stagedTaskIds.has(enrolled.runtime_task_id))
-        deny('new native repair Child/Gateway enrollment differs from original root');
-       const row=operationalCoordinator.assertTrustedGatewayRegisteredTask(
-        admitted.task_id);
-       if(row.agent_id!==candidate.role||
-          !isDeepStrictEqual(row.permissions,candidate.permissions)||
-          !isDeepStrictEqual(row.depends_on,failed.depends_on))
-        deny('registered native repair Task changed from trusted model proposal');
-       // Only the newly enrolled Task is eligible for the existing protected
-       // A2A dispatch path. No failed-Test or model-provided completion is added.
-       stagedTaskIds.set(enrolled.runtime_task_id,Object.freeze({
-        task_id:enrolled.task_id,agent_id:row.agent_id,
-        operation:row.permissions.find(p=>
-         p.operation==='update_file'||p.operation==='run_tests')?.operation
-       }));
-       // The random native Task ID is selected by the Coordinator, while
-       // the instruction is the immutable, previously validated ADK choice.
-       // Neither the caller nor an A2A response may replace it at dispatch.
-       repairDispatchPin=Object.freeze({
-        taskId:enrolled.task_id,runtimeTaskId:enrolled.runtime_task_id,
-        instruction:proposal.instruction
-       });
-       stagedTaskCount++;
-       return Object.freeze({...enrolled,instruction:proposal.instruction,
-        decision_source:'verified_repair_model_original_coordinator',
-        failed_test_task_id:intent.task_id,
-        recovery_completed:false,provider_executed:false});
-      })();
-      try{return await repairAdmissionFlight;}
-      catch(error){
-       if(session.phase==='operational'){
-        try{await retire();}
-        catch{deny('ambiguous repair Task/Child admission and retirement unconfirmed');}
-       }
-       throw error;
-      }finally{repairAdmissionFlight=undefined;}
-     },
-     /** owner-only ADK retest choice after independently attested
-      * repair. Original failed Test remains failed; no new human grant. */
-     async proposeAndStageVerifiedRetest(input){
-      if(closed||session.phase!=='operational'||gateway.phase!=='active'||
-         !repairVerifiedFailure||!repairDispatchPin||!repairAttested||
-         retestAttempted||retestPin||retestPassed||
-         taskStageFailed||taskStageFlight||dispatchFlight||completionFlight||
-         decisionFlight||repairPreflightFlight||repairAdmissionFlight||
-         dispatchFailed||completionFailed||
-         !fields(input,['model','runtimeTaskId','childParameters'])||
-         !fields(input.childParameters,['credential_id','credential_status',
-           'valid_from','validity_seconds']))
-       deny('new repair Test requires independent repair and fresh private Child');
-      const original=repairVerifiedFailure.proof.failed_task_id;
-      const uncompleted=[...stagedTaskIds.values()].filter(pin=>
-       !gatewayAttestedTaskIds.has(pin.task_id));
-      if(uncompleted.length!==1||uncompleted[0].task_id!==original||
-         gatewayAttestedTaskIds.has(original)||
-         !gatewayAttestedTaskIds.has(repairDispatchPin.taskId)||
-         stagedTaskIds.size!==gatewayAttestedTaskIds.size+1)
-       deny('retest requires exactly one original incomplete failed Test');
-      const failed=operationalCoordinator.assertTrustedGatewayRegisteredTask(original);
-      const repair=operationalCoordinator.assertTrustedGatewayRegisteredTask(repairDispatchPin.taskId);
-      const dependencies=[...failed.depends_on,repair.task_id];
-      if(failed.agent_id!=='test'||
-         repair.agent_id!==repairProposal?.agent_id||
-         !isDeepStrictEqual(repair.permissions,repairProposal.permissions)||
-         dependencies.some(id=>!gatewayAttestedTaskIds.has(id)))
-       deny('retest cannot replace unverified original dependencies');
-      retestAttempted=true; // one-shot before model or native issuance
-      if(++decisionCalls>8)
-       deny('retest exceeds bounded original Engineer model turns');
-      const rootBefore=operationalCoordinator.assertTrustedGatewayAuthorityBinding();
-      const epoch=operationalCoordinator.registeredTaskCount+1;
-      const proposer=new TrustedAuthorityOnlyAdkDecisionProposer({
-       model:input.model,projectTestSourceProfile,requirement,branch:rootBefore.branch,
-       rootPermissions:rootBefore.root_permissions,
-       agents:Object.fromEntries(Object.entries(options.trustedAgentRegistry)
-        .map(([agent_id,pin])=>[agent_id,{capabilities:pin.capabilities}])),
-       previousTasks:[...gatewayAttestedTaskIds.values()],
-       nextEpoch:epoch,
-       verifiedFailure:{failed_phase:repairVerifiedFailure.proof.failed_phase,
-        source_evidence_sha256:repairVerifiedFailure.proof.source_evidence_sha256}
-      });
-      decisionFlight=(async()=>{
-       const choice=await proposer.propose();
-       const current=operationalCoordinator.assertTrustedGatewayAuthorityBinding();
-       if(closed||session.phase!=='operational'||
-          current.root_credential_id!==rootBefore.root_credential_id||
-          current.authority_digest!==rootBefore.authority_digest||
-          operationalCoordinator.registeredTaskCount!==epoch-1||
-          choice.agent_id!=='test'||choice.task_id===original||
-          !isDeepStrictEqual(choice.permissions,failed.permissions)||
-          !isDeepStrictEqual(choice.depends_on,dependencies))
-        deny('retest ADK choice differs from authorized original Test');
-       const staged=await executionHandle.stageTask({
-        task:{task_id:choice.task_id,epoch,agent_id:'test',
-         depends_on:dependencies,permissions:failed.permissions},
-        runtimeTaskId:input.runtimeTaskId,
-        childParameters:input.childParameters
-       });
-       if(staged.status!=='owner_child_enrolled_no_provider_execution'||
-          staged.agent_id!=='test'||staged.epoch!==epoch)
-        deny('repair Test did not enroll a fresh native Child');
-       retestPin=Object.freeze({taskId:staged.task_id,
-        runtimeTaskId:staged.runtime_task_id,instruction:choice.instruction});
-       return Object.freeze({...staged,instruction:choice.instruction,
-        decision_source:'verified_retest_adk_original_coordinator',
-        original_failed_test_task_id:original,
-        original_test_completed:false,gateway_execution_authorized:false});
-      })();
-      try{return await decisionFlight;}
-      finally{decisionFlight=undefined;}
-     },
      /** Gateway alone can confirm an actual provider/Runner
       * completion. The owner passes only IDs pinned to its own prior A2A
       * report, never a model-provided success, receipt, HEAD or signature. */
@@ -1867,8 +1546,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
       if(closed||session.phase!=='operational'||!a2aOwner||
          gateway.phase!=='active'||dispatchFailed||completionFailed||
          taskStageFailed||taskStageFlight||dispatchFlight||
-         completionFlight||repairPreflightFlight||
-         repairPreflightFailed)
+         completionFlight)
        deny('independent Task completion requires a live quiescent owner');
       if(!fields(input,['taskId','runtimeTaskId'])||
          typeof input?.taskId!=='string'||
@@ -1903,12 +1581,6 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
        gatewayAttestedTaskIds.set(input.taskId,Object.freeze({
         task_id:pin.task_id,agent_id:pin.agent_id
        }));
-       // Only the original independent Gateway observer can set these.
-       if(repairDispatchPin&&input.runtimeTaskId===repairDispatchPin.runtimeTaskId)
-        repairAttested=true;
-       if(retestPin&&input.runtimeTaskId===retestPin.runtimeTaskId&&
-          input.taskId===retestPin.taskId)
-        retestPassed=true;
        dispatchedReports.delete(input.runtimeTaskId);
        return observed;
       })();
@@ -1921,73 +1593,6 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
        }
        throw error;
       }finally{completionFlight=undefined;}
-     },
-     /** Verify a FAILED Test Runner by the original native
-      * Gateway flight + private MAC/independent Gitea observer. This is a
-      * bounded repair PREFLIGHT only, not Test PASS, repair admission or a
-      * model-triggered Child. It never enters gatewayAttestedTaskIds. */
-     async preflightNativeRepair(input){
-      if(closed||session.phase!=='operational'||gateway.phase!=='active'||
-         !a2aOwner||dispatchFailed||completionFailed||taskStageFailed||
-         dispatchFlight||completionFlight||taskStageFlight||
-         decisionFlight||repairPreflightAttempted||
-         repairPreflightFlight||repairPreflightFailed)
-       deny('native repair preflight needs one quiescent original Engineer owner');
-      if(!fields(input,['failureObserver','failedRunnerIntent','candidate'])||
-         !(input.failureObserver instanceof AuthenticatedRunnerFailureObserver))
-       deny('repair cannot accept unverified model/provider failure evidence');
-      const intent=input.failedRunnerIntent;
-      if(!intent||typeof intent!=='object'||Array.isArray(intent)||
-         typeof intent.runtime_task_id!=='string'||
-         typeof intent.task_id!=='string')
-       deny('repair requires original durable Test Task/Runner identity');
-      // Prior A2A activity only identifies the Task to cross-check. It is
-      // never proof of failure: the observer validates the actual
-      // Runner attempt, MAC, Gitea HEAD, Rust owner and original Gateway.
-      const pin=stagedTaskIds.get(intent.runtime_task_id);
-      const reported=dispatchedReports.get(intent.runtime_task_id);
-      if(!pin||pin.task_id!==intent.task_id||pin.agent_id!=='test'||
-         pin.operation!=='run_tests'||
-         reported?.task_id!==intent.task_id||
-         reported.runtime_task_id!==intent.runtime_task_id||
-         completionAttempts.has(intent.runtime_task_id)||
-         gatewayAttestedTaskIds.has(intent.task_id))
-       deny('repair requires dispatched but never-completed original Test Task');
-      repairPreflightAttempted=true; // consume BEFORE observer I/O
-      repairPreflightFlight=(async()=>{
-       operationalCoordinator.assertTrustedGatewayAuthorityBinding();
-       const proof=await preflightNativeRepairCandidate({
-        coordinator:operationalCoordinator,childIssuer,gateway,
-        failureObserver:input.failureObserver,
-        failedRunnerIntent:intent,candidate:input.candidate
-       });
-       if(closed||session.phase!=='operational'||
-          gateway.phase!=='active'||
-          proof.status!=='native_repair_failure_source_preflight_only'||
-          proof.original_session_id!==snapshot.session_id||
-          proof.failed_task_id!==intent.task_id||
-          proof.failed_runtime_task_id!==intent.runtime_task_id||
-          proof.gateway_task_completed!==false||
-          proof.child_credential_issued!==false||
-          proof.task_registered!==false||
-          proof.recovery_authorized!==false)
-        deny('Runner FAIL preflight changed original Engineer session');
-       operationalCoordinator.assertTrustedGatewayAuthorityBinding();
-       // Proof is diagnostic data only. It NEVER releases the normal
-       // successful-completion gate or issues a replacement Child.
-       return proof;
-      })();
-      try{return await repairPreflightFlight;}
-      catch(error){
-       repairPreflightFailed=true;
-       // Ambiguous Runner/observer evidence cannot become a later repair:
-       // retire the root and require independent recovery.
-       if(session.phase==='operational'){
-        try{await retire();}
-        catch{deny('repair failed and original root retirement unconfirmed');}
-       }
-       throw error;
-      }finally{repairPreflightFlight=undefined;}
      }
     });
     return executionHandle;
@@ -2014,8 +1619,6 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
     if(dispatchFlight)try{await dispatchFlight;}catch{/* Recheck root below. */}
     if(completionFlight)try{await completionFlight;}catch{/* Recheck root below. */}
     if(adaptiveLoopFlight)try{await adaptiveLoopFlight;}catch{/* Recheck root below. */}
-    if(repairPreflightFlight)try{await repairPreflightFlight;}catch{/* Recheck root below. */}
-    if(repairAdmissionFlight)try{await repairAdmissionFlight;}catch{/* Recheck root below. */}
     try{
      try{if(a2aOwner)await a2aOwner.close();}
      finally{if(session.phase!=='revoked')await retire();}
