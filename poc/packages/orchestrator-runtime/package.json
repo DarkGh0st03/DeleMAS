@@ -1,5 +1,5 @@
 {
-  "name": "@thesis/orchestrator-runtime",
+  "name": "@delemas/orchestrator-runtime",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
   "dependencies": {
     "@a2a-js/sdk": "1.3.0",
     "@google/adk": "2.2.1",
-    "@thesis/agent-runtime": "0.1.0",
+    "@delemas/agent-runtime": "0.1.0",
     "zod": "4.2.1"
   }
 }

@@ -1,5 +1,5 @@
 {
-  "name": "@thesis/test-runner-controller",
+  "name": "@delemas/test-runner-controller",
   "version": "0.1.0",
   "private": true,
   "type": "module",
