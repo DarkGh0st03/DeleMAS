@@ -232,6 +232,35 @@ running:
 docker compose ps -a
 ```
 
+**Free scripted sessions (optional, no AI, no cost).** The default
+deployment offers only real-model sessions. To also offer "Simulated (no AI)"
+sessions, which run the whole authorization path with deterministic scripted
+agents, start with the opt-in override:
+
+```bash
+docker compose -f compose.yaml -f deploy/compose.scripted.yaml up -d --build
+```
+
+Use the same `-f` options for every later `docker compose` command (`ps`,
+`logs`, `down`).
+
+**Behind a TLS-intercepting proxy.** If the build fails with certificate
+errors (`SELF_SIGNED_CERT_IN_CHAIN`, `unable to get local issuer
+certificate`), the network inspects TLS traffic. The image build accepts the
+proxy's CA bundle as the optional build secret `extra_ca`, for example with a
+small override file:
+
+```yaml
+# ca-override.yaml (keep it outside the repository or untracked)
+services:
+  app: {build: {secrets: [extra_ca]}}
+  anvil: {build: {secrets: [extra_ca]}}
+secrets:
+  extra_ca: {file: /path/to/proxy-ca.pem}
+```
+
+`docker compose -f compose.yaml -f ca-override.yaml up -d --build`.
+
 ### 3. Open the console
 
 Go to **http://127.0.0.1:8700** and sign in with `engineer` and your password.
@@ -273,8 +302,14 @@ A step-by-step guide in Italian, with troubleshooting, is in
    merge the staging service deploys the new `main`, opened with "Open app".
 4. **Write the requirement** and send it. Follow the session live: Planning,
    approval dialog, Tasks and Gateway decisions, test runs, Draft PR.
-5. **Review** the Draft PR in Gitea and its running preview, then decide
-   whether to merge.
+5. **Review** the Draft PR in Gitea (http://127.0.0.1:3000) and its running
+   preview, then decide whether to merge. The repositories are private; the
+   local Gitea administrator login is generated at first start and shown by
+   `docker compose exec app sh -c 'grep -E "^GITEA_ADMIN_(USER|PASSWORD)=" /config/local.env'`
+   (keep it on your computer).
+
+A step-by-step acceptance test, with expected outcomes and a checklist, is in
+[`docs/ACCEPTANCE_TESTING.md`](docs/ACCEPTANCE_TESTING.md).
 
 The session page shows two diagnostic tables side by side: **Gemini calls**
 (what the models proposed, with tokens and timings) and **Gateway decisions**

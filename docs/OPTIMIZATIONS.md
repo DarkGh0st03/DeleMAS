@@ -4,9 +4,12 @@ Overview of the optional optimizations and the diagnostic and measurement
 switches ported from the private development archive (see
 [`ARCHIVE_PORT_LOG.md`](ARCHIVE_PORT_LOG.md)). Every switch is trusted owner
 configuration: it is read from the environment of the trusted processes
-(`compose.yaml` passes it through to the `app` service, and the Runner for
-the timing switch). No agent, model, A2A message or request can select or
-change it.
+(`compose.yaml` passes the operational and measurement switches through to
+the `app` service, and the Runner for the timing switch; the scripted-only
+options reach it through the opt-in override `deploy/compose.scripted.yaml`).
+No agent, model, A2A message or request can select or change it. A console
+regression (`compose-config.test.mjs`) checks that every option read by the
+trusted processes reaches the `app` service with its documented default.
 
 None of these switches changes the authorization semantics: the Rust
 verifier with its mandatory depth policy (see
@@ -26,12 +29,12 @@ and the cryptographic primitives are the same in every configuration.
 | `DELEMAS_AUTH_TIMING` | `0`, `1` | `0` | measurement | below |
 | `DELEMAS_EXPERIMENT_TIMING` | `0`, `1` | `0` | measurement | below |
 | `DELEMAS_SECRET_PROBE` | `0`, `1` | `0` | validation (scripted models only) | below |
-| `DELEMAS_SCRIPTED_WRITE_PROBE`, `DELEMAS_SCRIPTED_WRITE_ORDER`, `DELEMAS_SCRIPTED_CHOICE_PROBE` | see below | unset | test knobs (scripted models only) | below |
+| `DELEMAS_FREE_MODES` | `1` | unset | enables the free scripted sessions (set by `deploy/compose.scripted.yaml`) | below |
+| `DELEMAS_SCRIPTED_PLANNER_READS`, `DELEMAS_SCRIPTED_PLAN_FILES`, `DELEMAS_SCRIPTED_WRITE_PROBE`, `DELEMAS_SCRIPTED_WRITE_ORDER`, `DELEMAS_SCRIPTED_CHOICE_PROBE`, `DELEMAS_W4_PROBE` | see below | unset | test knobs (scripted models only, via `deploy/compose.scripted.yaml`) | below |
 
-`DELEMAS_BATCH_READS` is read by the console process but is not passed
-through by `compose.yaml`, so in the Docker deployment batch reads are always
-on (the default); the single-read baseline needs the variable in the `app`
-service environment.
+`DELEMAS_BATCH_READS` and `DELEMAS_BATCH_WRITES`: `0` selects the
+single-operation baseline, any other value (and the default) keeps batching
+on.
 
 Invalid values of the performance switches refuse to start (fail-closed):
 an unknown resolver or MCP lifecycle, a polling interval out of range, or
@@ -99,6 +102,20 @@ verification of a write-set is part of the publisher's `provider_ms`, not of
 the first `verification_ms`.
 
 ## Validation switches (free scripted models only)
+
+Free scripted sessions are offered only with the opt-in override:
+`docker compose -f compose.yaml -f deploy/compose.scripted.yaml up -d`.
+It sets `DELEMAS_FREE_MODES=1` and forwards the options below; without it
+the console offers only real-model sessions.
+
+- `DELEMAS_SCRIPTED_PLANNER_READS=composite`: the scripted Planner reads its
+  files with the Planner's `read_files` tool, i.e. one composite Gateway
+  request with one multi-permission presentation (default: one single read).
+- `DELEMAS_SCRIPTED_PLAN_FILES=1..15`: number of files the scripted Planner
+  selects (default 12).
+- `DELEMAS_W4_PROBE=revoke`: the Child of the first write-set Task is revoked
+  before the strict second verification (`control`: same point, no
+  revocation).
 
 - `DELEMAS_SECRET_PROBE=1`: the scripted models count markers of delegation
   material (`hex_key`, `vc_credential`, `jwt`) in the request a real model

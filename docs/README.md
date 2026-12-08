@@ -14,6 +14,7 @@ These documents describe the implementation on `main`.
 | [`OPTIMIZATIONS.md`](OPTIMIZATIONS.md) | Optional performance modes, measurement and validation switches, defaults |
 | [`DID_RESOLVER_OPTIMIZATION.md`](DID_RESOLVER_OPTIMIZATION.md), [`EVM_RECEIPT_POLLING.md`](EVM_RECEIPT_POLLING.md), [`MCP_SESSION_LIFECYCLE.md`](MCP_SESSION_LIFECYCLE.md) | Design of the optional performance modes |
 | [`PHASE_R_BATCH_READ_DESIGN.md`](PHASE_R_BATCH_READ_DESIGN.md), [`PHASE_W_BATCH_WRITE_DESIGN.md`](PHASE_W_BATCH_WRITE_DESIGN.md) | Design and invariants of read batches and atomic write-sets (Italian; written during development, the behaviour they specify is current) |
+| [`ACCEPTANCE_TESTING.md`](ACCEPTANCE_TESTING.md) | Step-by-step acceptance test on a new installation, with expected outcomes and a checklist |
 | [`LOCAL_SETUP.md`](LOCAL_SETUP.md) | Detailed local deployment guide (Italian); the English quick start is in the [root README](../README.md) |
 | [`VISUAL_IDENTITY.md`](VISUAL_IDENTITY.md) | Console visual identity |
 

@@ -1,0 +1,202 @@
+# DeleMAS acceptance testing
+
+A practical guide for testing DeleMAS on your own computer: install it from a
+clean checkout, run free scripted sessions, inspect what the framework
+decided and recorded, and report problems precisely. Real-model (Gemini)
+sessions are optional and paid; run them only when you decide to.
+
+## 0. Record your environment
+
+Write these down before you start; include them in every problem report.
+
+```bash
+git rev-parse HEAD
+docker version --format '{{.Server.Version}}'
+docker compose version
+```
+
+Plus: operating system and version, CPU architecture, RAM, free disk space.
+
+## 1. Prerequisites
+
+| Need | Check |
+|---|---|
+| Docker with Compose v2 | `docker compose version` |
+| Git | `git --version` |
+| Free local ports 3000, 8181, 8545, 8700 (and 8801+, 8901+ for staged apps) | no other Gitea, OPA or app on them |
+| About 10 GB of free disk space and 15–30 minutes for the first build | |
+| A GitHub account with a fork of a demo repository (section 4) | public forks need no token |
+| Optional: a Gemini API key (paid) | only for section 9 |
+
+On Windows use Docker Desktop with the WSL 2 backend and run the commands in
+a WSL terminal.
+
+## 2. Install from a clean checkout
+
+```bash
+git clone https://github.com/DarkGh0st03/DeleMAS.git
+cd DeleMAS
+cp .env.example .env
+```
+
+Edit `.env`: set `ENGINEER_PASSWORD` (at least 8 characters) and
+`GITHUB_OWNER` (your GitHub user name). Leave `GEMINI_API_KEY` empty for the
+free tests.
+
+Start with free scripted sessions enabled:
+
+```bash
+docker compose -f compose.yaml -f deploy/compose.scripted.yaml up -d --build
+```
+
+Use the same two `-f` options in every later `docker compose` command of this
+guide. Abbreviation used below: `DC="docker compose -f compose.yaml -f deploy/compose.scripted.yaml"`.
+
+If the build fails with certificate errors, your network inspects TLS: see
+"Behind a TLS-intercepting proxy" in the [README](../README.md#2-start).
+
+## 3. Check that everything is ready
+
+```bash
+$DC ps -a
+```
+
+Expected: `setup`, `gitea-users`, `gitea-bootstrap`, `trust-bootstrap` are
+`Exited (0)`; `gitea`, `opa`, `anvil` are `healthy`; `app`, `runner`,
+`staging` are `Up`. Then open **http://127.0.0.1:8700**, sign in with
+`engineer` (or your `ENGINEER_USERNAME`) and your password, and open the gear
+icon: every component must be green ("Core Engineer: OK", "Gateway verifier:
+OK").
+
+## 4. Import a repository and configure it
+
+1. Fork one demo repository into your GitHub account, for example
+   [delemas-demo-campus-library](https://github.com/DarkGh0st03/delemas-demo-campus-library).
+2. In the console: **Import from GitHub**, choose the fork.
+3. **Configure policy**: keep the proposed test profile (or the repository's
+   own `.github/test-profile.json`) and save. Expected: "Policy saved and
+   enforced by OPA."
+
+## 5. Free scripted session (required)
+
+1. Select the repository, write a requirement, for example *"Add a genre
+   filter to the book list: users can filter books by genre in the API and in
+   the UI, with tests."*, choose **Simulated (no AI)** and **Start Planning**.
+2. Planning: the console issues a read-only preliminary Root; the scripted
+   Planner reads repository files through the Gateway and proposes
+   permissions (operation + file).
+3. **Approve these permissions?**: inspect the list; you may remove
+   permissions, never add them. Enter your password and **Approve and sign**.
+4. Execution: follow "Session progress" and "Session activity" (Tasks
+   assigned to the specialists, Gateway decisions, the test run).
+5. Expected outcome: the session ends **completed**, every modified file
+   received a marker comment `[delegation <session-id>] Modifica SIMULATA: …`
+   (JSON and CSV files only a trailing newline), the project tests pass, and
+   a Draft PR titled `[SIMULATED] …` exists. The requirement itself is not implemented:
+   scripted agents only exercise the authorization path.
+
+## 6. Inspect decisions and records
+
+**In the console.** The **Gateway decisions** table lists every decision:
+agent, tool, resource, allow or deny, reason, verification and OPA times,
+and the verified attribution (presenter DID, credential, issuer, Root) with
+the execution outcome. Rows with tool `read_files` are composite Planning
+reads (one request for several files).
+
+**Durable records** (inside the `app` container; replace `<session-id>` with
+the id shown in the console URL):
+
+```bash
+$DC exec app ls /state/sessions/<session-id>
+$DC exec app tail -n 3 /state/sessions/<session-id>/execution/audit/gateway-audit.jsonl
+$DC exec app tail -n 3 /state/sessions/<session-id>/planning-audit/gateway-audit.jsonl
+```
+
+Each line is one record with `seq`, `event` (`authorization_prepared`,
+`authorization_granted` before every provider call,
+`authorization_executed` with `execution_outcome`, `authorization_rejected`
+for refused attempts), the verified identities and the resource. The records
+never contain presentations, challenges or file content.
+
+**Gitea.** Open **http://127.0.0.1:3000**. The repositories are private; the
+local administrator account is generated at first start:
+
+```bash
+$DC exec app sh -c 'grep -E "^GITEA_ADMIN_(USER|PASSWORD)=" /config/local.env'
+```
+
+Keep these credentials on your computer. In the repository: the work branch
+`feature/<session-id>`, its commits (one per Task; write-sets as one commit)
+and the Draft PR. Merging remains your decision.
+
+**Runner.** `$DC logs runner` shows the test runs (phases, exit codes); the
+Gateway decision of `run_tests` records the tested commit and PASS or FAIL.
+
+## 7. Expected failures and STOP (required)
+
+| Check | How | Expected |
+|---|---|---|
+| STOP | Start another scripted session, approve, then press **Stop and revoke** while it executes | "Session stopped: the Root has been revoked."; no Draft PR; later Gateway requests of that session are refused |
+| Tests fail | In **Configure policy**, set the command of the test phase to `exit 1`, save, run a scripted session | The Runner reports FAIL, the session ends **failed** without a Draft PR; restore the profile afterwards |
+| Reject | At **Approve these permissions?** press **Reject the proposal** | The preliminary Root is revoked, nothing is issued or executed |
+
+## 8. Restart, shutdown, cleanup
+
+| Action | Command | Expected |
+|---|---|---|
+| Restart | `$DC down` then `$DC up -d` | Same repositories, sessions and records; identities are registered again on the fresh local chain |
+| Stop | `$DC down` | Containers removed, data kept |
+| Reset everything | `$DC down -v` | All data deleted (repositories, keys, sessions): only when you want to start over |
+
+Always restart the whole stack (the local chain starts empty at every
+start). After a restart, open an earlier session: its decisions and records
+must still be there.
+
+## 9. Optional advanced scenarios
+
+| Scenario | How |
+|---|---|
+| Real-model session (paid) | Set `GEMINI_API_KEY` in `.env`, `$DC up -d`, choose **Gemini** as the mode. Check your Google spending limit first |
+| Single reads instead of read batches | `DELEMAS_BATCH_READS=0` in `.env`, `$DC up -d` |
+| Single writes instead of write-sets | `DELEMAS_BATCH_WRITES=0` |
+| Persistent DID resolver, session MCP workers, fast receipt polling | `DELEMAS_DID_RESOLVER=persistent`, `DELEMAS_MCP_LIFECYCLE=session`, `DELEMAS_EVM_RECEIPT_POLL_MS=250` |
+| Composite Planning reads with scripted models | `DELEMAS_SCRIPTED_PLANNER_READS=composite` (then a `read_files` row appears in the decisions) |
+| Child revocation during a write-set | `DELEMAS_W4_PROBE=revoke`: the write-set is refused at the strict second verification and the session fails |
+| Staged app and PR preview | After a merge in Gitea, **Open app**; for a Draft PR, the preview link in the session |
+
+Change one option at a time and restart the stack after each change. Invalid
+values of the performance options refuse to start (by design).
+
+## 10. Checklist
+
+Required:
+
+- [ ] Clean clone builds and starts; every preparation service `Exited (0)`
+- [ ] Console sign-in works; every component green
+- [ ] Demo repository imported; policy saved and enforced by OPA
+- [ ] Scripted session completed with a `[SIMULATED]` Draft PR
+- [ ] Decisions table shows allow decisions with presenter, credential, issuer and Root
+- [ ] Planning and execution audit files exist and contain no secrets or content
+- [ ] Gitea shows the work branch, its commits and the Draft PR
+- [ ] STOP revokes the Root and ends the session
+- [ ] A failing test profile ends the session as failed, without a Draft PR
+- [ ] Reject revokes the preliminary Root
+- [ ] Restart keeps repositories, sessions and records
+
+Optional: each row of section 9.
+
+## 11. Reporting a problem
+
+Include: the environment of section 0, the exact step, what you expected and
+what happened, the session id and the console messages. Useful diagnostics
+that contain no secrets:
+
+```bash
+$DC ps -a
+$DC logs --tail 200 app > app.log
+$DC logs --tail 200 runner > runner.log
+```
+
+Before sharing any file, check that it does not contain your `.env` values,
+the Gitea administrator credentials, API keys or tokens. Do not share the
+contents of `/config` or `.env`.

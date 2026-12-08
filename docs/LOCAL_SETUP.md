@@ -48,6 +48,26 @@ percorso a scrittura singola aggiungi `DELEMAS_BATCH_WRITES=0` al file `.env`
 e riavvia (`docker compose down`, poi `docker compose up -d`). Dettagli:
 `docs/PHASE_W_BATCH_WRITE_DESIGN.md` e `docs/PHASE_W_RESULTS.md`.
 
+Allo stesso modo le **letture in batch** (Fase R: una sola VP per tutte le
+letture firmate di un Task) sono attive per default; `DELEMAS_BATCH_READS=0`
+nel file `.env` torna alle letture singole.
+
+### Sessioni simulate gratuite (senza IA)
+
+Il deployment predefinito offre solo sessioni con modelli reali. Per offrire
+anche le sessioni "Simulated (no AI)", che percorrono tutta la catena di
+autorizzazione con agenti scriptati e deterministici, si avvia con l'override
+facoltativo:
+
+```bash
+docker compose -f compose.yaml -f deploy/compose.scripted.yaml up -d --build
+```
+
+e si usano le stesse opzioni `-f` in tutti i comandi successivi (`ps`, `logs`,
+`down`). Il file inoltra anche le opzioni di validazione dei modelli scriptati
+(`docs/OPTIMIZATIONS.md`). Il test di accettazione passo per passo è in
+`docs/ACCEPTANCE_TESTING.md`.
+
 ### Ottimizzazioni opzionali e diagnostica
 
 Disattivate per default (comportamento originale). Si attivano aggiungendo la
@@ -191,8 +211,8 @@ l'Engineer firma.
    Gateway e restituisce una proposta di permessi (operazione + ResourceURI sul
    branch `feature/<sessione>`), salvata come checkpoint firmato.
    Il Planner è Gemini (a pagamento, serve `GEMINI_API_KEY` nel file `.env`).
-   La modalità gratuita senza IA descritta sotto esiste solo per i test
-   automatici e la sandbox (`DELEMAS_FREE_MODES=1`): la console non la offre.
+   La modalità gratuita senza IA descritta sotto si attiva solo con l'override
+   `deploy/compose.scripted.yaml` (vedi "Sessioni simulate gratuite").
 2. **Revisione.** Nella finestra "Approve these permissions?" puoi solo
    **togliere** permessi, mai aggiungerne. Per firmare reinserisci la password:
    la console la passa al server di approvazione canonico della sessione
@@ -355,6 +375,13 @@ quindi al riavvio l'ultima versione riparte senza nuova build).
 
 ## Problemi frequenti
 
+- **Accesso a Gitea** (http://127.0.0.1:3000): le repository sono private;
+  l'account amministratore locale è generato al primo avvio e si legge con
+  `docker compose exec app sh -c 'grep -E "^GITEA_ADMIN_(USER|PASSWORD)=" /config/local.env'`
+  (da tenere sul proprio computer).
+- **Errori di certificato durante la build** (`SELF_SIGNED_CERT_IN_CHAIN`):
+  la rete ispeziona il traffico TLS. Vedi "Behind a TLS-intercepting proxy"
+  nel README (secret di build `extra_ca`).
 - **Porta già in uso** (3000, 8181, 8545, 8700 o 8801): un altro programma la occupa,
   ad esempio un altro Gitea. Fermalo, oppure cambia la porta a sinistra nella
   riga `ports` del servizio in `compose.yaml`.
