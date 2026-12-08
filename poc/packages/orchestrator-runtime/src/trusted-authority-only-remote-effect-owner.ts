@@ -254,12 +254,11 @@ export class TrustedAuthorityOnlyRemoteEffectOwner {
    // the owner stage port is fenced before returning a success receipt.
    deny("Engineer root changed during authenticated remote bind");
   }
-  const receipt=Object.freeze({
+  return Object.freeze({
    status:"owner_remote_effect_task_prebound_not_executed" as const,
    task_id:taskId,runtime_task_id:runtimeTaskId,
    gateway_execution_authorized:false as const
   });
-  return receipt;
  }
  async fence(runtimeTaskId:string):Promise<void>{
   if(!this.#attempted.has(runtimeTaskId))deny("unknown remote Task fence");

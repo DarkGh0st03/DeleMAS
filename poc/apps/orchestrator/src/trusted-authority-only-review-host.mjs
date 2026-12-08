@@ -162,8 +162,8 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
   .map(([id,p])=>[id,{capabilities:p.capabilities}]));
  let verifiedProfiles;
  // Planning role discovery originates from the SAME trusted registry as
- // Coordinator execution. The PoC bootstrap still provisions three agents,
- // but no model-visible Planner schema can manufacture a fourth role.
+ // Coordinator execution: no model-visible Planner schema can add a role
+ // that the owner did not provision.
  const agents=Object.fromEntries(Object.entries(options.trustedAgentRegistry)
   .filter(([role])=>role!=='orchestrator')
   .map(([role,pin])=>[role,{
@@ -342,7 +342,6 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
     // Owner-only opt-in. This argument is accepted exclusively by the
     // original Review Host's private admission call, never by the signed
     // Engineer proposal, ADK model, A2A Task or Gateway HTTP request.
-    // The default path is unchanged until native MCP proves same-SHA E2E.
     const nativePrivateMcp=deps?.privateChildMcpTransport==='native-stdio';
     if(deps?.privateChildMcpTransport!==undefined&&
        !nativePrivateMcp)
@@ -678,9 +677,6 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
      try{return await completionFlight;}
      finally{completionFlight=undefined;}
     },
-    /** ADK may propose a PR Task only after original Test evidence.
-     * Root/epoch/Child and exact tested SHA stay with the original owner.
-     * Admission is not permission to issue a provider POST. */
     /** One canonical, host-bound operational launch.
      * The caller supplies private owner transports but can never replace
      * the original Coordinator, Gateway, Child issuer or authority.
@@ -1048,6 +1044,9 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
      catch(error){completionFailed=true;if(session.phase==='operational')await retire();throw error;}
      finally{completionFlight=undefined;}
     },
+    /** ADK may propose a PR Task only after original Test evidence.
+     * Root/epoch/Child and exact tested SHA stay with the original owner.
+     * Admission is not permission to issue a provider POST. */
     async proposeAndStageVerifiedPullRequestTask(input){
      if(closed||session.phase!=='operational'||gateway.phase!=='active'||
         taskStageFailed||dispatchFailed||completionFailed||

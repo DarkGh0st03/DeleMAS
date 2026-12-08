@@ -8,8 +8,8 @@
  * credentials, expected HEAD, signer or staging port.
  *
  * Not a public HTTP/A2A/MCP endpoint. No secrets or authority in env JSON.
- * This is a reusable owner startup/lifecycle, not yet the production ADK
- * autonomous execution entrypoint.
+ * Owner startup and lifecycle of the remote effect channels; the A2A owner
+ * uses it for every Task dispatch.
  */
 import {resolve} from "node:path";
 import {timingSafeEqual} from "node:crypto";
@@ -29,10 +29,9 @@ import {
 } from "../../agent-runtime/src/trusted-effect-staging-unix-ipc.ts";
 import type {TrustedEffectStagingPort}
  from "../../agent-runtime/src/gateway-tool-client.ts";
-import {SPECIALIST_ROLES,REQUIRED_SPECIALISTS} from "../../plan-contracts/src/agent-roles.mjs";
+import {REQUIRED_SPECIALISTS} from "../../plan-contracts/src/agent-roles.mjs";
 
 const DISPATCH=/^dispatch_[A-Za-z0-9_-]{22}$/u;
-const CORE_ROLES=SPECIALIST_ROLES;
 const ROLE=/^[a-z][a-z0-9_-]{0,23}$/u;
 export type TrustedRoleBindingChannels=Readonly<Record<string,Readonly<{
  socketPath:string;secretFile:string
@@ -63,7 +62,7 @@ export interface TrustedAuthorityOnlyRemoteEffectBootstrapOptions {
  /** Legacy one-socket stage channel. Accepted for historical deployments. */
  stageSocketPath?:string;
  stageSecretFile?:string;
- /** Three distinct authenticated agent->owner staging channels,
+ /** One authenticated agent->owner staging channel per specialist role,
   * sharing ONE owner registry and Engineer authority root. */
  stageChannels?:TrustedRoleBindingChannels;
  /** Agent-owned private Unix Task binding socket; agent already running. */
@@ -234,8 +233,8 @@ export class TrustedAuthorityOnlyRemoteEffectBootstrap {
    }else{
     // Failed bind may be ambiguous: revoke remote capability if present.
     try{await this.#owner.fence(opts.runtimeTaskId);}catch{
-     // No later effect can be staged if owner registration was absent
-     // or the owner port was already fenced by.
+     // No later effect can be staged: either the owner registration was
+     // absent or the owner port was already fenced.
     }
    }
   }
@@ -270,8 +269,8 @@ export class TrustedAuthorityOnlyRemoteEffectBootstrap {
   for(const id of this.#attempted)this.#cancelled.add(id);
   this.#registry.retireAll(); // synchronously block EVERY future stage
   this.#closing=(async()=>{
-   // A denied prebind may never allocate a local owner slot and
-   // cannot be remotely fenced. already made that attempt terminal.
+   // A denied prebind may never allocate a local owner slot and cannot be
+   // remotely fenced; dispatchApprovedTask already made that attempt terminal.
    // Only ACKed, still-active remote slots require close acknowledgements.
    const names=[...this.#bound];
    const results=await Promise.allSettled([

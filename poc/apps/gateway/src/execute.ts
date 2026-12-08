@@ -866,7 +866,7 @@ async function executeValidatedAuthorization(
 
   // owner-only provenance publication must happen AFTER a *real*
   // GiteaExecutor success (it carries a private WeakMap result witness).
-  // Only the explicitly enabled read gate above can reach this hook.
+  // Only results admitted by the authority-only binding gate above reach it.
   try {
   if(record.authority_only_digest){
     if(execution.performed!==true)

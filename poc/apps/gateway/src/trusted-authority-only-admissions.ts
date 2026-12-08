@@ -1,4 +1,4 @@
-import {giteaPermissionCovers,isProjectTestRepairGrant,isTestAgentReadGrant,exactFilePath,isProjectTestCreateGrant,isProjectTestSource,
+import {giteaPermissionCovers,isProjectTestRepairGrant,isTestAgentReadGrant,isProjectTestCreateGrant,isProjectTestSource,
  readCreateGrantShape,readWriteGrantShape,isProjectTestReadCreateGrant,
  isTrustedProjectTestSourceProfile,readsWriteSetGrantShape,isProjectTestWriteSetGrant}
  from "../../../packages/plan-contracts/src/gitea-permission-containment.mjs";
@@ -6,11 +6,10 @@ import {giteaPermissionCovers,isProjectTestRepairGrant,isTestAgentReadGrant,exac
  * opt-in, in-process Gateway admission of permission-only Engineer
  * authority and trusted dynamic Coordinator Task bindings.
  *
- * IMPORTANT: this is a fail-closed staging registry. Its receipts do NOT
- * authorize prepare, execute, provider I/O, issuance, A2A, PR or merge.
- * The existing signed-DAG Gateway runtime remains the only operational
- * provider path until independently verified native VP, OPA, task completion
- * and Rust child-credential enforcement are connected to this registry.
+ * IMPORTANT: this is a fail-closed registry. Its receipts do NOT authorize
+ * prepare, execute, provider I/O, issuance, A2A, PR or merge by themselves:
+ * execute.ts admits an authority-only Task only after the native Rust
+ * verifier, OPA and the bindings recorded here all agree.
  *
  * No model, public Gateway HTTP, MCP, A2A or untrusted serialized Task object
  * may invoke its methods; an owner-only host passes concrete trusted objects.
@@ -126,6 +125,12 @@ function canonicalJson(v:unknown):string{
 }
 /** Reads planned by a typed manifest (0 when untyped): reads->update, or
  * Reads->write-set (R >= 0 reads before the write plan). */
+/** The request fingerprint of a Prepared record, recomputed exactly as
+ * Prepare computes it (prepare.ts): SHA-256 of {task_id, agent_role, request}. */
+function preparedRequestFingerprint(record:Readonly<{task_id:string;agent_role:string;request:unknown}>):string{
+ return createHash("sha256").update(JSON.stringify({task_id:record.task_id,
+  agent_role:record.agent_role,request:record.request})).digest("hex");
+}
 function plannedReads(m:TrustedSequentialManifest):number{
  if(m.effect_plan===undefined)return 0;
  if(m.write_plan!==undefined)
@@ -277,8 +282,6 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
  get phase():Phase{return this.#phase;}
  get registeredTaskCount():number{return this.#tasks.size;}
  get stagedCompletedTaskCount():number{return this.#completed.size;}
- get stagedSequentialTaskCount():number{return this.#sequential.size;}
-
  /**
   * Private owner-only, read-only proof that a registered Task and
   * native-issued Child were enrolled under THIS live Gateway/Coordinator.
@@ -797,10 +800,7 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
    task_id:record.task_id,agent_role:record.agent_role,
    tool:record.request.tool,arguments:record.request.arguments
   });
-  const digest=createHash("sha256").update(JSON.stringify({
-   task_id:record.task_id,agent_role:record.agent_role,
-   request:record.request
-  })).digest("hex");
+  const digest=preparedRequestFingerprint(record);
   if(digest!==record.request_fingerprint||
      pair(normalized.required_permission)!==pair(record.required_permission)||
      !verified.permissions.some(p=>giteaPermissionCovers(p,record.required_permission)))
@@ -1500,8 +1500,7 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
     deny("update must target a read file and create an unread file");
    const canonical=this.preflightCanonicalRequest({task_id:record.task_id,
     agent_role:record.agent_role,tool:record.request.tool,arguments:record.request.arguments});
-   const fingerprint=createHash("sha256").update(JSON.stringify({task_id:record.task_id,
-    agent_role:record.agent_role,request:record.request})).digest("hex");
+   const fingerprint=preparedRequestFingerprint(record);
    if(pair(canonical.required_permission)!==pair(record.required_permission)||
       fingerprint!==record.request_fingerprint)
     deny("write-set Prepare differs from canonical Gateway permission or fingerprint");
@@ -1874,8 +1873,7 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
    deny("branch intent requires original fresh Orchestrator Prepare");
   const canonical=this.preflightCanonicalRequest({task_id:record.task_id,
    agent_role:record.agent_role,tool:record.request.tool,arguments:record.request.arguments});
-  const digest=createHash("sha256").update(JSON.stringify({task_id:record.task_id,
-   agent_role:record.agent_role,request:record.request})).digest("hex");
+  const digest=preparedRequestFingerprint(record);
   if(record.authority_only_plan_task_id!==pin.task_id||
      record.authority_only_digest!==canonical.authority_digest||
      record.authority_only_agent_did!==canonical.agent_did||
@@ -1979,8 +1977,7 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
    deny("PR intent requires original fresh Orchestrator Prepare");
   const canonical=this.preflightCanonicalRequest({task_id:record.task_id,
    agent_role:record.agent_role,tool:record.request.tool,arguments:record.request.arguments});
-  const digest=createHash("sha256").update(JSON.stringify({task_id:record.task_id,
-   agent_role:record.agent_role,request:record.request})).digest("hex");
+  const digest=preparedRequestFingerprint(record);
   if(record.authority_only_plan_task_id!==pin.task_id||
      record.authority_only_digest!==canonical.authority_digest||
      record.authority_only_agent_did!==canonical.agent_did||
@@ -2123,10 +2120,7 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
    task_id:record.task_id,agent_role:record.agent_role,
    tool:record.request.tool,arguments:record.request.arguments
   });
-  const fingerprint=createHash("sha256").update(JSON.stringify({
-   task_id:record.task_id,agent_role:record.agent_role,
-   request:record.request
-  })).digest("hex");
+  const fingerprint=preparedRequestFingerprint(record);
   if(fingerprint!==record.request_fingerprint||
      pair(canonical.required_permission)!==pair(record.required_permission)||
      record.request.arguments.profile!=="poc-default"||
@@ -2178,10 +2172,7 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
    task_id:record.task_id,agent_role:record.agent_role,
    tool:record.request.tool,arguments:record.request.arguments
   });
-  const fingerprint=createHash("sha256").update(JSON.stringify({
-   task_id:record.task_id,agent_role:record.agent_role,
-   request:record.request
-  })).digest("hex");
+  const fingerprint=preparedRequestFingerprint(record);
   if(pair(permission.required_permission)!==pair(record.required_permission)||
      record.request.arguments.profile!=="poc-default"||
      record.request.arguments.branch!==root.branch||
@@ -2245,10 +2236,7 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
    task_id:record.task_id,agent_role:record.agent_role,
    tool:record.request.tool,arguments:record.request.arguments
   });
-  const fingerprint=createHash("sha256").update(JSON.stringify({
-   task_id:record.task_id,agent_role:record.agent_role,
-   request:record.request
-  })).digest("hex");
+  const fingerprint=preparedRequestFingerprint(record);
   if(pair(allowed.required_permission)!==pair(record.required_permission)||
      fingerprint!==record.request_fingerprint||
      typeof record.request.arguments.content!=="string"||
@@ -2327,10 +2315,7 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
    task_id:record.task_id,agent_role:record.agent_role,
    tool:record.request.tool,arguments:record.request.arguments
   });
-  const fingerprint=createHash("sha256").update(JSON.stringify({
-   task_id:record.task_id,agent_role:record.agent_role,
-   request:record.request
-  })).digest("hex");
+  const fingerprint=preparedRequestFingerprint(record);
   const content=record.request.arguments.content;
   if(pair(p.required_permission)!==pair(record.required_permission)||
      pair(createGrant)!==pair(p.required_permission)||
@@ -2456,10 +2441,7 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
    task_id:record.task_id,agent_role:record.agent_role,
    tool:record.request.tool,arguments:record.request.arguments
   });
-  const digest=createHash("sha256").update(JSON.stringify({
-   task_id:record.task_id,agent_role:record.agent_role,
-   request:record.request
-  })).digest("hex");
+  const digest=preparedRequestFingerprint(record);
   if(digest!==record.request_fingerprint||
      pair(normalized.required_permission)!==pair(record.required_permission)||
      !verified.permissions.some(p=>giteaPermissionCovers(
