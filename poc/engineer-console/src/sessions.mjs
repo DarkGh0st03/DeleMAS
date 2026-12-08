@@ -21,6 +21,7 @@ import {APPLICATION_ROLES, SPECIALIST_ROLES, TEST_ROLE, roleEnvKey}
 import {repositoryDefaultPolicy, validatePolicy, profileChanges} from "./policy.mjs";
 import {ScriptedPlannerModel} from "./scripted-planner-model.mjs";
 import {preflightGemini, createSessionGeminiModels, GEMINI_WORKER_SETTINGS} from "./gemini-models.mjs";
+import {describeProviderFailure} from "./provider-retry.mjs";
 
 const geminiModelName = () => process.env.GEMINI_MODEL || "gemini-3.8-flash";
 
@@ -88,6 +89,64 @@ export function friendlyExecutionError(error) {
       "error). The execution stopped safely and the Root has been revoked. Details: " +
       "docker compose logs runner";
   return text;
+}
+
+const MODEL_PHASE_NAMES = {planning: "Planner", "adaptive-execution": "Orchestrator"};
+/**
+ * Console text for a session that ended because the model provider failed
+ * (recorded by the retry layer). It names the provider failure as the cause,
+ * distinct from authorization, budget and test outcomes.
+ */
+export function providerFailureMessage(failure, stage) {
+  const who = MODEL_PHASE_NAMES[failure.phase] ?? `${failure.phase} specialist`;
+  return `${stage} stopped: ${describeProviderFailure(failure)} during a model call of the ${who}. ` +
+    (failure.category === "cancelled_or_timeout"
+      ? "The model call reached its time limit or was cancelled; this is not an authorization or test failure. "
+      : "This is a model provider failure, not an authorization, budget or test failure. ") +
+    (stage === "Execution" ? "The Root has been revoked and no Draft PR was created; " +
+      "the changes already published remain on the work branch. " : "") +
+    (failure.category === "provider_unavailable" ? "Start a new session later." :
+      "See the session's \"Gemini calls\" table.");
+}
+
+/**
+ * Records one retry-layer event of a paid session: bounded diagnostics, an
+ * activity-log line and, for a final failure, the session's provider cause.
+ * Never stores provider text, prompts or keys.
+ */
+export function recordProviderEvent(session, entry) {
+  session.provider_events ??= [];
+  const {event, phase, category, http_status, api_status, attempts, retry, max_retries, delay_ms, reason} = entry;
+  if (session.provider_events.length < 200)
+    session.provider_events.push({at: new Date().toISOString(), event, phase, category: category ?? null,
+      http_status: http_status ?? null, api_status: api_status ?? null, attempts: attempts ?? null,
+      ...(retry ? {retry, max_retries, delay_ms} : {}), ...(reason ? {reason} : {})});
+  const code = [http_status ? "HTTP " + http_status : null, api_status].filter(Boolean).join(" ");
+  const text = event === "provider_retry"
+    ? `Gemini (${phase}): temporarily unavailable${code ? ` (${code})` : ""}; automatic retry ${retry} of ` +
+      `${max_retries} in ${Math.round(delay_ms / 1000)} s (the same request; nothing else is repeated)`
+    : event === "provider_recovered"
+    ? `Gemini (${phase}): the request succeeded at attempt ${attempts}`
+    : `Gemini (${phase}): provider failure, ${describeProviderFailure(entry)} (${reason})`;
+  session.log.push({at: new Date().toISOString(), text});
+  if (event === "provider_failed")
+    session.provider_failure = {at: new Date().toISOString(), phase, category, http_status: http_status ?? null,
+      api_status: api_status ?? null, attempts, retries: entry.retries ?? 0, reason};
+}
+
+/**
+ * Console message of a failed execution: the provider failure when the model
+ * provider ended the session, otherwise the friendly error plus the last
+ * Gateway/Runner cause from the activity log. A Runner PASS is never a cause.
+ */
+export function executionFailureMessage({error, log = [], providerFailure}) {
+  if (providerFailure) return providerFailureMessage(providerFailure, "Execution");
+  // The latest Gateway/Runner line only: after a PASS, an earlier repaired
+  // FAIL is not the cause either.
+  const latest = [...log].reverse()
+    .find(l => /^(Gateway: |The Runner did not|Runner result)/u.test(l.text))?.text;
+  const cause = latest && !/^Runner result: PASS\b/u.test(latest) ? latest : undefined;
+  return "Execution stopped: " + friendlyExecutionError(error) + (cause ? " — Cause: " + cause : "");
 }
 
 /** Only non-secret status fields of the canonical workflow result. */
@@ -285,11 +344,9 @@ export class EngineerSessions {
           "; the proposal is recorded in the session data");
       }
       // The canonical launcher's last error can hide the first cause (e.g.
-      // "PR forbidden" after a failed test): show the recorded cause too.
-      const cause = [...session.log].reverse()
-        .find(l => /^(Gateway: |The Runner did not|Runner result)/u.test(l.text))?.text;
-      session.error = "Execution stopped: " + friendlyExecutionError(error) +
-        (cause ? " — Cause: " + cause : "");
+      // "PR forbidden" after a failed test): show the recorded cause too. A
+      // model provider failure is reported as such; a PASS is never a cause.
+      session.error = executionFailureMessage({error, log: session.log, providerFailure: session.provider_failure});
       this.#log(session, "Error: " + session.error);
       this.#mark(session, "revocation_started");
       this.#shutdown(session.id).then(() => this.#mark(session, "revocation_done")).catch(() => {});
@@ -530,7 +587,8 @@ export class EngineerSessions {
     session.result = summarizeResult(result);
     if (live.gemini) {
       const g = live.gemini.summary();
-      this.#log(session, `Gemini: ${g.calls_started} calls, ${g.reported_tokens ?? g.reported_total_tokens ?? "?"} tokens reported in the session`);
+      this.#log(session, `Gemini: ${g.calls_started} calls, ${g.reported_tokens ?? g.reported_total_tokens ?? "?"} tokens reported in the session` +
+        (g.provider_retries ? `, ${g.provider_retries} automatic provider retries (${g.provider_attempts} physical attempts)` : ""));
     }
     if (result?.pr_created) {
       session.pull_request = await this.#gitea.pullRequestFor(session.repository.name, session.work_branch)
@@ -557,10 +615,16 @@ export class EngineerSessions {
   }
 
   #recordModelCall(session, entry) {
+    // Retry layer events: diagnostics, not model calls (no provider text).
+    if (entry.event) {
+      recordProviderEvent(session, entry);
+      this.#save(session);
+      return;
+    }
     session.model_calls ??= [];
     if (session.model_calls.length < 400) session.model_calls.push({at: new Date().toISOString(), ...entry});
     if (!entry.ok) session.log.push({at: new Date().toISOString(),
-      text: `Gemini (${entry.phase}${entry.layer === "budget" ? ", safety limit" : ""}): ${entry.error}`});
+      text: `Gemini (${entry.phase}${entry.layer === "budget" && !entry.provider_category ? ", safety limit" : ""}): ${entry.error}`});
     else if (entry.finish && entry.finish !== "STOP") session.log.push({at: new Date().toISOString(),
       text: `Gemini (${entry.phase}): response ended with ${entry.finish} (it will be discarded)`});
     this.#save(session);
@@ -735,7 +799,9 @@ export class EngineerSessions {
       // A Planning that failed before becoming live leaves nothing to shut down.
       if (!this.#live.has(session.id)) this.#closeAudits(session.id);
       session.phase = "failed";
-      session.error = error?.message ?? String(error);
+      session.error = session.provider_failure
+        ? providerFailureMessage(session.provider_failure, "Planning")
+        : error?.message ?? String(error);
       this.#log(session, "Error: " + session.error);
     });
     return session;

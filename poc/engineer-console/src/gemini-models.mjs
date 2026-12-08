@@ -3,7 +3,9 @@
  * owner-side diagnostics.
  *
  *   Outer observer -> canonical private budget (calls/tokens per phase and
- *   per session, STOP-only, buffered) -> inner observer -> Google ADK Gemini
+ *   per session, STOP-only, buffered) -> bounded retry of a transient
+ *   provider unavailability (provider-retry.mjs) -> inner observer (one
+ *   record per physical attempt) -> Google ADK Gemini
  *
  * The inner observer sees the provider's real answer or error; the outer one
  * sees when the budget layer discards a call. Neither records prompts, file
@@ -13,6 +15,7 @@
 import {SPECIALIST_ROLES} from "../../packages/plan-contracts/src/agent-roles.mjs";
 import {BaseLlm} from "@google/adk";
 import {currentModelCallContext} from "../../packages/agent-runtime/src/model-call-context.mjs";
+import {TransientProviderRetryModel, createProviderRetryState} from "./provider-retry.mjs";
 
 /**
  * Official list prices of the validated model (USD per 1M tokens), read on
@@ -150,7 +153,10 @@ class ObservedModel extends BaseLlm {
     } catch (error) {
       recorded = true;
       this.#record({phase: this.#phase, ...attribution, ok: false, layer: this.#layer, ms: Date.now() - started,
-        error: scrub(error?.message ?? error), ...(seen.length ? summarize(seen, this.model) : {})});
+        error: scrub(error?.message ?? error),
+        // Set by the retry layer: a provider failure, not a budget decision.
+        ...(error?.providerFailure ? {provider_category: error.providerFailure.category} : {}),
+        ...(seen.length ? summarize(seen, this.model) : {})});
       throw error;
     } finally {
       // Also when the consumer stops reading mid-stream (e.g. the budget
@@ -166,18 +172,23 @@ class ObservedModel extends BaseLlm {
  * All paid models of one session share ONE canonical session budget.
  * `record(entry)` receives one entry per provider call or rejection.
  */
-export async function createSessionGeminiModels({apiKey, model, record, createProvider, workBranch}) {
+export async function createSessionGeminiModels({apiKey, model, record, createProvider, workBranch,
+  retrySleep}) {
   // Tests inject a fake provider; production always uses Google ADK Gemini.
   const createGeminiAdkModel = createProvider ??
     (await import("../../packages/agent-runtime/src/gemini-adk-model.ts")).createGeminiAdkModel;
   const {DisposablePrivateBudgetedAdkModel, DisposablePrivateSessionUsageBudget, PRIVATE_GEMINI_SESSION_LIMITS} =
     await import("../../apps/orchestrator/src/disposable-gemini-live-budgeted-model.mjs");
   const sessionBudget = new DisposablePrivateSessionUsageBudget();
+  const retryState = createProviderRetryState();
   const models = [];
   const forPhase = phase => {
     const provider = new ObservedModel({delegate: createGeminiAdkModel({apiKey, model}),
       phase, layer: "provider", record});
-    const budgeted = new DisposablePrivateBudgetedAdkModel({delegate: provider, phase,
+    // Inside the budget claim: the retries share its call slot, deadline and STOP.
+    const retrying = new TransientProviderRetryModel({delegate: provider, phase, record, state: retryState,
+      ...(retrySleep ? {sleep: retrySleep} : {})});
+    const budgeted = new DisposablePrivateBudgetedAdkModel({delegate: retrying, phase,
       ...PRIVATE_GEMINI_SESSION_LIMITS[phase], sessionBudget,
       // Writes proposed by the model must target THIS session's branch.
       ...(workBranch ? {writeBranch: workBranch} : {})});
@@ -188,7 +199,9 @@ export async function createSessionGeminiModels({apiKey, model, record, createPr
     planning: () => forPhase("planning"),
     execution: () => ({...Object.fromEntries(SPECIALIST_ROLES.map(role => [role, forPhase(role)])),
       orchestrator: forPhase("adaptive-execution")}),
-    summary: () => sessionBudget.publicSummary(),
+    summary: () => ({...sessionBudget.publicSummary(), provider_attempts: retryState.attempts,
+      provider_retries: retryState.retries, provider_recovered_calls: retryState.recovered,
+      max_provider_retries: retryState.maxRetries}),
     /** Stop: abort pending calls and refuse new ones (calls already sent may be billed). */
     cancel: () => { for (const m of models) m.fenceOwnerCancellation(); }
   };
