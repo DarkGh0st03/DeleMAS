@@ -178,11 +178,3 @@ export function inspectAdkFailure(
 
   return {category:fallback, http_status, error_type, classification_source:"fallback"};
 }
-
-/** Backward-compatible one-label API for the existing fail-closed behavior. */
-export function classifyAdkFailure(
-  error: unknown,
-  fallback: AdkFailureCategory = "sdk_model_exception"
-): AdkFailureCategory {
-  return inspectAdkFailure(error, fallback).category;
-}

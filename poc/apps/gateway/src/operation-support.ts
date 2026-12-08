@@ -1,5 +1,5 @@
-import { isRustOperation, type Operation } from "./operation-catalog.ts";
-import { TOOL_NAMES, type ToolName } from "./types.ts";
+import { isRustOperation } from "./operation-catalog.ts";
+import { TOOL_NAMES } from "./types.ts";
 
 /**
  * Rust recognizes all 31 operations, but only this smaller explicitly
@@ -13,8 +13,4 @@ export function classifyGatewayOperation(value: unknown): OperationSupport {
   return (TOOL_NAMES as readonly string[]).includes(value)
     ? "supported"
     : "unavailable";
-}
-
-export function gatewaySupportsOperation(value: Operation): value is ToolName {
-  return classifyGatewayOperation(value) === "supported";
 }

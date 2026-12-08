@@ -134,11 +134,6 @@ export interface VerifiedAttribution {
   disclosed_permission_count: number;
 }
 
-/** Attribution fields of an event, or the explicit absence of verification. */
-export type AttributionFields =
-  | VerifiedAttribution
-  | { attribution: "unverified" };
-
 /**
  * Provider outcome of an operation: `executed` (provider result confirmed;
  * for run_tests this includes an authenticated FAIL of the tests),

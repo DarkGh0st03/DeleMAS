@@ -12,24 +12,6 @@ export interface CredentialStatusInput {
   statusListCredential: string;
 }
 
-export interface RootIssuanceInput {
-  credential_id: string;
-  valid_from: string;
-  validity_seconds: number;
-  credential_status: CredentialStatusInput;
-}
-
-export interface ChildIssuanceInput {
-  parent_credential_id: string;
-  credential_id: string;
-  valid_from: string;
-  validity_seconds: number;
-  credential_status: CredentialStatusInput;
-  selection: unknown;
-  /** Trusted signed plan Task ID (optional). */
-  approved_task_id?:string;
-}
-
 export interface IssuedDelegationCredential {
   "@context": string[];
   type: string[];

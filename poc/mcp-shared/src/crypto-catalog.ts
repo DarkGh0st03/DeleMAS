@@ -2,16 +2,6 @@
  * Opt-in cryptographic MCP surface. Nothing in the request grants authority:
  * the private worker resolves a previously trusted Gateway challenge by ID.
  */
-export const MCP_CREATE_PRESENTATION = Object.freeze({
-  name:"delegation_create_presentation",
-  description:"Ask the trusted task worker to create and privately retain a signed delegation VP for an existing Gateway challenge. Returns no JWT, keys or executable capability.",
-  inputSchema:{
-    type:"object",additionalProperties:false,
-    properties:{request_id:{type:"string",minLength:1,maxLength:256}},
-    required:["request_id"]
-  }
-} as const);
-
 export interface CreatePresentationArgs {request_id:string}
 
 export function parseCreatePresentationArgs(raw:unknown):CreatePresentationArgs {
