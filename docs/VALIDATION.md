@@ -22,7 +22,19 @@ CI (`.github/workflows/tests.yml`) runs three mandatory jobs on every push:
 security regressions" (pinned toolchain, same as the image).
 
 The Gateway suite has three opt-in tests against a real Gitea
-(`w2-gitea-integration.test.ts`, skipped unless configured).
+(`w2-gitea-integration.test.ts`, skipped unless configured). They create a
+throw-away repository with the local Gitea administrator account, so run
+them only against a disposable deployment, inside its `app` container:
+
+```bash
+docker compose exec -w /app/poc -e W2_GITEA_IT=1 app node --experimental-strip-types \
+  --disable-warning=ExperimentalWarning --test apps/gateway/test/w2-gitea-integration.test.ts
+```
+
+`compose-config.test.mjs` (console suite) checks that every `DELEMAS_*`
+option read by the trusted processes reaches the `app` service with its
+documented default, and that the scripted-session options exist only in
+`deploy/compose.scripted.yaml`.
 
 ## 2. Security regressions
 
@@ -70,9 +82,12 @@ revocation during a write-set (rejected at the strict second verification),
 and a local write refusal with a non-canonical write order. Each runs with
 the original configuration (one-shot DID resolver, per-operation MCP
 workers) and the optimized one (persistent resolver, session MCP workers,
-250 ms receipt polling). The scripted Planner reads single files;
-composite Planning reads are exercised by real models and by the Gateway
-regressions.
+250 ms receipt polling). Scripted sessions are offered only with the
+opt-in override `deploy/compose.scripted.yaml`. The scripted Planner reads
+single files or, with `DELEMAS_SCRIPTED_PLANNER_READS=composite`, issues one
+composite read of 2–12 snapshot files through the same `read_files` tool,
+Planning read port, Gateway composite Prepare/Execute, verifier, OPA and
+pinned Gitea reads as a real Planner.
 
 ## 5. Results for this implementation
 
@@ -125,8 +140,141 @@ its three fsync'd records takes about 0.6–0.7 ms; a 12-read composite
 Planning read about 1 ms and 6.5 KB of trail, against about 50–60 ms for one
 Gateway verification on the real trust layer.
 
-**Not covered here.** Composite Planning reads are issued only by real
-models, so no scripted session exercises them (the Gateway regressions do);
-no real-model session was run; single host; the security arguments are in
+**Not covered here.** Composite Planning reads were issued only by real
+models, so no scripted session exercised them (the Gateway regressions did;
+scripted coverage was added afterwards, §6.3); no real-model session was
+run; single host; the security arguments are in
 [`DELEGATION_CREDENTIAL_MECHANISM.md`](DELEGATION_CREDENTIAL_MECHANISM.md),
 tests are evidence about the implementation, not proofs.
+
+## 6. Completion of functional validation (08/12/2026)
+
+Started from `main` at `0b9e9bb9`. Corrections `defde877`, `5d6b0c47`,
+`a1e9ebaf`; the later commits of this validation change documentation only.
+Environment: one Linux x86_64 host (Ubuntu 24.04 container, kernel 6.18,
+4 vCPU, 15 GB RAM), Docker Engine 29.9.2, Docker Compose 5.6.1, outbound
+HTTPS through a TLS-intercepting proxy. Windows, macOS and the student's
+computer were not tested. No paid model call.
+
+**Kinds of evidence.** *Unit and integration tests* (§1) run components in
+process with fixtures or fakes. *Real-stack scripted sessions* run the
+deployed stack (native Rust verifier and Engineer core, Anvil with the DID
+and trust registries, OPA, Gitea, Runner) with scripted models: they show
+that the authorization path behaves as specified on these inputs, and say
+nothing about what a model can do. *Opt-in real-Gitea tests* run the Gitea
+write-set provider against a real Gitea. No *real-model session* was run in
+this validation, and the *historical measurements* of `experiments/` were not
+repeated. Tests are evidence about the implementation, not proofs.
+
+**Suites on the final code.** Console 83, plan contracts 31, Gateway 283
+(280 passed, the 3 opt-in tests skipped here and run in §6.4), agent runtime
+232, Orchestrator runtime 432, Orchestrator 79, Runner 50, MCP helpers 42;
+OPA 52/52; the Rust crates, cryptographic regressions and benchmark
+compilation in the mandatory CI jobs.
+
+### 6.1 Defects found and corrected
+
+| # | Defect | Correction | Regression |
+|---|---|---|---|
+| 1 | `compose.yaml` did not pass `DELEMAS_BATCH_READS` to the `app` service: under Docker, read batches were always on and the documented single-read baseline was unreachable | forwarded with default `1` (`defde877`) | `compose-config.test.mjs` (fails without the correction) |
+| 2 | Scripted sessions and their validation options could be enabled only by editing the compose file | opt-in override `deploy/compose.scripted.yaml`; the default deployment is unchanged (`defde877`) | same test: those options exist only in the override |
+| 3 | With read batches off and write-sets on, the second single read of a write-set Task was refused by the owner stager (the client did not attest the first read before the next one), and the session failed | single reads of a write-set Task are attested like read-batch reads (`5d6b0c47`) | `gateway-tool-client.test.ts` (fails without the correction); real-stack S1 and S3 below |
+| 4 | Composite Planning reads were recorded in the durable Planning trail but missing from the console's Gateway decisions | the console projects composite allow and deny records with every operation (`a1e9ebaf`) | `console.test.mjs`; real-stack sessions below |
+
+No change to credentials, verification, policy, depth policy, approval,
+revocation or accountability semantics.
+
+### 6.2 Operational switches
+
+Every switch is passed to the `app` service (configuration test above).
+Values outside the documented ones refuse to start, as checked by the
+existing suites (`DELEMAS_DID_RESOLVER`: console; `DELEMAS_MCP_LIFECYCLE`:
+MCP helpers; `DELEMAS_EVM_RECEIPT_POLL_MS`, 50–7000 ms: adapter;
+`DELEMAS_A2A_POLL_*`: Orchestrator runtime deployment tests).
+
+| Switch | Values run on the real stack | Result |
+|---|---|---|
+| `DELEMAS_BATCH_READS` | `0`, default `1` | with `0`: S1 and S3 completed with Draft PR in both configurations, the 15 reads of S3 all single; with `1`: 13 of the 15 reads in 3 read batches. Decision sequences equal to the reference |
+| `DELEMAS_BATCH_WRITES` | default `1` | `0` (single-write baseline) covered by the unit and integration suites only in this validation |
+| `DELEMAS_DID_RESOLVER`, `DELEMAS_MCP_LIFECYCLE`, `DELEMAS_EVM_RECEIPT_POLL_MS` | original (`process`, `per-operation`, default) and optimized (`persistent`, `session`, `250`) | all blocks equal to the reference; 0 MCP workers left after every block |
+| `DELEMAS_A2A_POLL_INITIAL_MS`, `DELEMAS_A2A_POLL_MAX_MS` | defaults | other values: unit tests only |
+| `DELEMAS_AUTH_TIMING`, `DELEMAS_EXPERIMENT_TIMING` | `1` in the battery, `0` (default) in the clean installation | timing records only when `1` |
+
+The combinations run are those of the battery below; no full Cartesian
+product.
+
+### 6.3 Real-stack scripted battery
+
+Image built from `a1e9ebaf` (400 tracked files under `poc/`,
+`blockchain/did-client` and `deploy` byte-identical to the commit; native
+addons byte-identical to those of `main`), 22 sessions:
+
+| Block | Sessions | Result |
+|---|---|---|
+| original and optimized configuration: S1 ×2, S3, REPAIR, FAIL, STOP | 12 | expected outcomes, decision sequences equal to the reference |
+| Child revocation during a write-set; local write refusal with non-canonical order (optimized) | 2 | equal to the reference |
+| read batches off (`DELEMAS_BATCH_READS=0`), both configurations: S1, S3 | 4 | completed with Draft PR (they failed before correction 3) |
+| composite Planning reads (`DELEMAS_SCRIPTED_PLANNER_READS=composite`, optimized): S1, S3, FAIL, STOP | 4 | completed (S1 11 decisions, S3 27), failed without Draft PR (FAIL), stopped (STOP); one `read_files` decision per Planning |
+
+After each block no audit-trail file descriptor remained open. Durable
+trails of the 8 composite and single-read sessions: 16 trails in
+owner-private directories and files (0700/0600), no sequence gap, no
+presentation, challenge, permission list or file content; 4 composite reads
+with 17 operations, each verified before execution and every operation
+completed; 133 of 133 allowed decisions with verified presenter,
+credential, issuer and Root; 119 of 119 effect receipts matching their audit
+records. An earlier run with the same Gateway code (before correction 4)
+also ran composite Planning reads in the original configuration (S1, STOP)
+with the same trail checks passing.
+
+The Gateway regressions cover the composite cases a scripted Planner cannot
+produce (`composite-authorization.test.ts`, `trusted-read-batch*.test.ts`):
+OPA denial of one read (no provider read), rejected presentation, retired
+Planning session, replay of a consumed bundle, provider failure, failure
+between reads (records which reads ran), unpersistable authorization record
+(no read starts), trail closed during a composite, largest admissible
+record.
+
+### 6.4 Real Gitea
+
+The three opt-in tests (`w2-gitea-integration.test.ts`) ran inside the
+battery's `app` container against its own Gitea, on a throw-away repository:
+3 passed, 0 skipped (mixed write-set in one commit with exact change set and
+modes; stale `old_commit_id` rejected; guards for updates without `sha`,
+identical bytes and private refs).
+
+### 6.5 Clean installation
+
+A fresh clone of the validation branch on the host above, following
+[`ACCEPTANCE_TESTING.md`](ACCEPTANCE_TESTING.md): `.env` from `.env.example`
+with only `ENGINEER_PASSWORD` and `GITHUB_OWNER` set, then
+`docker compose -f compose.yaml -f deploy/compose.scripted.yaml up -d --build`.
+Two host-specific overrides were added and are not part of the procedure:
+the proxy CA build secret (README, "Behind a TLS-intercepting proxy") and
+renamed project, ports, volumes and networks, because another DeleMAS
+deployment ran on the same host.
+
+| Step | Result |
+|---|---|
+| Images | app and chain images built from scratch (empty build cache) in 5.5 min; 400 tracked files byte-identical to the commit; native addons byte-identical to those of the battery image and of `main` (reproducible build) |
+| Start | `setup`, `gitea-users`, `gitea-bootstrap`, `trust-bootstrap` `Exited (0)`; `gitea`, `opa`, `anvil` healthy; every console health check green, including the Engineer core and the Gateway verifier |
+| Repository | GitHub import is not possible from this host (the containers do not trust the proxy CA at run time; the console reports "GitHub is unreachable from the container"). The public demo repository was pushed to the local Gitea instead, with the access rights and branch protection that the import applies |
+| Policy | proposed test profile saved and published to OPA |
+| Scripted session | completed: 11 allowed decisions, all with verified presenter, credential, issuer and Root; two commits (one write-set); Draft PR; marker comments; Planning and execution trails 0700/0600 without presentations or content |
+| Reject, STOP, failing tests (`exit 1`) | stopped with the preliminary Root revoked; stopped with the operational Root revoked; failed after three Runner FAIL results, without Draft PR (18 decisions, as the reference FAIL scenario) |
+| Restart (`down`, `up -d`) | repository, saved policy, 5 sessions with their decisions and audit records kept; console after 81 s; a new session waited for the Engineer core and verifier and completed with a Draft PR |
+
+Found and corrected in the documentation: the proxy CA file must sit in the
+project directory (or Compose asks for read access); GitHub import behind a
+TLS-intercepting proxy; the Gitea administrator login; the actual console
+messages of STOP, Reject and failing tests; the Draft PR title as Gitea
+shows it.
+
+### 6.6 Not covered
+
+Real-model sessions (none run); GitHub import (blocked on this host);
+`DELEMAS_BATCH_WRITES=0` and non-default A2A polling intervals on the real
+stack; restart while a session is executing; staging of merged apps and of
+Draft PR previews; Windows, macOS and the student's computer; any repetition
+of the historical performance campaigns (the corrections touch neither the
+verification path nor read-batch or write-set timing).

@@ -381,7 +381,11 @@ quindi al riavvio l'ultima versione riparte senza nuova build).
   (da tenere sul proprio computer).
 - **Errori di certificato durante la build** (`SELF_SIGNED_CERT_IN_CHAIN`):
   la rete ispeziona il traffico TLS. Vedi "Behind a TLS-intercepting proxy"
-  nel README (secret di build `extra_ca`).
+  nel README (secret di build `extra_ca`, file `proxy-ca.pem` nella radice
+  del repository). Il certificato serve solo alla build: l'importazione da
+  GitHub richiede una rete in cui i container raggiungono GitHub senza
+  ispezione TLS (altrimenti la console mostra "GitHub is unreachable from
+  the container").
 - **Porta già in uso** (3000, 8181, 8545, 8700 o 8801): un altro programma la occupa,
   ad esempio un altro Gitea. Fermalo, oppure cambia la porta a sinistra nella
   riga `ports` del servizio in `compose.yaml`.

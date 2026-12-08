@@ -65,14 +65,17 @@ Expected: `setup`, `gitea-users`, `gitea-bootstrap`, `trust-bootstrap` are
 `Exited (0)`; `gitea`, `opa`, `anvil` are `healthy`; `app`, `runner`,
 `staging` are `Up`. Then open **http://127.0.0.1:8700**, sign in with
 `engineer` (or your `ENGINEER_USERNAME`) and your password, and open the gear
-icon: every component must be green ("Core Engineer: OK", "Gateway verifier:
-OK").
+icon: every check must be green, including "Engineer Rust core (on-chain
+identity)" and "Gateway verifier".
 
 ## 4. Import a repository and configure it
 
 1. Fork one demo repository into your GitHub account, for example
    [delemas-demo-campus-library](https://github.com/DarkGh0st03/delemas-demo-campus-library).
-2. In the console: **Import from GitHub**, choose the fork.
+2. In the console: **Import from GitHub**, choose the fork. If the list
+   reports "GitHub is unreachable from the container", the containers cannot
+   reach GitHub (for example behind a TLS-intercepting proxy, whose CA the
+   build uses but the running containers do not): use another network.
 3. **Configure policy**: keep the proposed test profile (or the repository's
    own `.github/test-profile.json`) and save. Expected: "Policy saved and
    enforced by OPA."
@@ -92,7 +95,8 @@ OK").
 5. Expected outcome: the session ends **completed**, every modified file
    received a marker comment `[delegation <session-id>] Modifica SIMULATA: …`
    (JSON and CSV files only a trailing newline), the project tests pass, and
-   a Draft PR titled `[SIMULATED] …` exists. The requirement itself is not implemented:
+   a Draft PR exists (Gitea shows its title as `WIP: [SIMULATED] …`). The
+   requirement itself is not implemented:
    scripted agents only exercise the authorization path.
 
 ## 6. Inspect decisions and records
@@ -136,9 +140,9 @@ Gateway decision of `run_tests` records the tested commit and PASS or FAIL.
 
 | Check | How | Expected |
 |---|---|---|
-| STOP | Start another scripted session, approve, then press **Stop and revoke** while it executes | "Session stopped: the Root has been revoked."; no Draft PR; later Gateway requests of that session are refused |
-| Tests fail | In **Configure policy**, set the command of the test phase to `exit 1`, save, run a scripted session | The Runner reports FAIL, the session ends **failed** without a Draft PR; restore the profile afterwards |
-| Reject | At **Approve these permissions?** press **Reject the proposal** | The preliminary Root is revoked, nothing is issued or executed |
+| STOP | Start another scripted session, approve, then press **Stop and revoke** while it executes | Session **stopped**, activity "Session closed: operational Root revoked, agents stopped"; no Draft PR |
+| Tests fail | In **Configure policy**, set the command of the `tests` phase to `exit 1`, save, run a scripted session | Each Runner run reports FAIL, the session ends **failed** ("Execution stopped: the tests did not complete successfully, so the Draft PR was not created and the Root has been revoked"); restore `npm test` afterwards |
+| Reject | At **Approve these permissions?** press **Reject the proposal** | Session **stopped**, activity "Proposal rejected: preliminary Root revoked, no operational Root issued"; nothing is executed |
 
 ## 8. Restart, shutdown, cleanup
 
@@ -149,8 +153,10 @@ Gateway decision of `run_tests` records the tested commit and PASS or FAIL.
 | Reset everything | `$DC down -v` | All data deleted (repositories, keys, sessions): only when you want to start over |
 
 Always restart the whole stack (the local chain starts empty at every
-start). After a restart, open an earlier session: its decisions and records
-must still be there.
+start). After a restart the console answers within a couple of minutes; the
+Engineer core and the Gateway verifier turn green once the identities are
+registered again, and new sessions wait for that. Open an earlier session:
+its decisions and records must still be there.
 
 ## 9. Optional advanced scenarios
 

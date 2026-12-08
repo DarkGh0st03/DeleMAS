@@ -28,3 +28,7 @@
 
 # Local Docker Compose settings (Engineer password): never commit
 /.env
+
+# Local build override for a TLS-intercepting proxy (see README)
+/proxy-ca.pem
+/ca-override.yaml

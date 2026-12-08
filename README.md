@@ -247,19 +247,25 @@ Use the same `-f` options for every later `docker compose` command (`ps`,
 **Behind a TLS-intercepting proxy.** If the build fails with certificate
 errors (`SELF_SIGNED_CERT_IN_CHAIN`, `unable to get local issuer
 certificate`), the network inspects TLS traffic. The image build accepts the
-proxy's CA bundle as the optional build secret `extra_ca`, for example with a
-small override file:
+proxy's CA bundle as the optional build secret `extra_ca`. Copy the bundle
+to `proxy-ca.pem` in the repository root and create `ca-override.yaml` next
+to it (both names are ignored by Git; the images never copy root-level
+files):
 
 ```yaml
-# ca-override.yaml (keep it outside the repository or untracked)
 services:
   app: {build: {secrets: [extra_ca]}}
   anvil: {build: {secrets: [extra_ca]}}
 secrets:
-  extra_ca: {file: /path/to/proxy-ca.pem}
+  extra_ca: {file: ./proxy-ca.pem}
 ```
 
-`docker compose -f compose.yaml -f ca-override.yaml up -d --build`.
+`docker compose -f compose.yaml -f ca-override.yaml up -d --build` (add
+`-f deploy/compose.scripted.yaml` for scripted sessions). With a CA file
+outside the repository, Compose asks to grant read access to it (or, without
+a terminal, fails with "additional privileges requested"). The CA is used
+only by the build: importing from GitHub still needs a network where the
+containers reach GitHub without TLS interception.
 
 ### 3. Open the console
 
