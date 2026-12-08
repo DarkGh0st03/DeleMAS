@@ -19,6 +19,7 @@ import {DurableAuthorityOnlyWriteSetIntentJournal,MAX_FILE_BYTES,MAX_WRITE_SET_B
  type TrustedWriteSetIntent,type TrustedWriteSetIntentItem}
  from "./trusted-authority-only-write-set-intent-journal.ts";
 import type {PreparedRequestRecord} from "./types.ts";
+import {isReservedStagingBranch} from "./staging-refs.ts";
 
 const SHA40=/^[a-f0-9]{40}$/u;
 const sha=(v:string)=>createHash("sha256").update(v,"utf8").digest("hex");
@@ -51,7 +52,7 @@ export class TrustedAuthorityOnlyWriteSetPreflight{
      typeof opts.branch!=="string"||
      !/^feature\/[a-z0-9][a-z0-9./_-]*$/u.test(opts.branch)||
      opts.branch.includes("..")||opts.branch.includes("//")||
-     /^feature\/(r302-internal-|r3832-create-|w2-write-set-)/u.test(opts.branch))
+     isReservedStagingBranch(opts.branch))
    deny("original Gateway, pinned Gitea repository and signed branch required");
   this.#admissions=opts.admissions;this.#client=opts.giteaClient;
   this.#journal=opts.journal;this.#repository=opts.repository;

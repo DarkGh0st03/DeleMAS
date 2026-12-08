@@ -14,6 +14,7 @@ import {DurableAuthorityOnlyGiteaCreateIntentJournal,
  type TrustedGiteaCreateIntent}
  from "./trusted-authority-only-create-intent-journal.ts";
 import type {PreparedRequestRecord,VerifiedDelegation,PolicyDecision} from "./types.ts";
+import {isReservedStagingBranch} from "./staging-refs.ts";
 
 const SHA40=/^[a-f0-9]{40}$/u;
 function deny(detail:string):never{
@@ -46,8 +47,7 @@ export class TrustedAuthorityOnlyGiteaCreatePreflight {
      typeof opts.branch!=="string"||
      !/^feature\/[a-z0-9][a-z0-9./_-]*$/u.test(opts.branch)||
      opts.branch.includes("..")||opts.branch.includes("//")||
-     opts.branch.startsWith("feature/r302-internal-")||
-     opts.branch.startsWith("feature/r3832-create-"))
+     isReservedStagingBranch(opts.branch))
    deny("original Gateway, Gitea repository and signed branch required");
   this.#admissions=opts.admissions;
   this.#client=opts.giteaClient;

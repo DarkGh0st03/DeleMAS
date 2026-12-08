@@ -14,6 +14,7 @@ import {DurableAuthorityOnlyRunnerIntentJournal,
  type TrustedAuthorityOnlyRunnerIntent}
  from "./trusted-authority-only-runner-intent-journal.ts";
 import type {PreparedRequestRecord} from "./types.ts";
+import {isReservedStagingBranch} from "./staging-refs.ts";
 
 const SHA40=/^[a-f0-9]{40}$/u;
 function deny(reason:string):never{
@@ -46,7 +47,7 @@ export class TrustedAuthorityOnlyRunnerPreflight{
      !/^[a-z0-9._-]+\/[a-z0-9._-]+$/u.test(opts.repository)||
      !/^feature\/[a-z0-9][a-z0-9./_-]*$/u.test(opts.branch)||
      opts.branch.includes("..")||opts.branch.includes("//")||
-     opts.branch.startsWith("feature/r302-internal-"))
+     isReservedStagingBranch(opts.branch))
    deny("trusted owner-only Test Agent/Runner dependencies required");
   this.#admissions=opts.admissions;
   this.#gitea=opts.giteaClient;

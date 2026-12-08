@@ -34,7 +34,7 @@ async function setupRepo(){
   baseBranch:"main",timeoutMs:15000});
  return {client,call,org};
 }
-const ref=(n:number)=>"feature/w2-write-set-"+String(n).repeat(28);
+const ref=(n:number)=>"feature/delemas-staging-write-set-"+String(n).repeat(28);
 
 test("real Gitea: mixed write-set in ONE commit, exact change set, modes, single CAS",{skip:!enabled},async()=>{
  const {client,call,org}=await setupRepo();

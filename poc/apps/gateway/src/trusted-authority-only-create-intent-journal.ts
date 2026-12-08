@@ -11,6 +11,7 @@ import {constants} from "node:fs";
 import {lstat,open} from "node:fs/promises";
 import {isAbsolute,join,resolve} from "node:path";
 import {isDeepStrictEqual} from "node:util";
+import {isReservedStagingBranch} from "./staging-refs.ts";
 
 const ID=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const SHA40=/^[a-f0-9]{40}$/u;
@@ -119,8 +120,7 @@ export class DurableAuthorityOnlyGiteaCreateIntentJournal {
      typeof x.branch!=="string"||
      !/^feature\/[a-z0-9][a-z0-9./_-]*$/u.test(x.branch)||
      x.branch.includes("..")||x.branch.includes("//")||
-     x.branch.startsWith("feature/r302-internal-")||
-     x.branch.startsWith("feature/r3832-create-")||
+     isReservedStagingBranch(x.branch)||
      typeof x.path!=="string"||!x.path||
      x.path.length>512||x.path.startsWith("/")||
      x.path.split("/").some(p=>!p||p==="."||p===".."||

@@ -4,6 +4,8 @@ import {
   ProviderNotFoundError,
   ProviderUnavailableError
 } from "./errors.ts";
+import {CREATE_STAGING_PREFIX,UPDATE_STAGING_PREFIX,WRITE_SET_STAGING_REF,isReservedStagingBranch}
+  from "./staging-refs.ts";
 
 type FetchLike = typeof fetch;
 type JsonObject = Record<string, unknown>;
@@ -78,14 +80,11 @@ export interface GiteaFileMutation {
 }
 
 /** A commit moved onto the signed feature branch via an atomic old-HEAD CAS. */
-/** Phase W: prefix of the isolated write-set staging refs (readable by repository readers; never a work branch). */
-export const WRITE_SET_STAGING_PREFIX="feature/w2-write-set-";
 function isWorkBranch(branch:unknown,base:string):branch is string{
   return typeof branch==="string"&&branch!==base&&
     /^feature\/[a-z0-9][a-z0-9./_-]*$/u.test(branch)&&
     !branch.includes("..")&&!branch.includes("//")&&
-    !branch.startsWith("feature/r302-internal-")&&!branch.startsWith("feature/r3832-create-")&&
-    !branch.startsWith(WRITE_SET_STAGING_PREFIX);
+    !isReservedStagingBranch(branch);
 }
 function safePath(path:unknown):path is string{
   return typeof path==="string"&&!!path&&path.length<=512&&!path.startsWith("/")&&
@@ -670,9 +669,7 @@ export class GiteaClient {
     if(typeof branch!=="string"||branch===this.#baseBranch||
        !/^feature\/[a-z0-9][a-z0-9./_-]*$/u.test(branch)||
        branch.includes("..")||branch.includes("//")||
-       branch.startsWith("feature/r302-internal-")||
-       branch.startsWith("feature/r3832-create-")||
-       branch.startsWith(WRITE_SET_STAGING_PREFIX)||
+       isReservedStagingBranch(branch)||
        typeof path!=="string"||!path||path.length>512||
        path.startsWith("/")||path.split("/").some(x=>
         !x||x==="."||x===".."||x.includes("%")||x.includes("\\"))||
@@ -700,7 +697,7 @@ export class GiteaClient {
     const stageHash=createHash("sha256")
       .update(branch+"\n"+path+"\n"+requestId+"\n"+expectedHeadSha)
       .digest("hex").slice(0,28);
-    const stagingBranch="feature/r302-internal-"+stageHash;
+    const stagingBranch=UPDATE_STAGING_PREFIX+stageHash;
     // Not the Engineer-authorized branch: this is an owner-only *private*
     // implementation staging ref. Neither agent nor Gateway Executor can
     // request or select this branch.
@@ -792,9 +789,7 @@ export class GiteaClient {
     if(typeof branch!=="string"||branch===this.#baseBranch||
        !/^feature\/[a-z0-9][a-z0-9./_-]*$/u.test(branch)||
        branch.includes("..")||branch.includes("//")||
-       branch.startsWith("feature/r302-internal-")||
-       branch.startsWith("feature/r3832-create-")||
-       branch.startsWith(WRITE_SET_STAGING_PREFIX)||
+       isReservedStagingBranch(branch)||
        typeof path!=="string"||!path||path.length>512||
        path.startsWith("/")||path.split("/").some(x=>
         !x||x==="."||x===".."||x.includes("%")||x.includes("\\"))||
@@ -832,7 +827,7 @@ export class GiteaClient {
     const stageHash=createHash("sha256")
       .update(branch+"\n"+path+"\n"+requestId+"\n"+expectedHeadSha)
       .digest("hex").slice(0,28);
-    const stagingBranch="feature/r3832-create-"+stageHash;
+    const stagingBranch=CREATE_STAGING_PREFIX+stageHash;
     const stage=object(await this.#requestJson(this.#repoApi("/branches"),{
       method:"POST",headers:{"content-type":"application/json"},
       body:JSON.stringify({
@@ -920,9 +915,7 @@ export class GiteaClient {
     if(typeof branch!=="string"||branch===this.#baseBranch||
        !/^feature\/[a-z0-9][a-z0-9./_-]*$/u.test(branch)||
        branch.includes("..")||branch.includes("//")||
-       branch.startsWith("feature/r302-internal-")||
-       branch.startsWith("feature/r3832-create-")||
-       branch.startsWith(WRITE_SET_STAGING_PREFIX)||
+       isReservedStagingBranch(branch)||
        typeof path!=="string"||!path||path.length>512||
        path.startsWith("/")||
        path.split("/").some(p=>!p||p==="."||p===".."||
@@ -1019,7 +1012,7 @@ export class GiteaClient {
     const {branch,expectedHeadSha,stagingBranch,message,files}=input??({} as never);
     if(!isWorkBranch(branch,this.#baseBranch)||!/^[a-f0-9]{40}$/u.test(expectedHeadSha??"")||
        typeof stagingBranch!=="string"||
-       !/^feature\/w2-write-set-[a-f0-9]{28}$/u.test(stagingBranch)||
+       !WRITE_SET_STAGING_REF.test(stagingBranch)||
        typeof message!=="string"||!message.trim()||message.length>300||
        !Array.isArray(files)||files.length<2||files.length>8||
        new Set(files.map(f=>f?.path)).size!==files.length||
@@ -1131,7 +1124,7 @@ export class GiteaClient {
 
   /** Best-effort removal of an isolated write-set staging ref (never the work branch). */
   async deleteWriteSetStagingRef(stagingBranch:string):Promise<void>{
-    if(!/^feature\/w2-write-set-[a-f0-9]{28}$/u.test(stagingBranch))
+    if(!WRITE_SET_STAGING_REF.test(stagingBranch))
       throw new ProviderConflictError("Only private write-set refs can be deleted");
     await this.#requestJson(this.#repoApi("/branches/"+encodeURIComponent(stagingBranch)),{method:"DELETE"});
   }

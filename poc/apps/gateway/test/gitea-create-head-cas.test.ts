@@ -35,7 +35,7 @@ function fixture(options:{
    providerWrites++;stageWrites++;
    assert.equal(body.old_ref_name,OLD);
    assert.match(body.new_branch_name,
-    /^feature\/r3832-create-[a-f0-9]{28}$/u);
+    /^feature\/delemas-staging-create-[a-f0-9]{28}$/u);
    if(stage)return json({message:"staging ref exists"},409);
    stage=body.new_branch_name;
    stageHead=OLD;
@@ -120,7 +120,7 @@ test("absent old source -> isolated file create -> parent proof -> feature HEAD 
  assert.equal(result.branch,BRANCH);
  assert.equal(result.path,FILE);
  assert.match(result.next_content_sha256,/^[0-9a-f]{64}$/u);
- assert.match(result.staging_branch,/^feature\/r3832-create-[0-9a-f]{28}$/u);
+ assert.match(result.staging_branch,/^feature\/delemas-staging-create-[0-9a-f]{28}$/u);
  assert.deepEqual(f.stats().providerWrites,3);
  assert.equal(f.stats().stageWrites,1);
  assert.equal(f.stats().created,1);
@@ -236,8 +236,13 @@ test("invalid branch/path/content/ID denied with zero IO",async()=>{
  const f=fixture();
  const bad=[
   {branch:"main"},
+  {branch:"feature/delemas-staging-create-abc"},
+  {branch:"feature/delemas-staging-update-abc"},
+  {branch:"feature/delemas-staging-write-set-abc"},
+  // Prefixes of earlier releases stay reserved.
   {branch:"feature/r3832-create-abc"},
   {branch:"feature/r302-internal-abc"},
+  {branch:"feature/w2-write-set-abc"},
   {branch:"feature/x/../../main"},
   {path:"apps/backend/../new.ts"},
   {path:"/etc/passwd"},

@@ -28,6 +28,7 @@ import {DurableAuthorityOnlyWriteSetIntentJournal,type TrustedWriteSetIntent}
 import {TrustedGatewayWriteSetEvidencePublisher} from "./trusted-authority-only-write-set-evidence.ts";
 import type {WriteBatch} from "./trusted-write-batch.ts";
 import type {PreparedRequestRecord,PolicyDecision,VerifierPort,VerifiedDelegation} from "./types.ts";
+import {isReservedStagingBranch,WRITE_SET_STAGING_PREFIX} from "./staging-refs.ts";
 
 const sha=(v:string)=>createHash("sha256").update(v,"utf8").digest("hex");
 function deny(reason:string):never{
@@ -73,7 +74,7 @@ export class TrustedAuthorityOnlyWriteSetExecutor{
      !GiteaClient.isPinnedRepositoryClient(opts.giteaClient,opts.repository.split("/")[0]!,
       opts.repository.split("/")[1]!)||
      !/^feature\/[a-z0-9][a-z0-9./_-]*$/u.test(opts.branch??"")||
-     /^feature\/(r302-internal-|r3832-create-|w2-write-set-)/u.test(opts.branch))
+     isReservedStagingBranch(opts.branch))
    throw Error("Write-set executor is not bound to the exact trusted Gateway");
   this.#admissions=opts.admissions;this.#gitea=opts.giteaClient;this.#journal=opts.journal;
   this.#publisher=opts.publisher;this.#verifier=opts.verifier;
@@ -137,7 +138,7 @@ export class TrustedAuthorityOnlyWriteSetExecutor{
    await this.#journal.reserveAttempt(intent,digest,batch.batch_id);
    await still();
    // P3: one commit on an isolated staging ref at the pinned HEAD.
-   const stagingBranch="feature/w2-write-set-"+sha(digest+"\n"+batch.batch_id).slice(0,28);
+   const stagingBranch=WRITE_SET_STAGING_PREFIX+sha(digest+"\n"+batch.batch_id).slice(0,28);
    staging=stagingBranch;
    const staged=await this.#gitea.stageWriteSetCommit({branch:this.#branch,
     expectedHeadSha:intent.expected_head_sha,stagingBranch,

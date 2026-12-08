@@ -34,7 +34,7 @@ function fixture(options:{
   if(u.pathname.endsWith("/branches")&&method==="POST"){
    writes++;stageWrites++;
    assert.equal(body.old_ref_name,oldSha);
-   assert.match(body.new_branch_name,/^feature\/r302-internal-[a-f0-9]{28}$/u);
+   assert.match(body.new_branch_name,/^feature\/delemas-staging-update-[a-f0-9]{28}$/u);
    if(stagingBranch)return json({message:"already exists"},409);
    stagingBranch=body.new_branch_name;
    stagingHead=oldSha;
@@ -97,7 +97,7 @@ test("CAS stages exact-parent Git commit, atomically promotes and reads actual f
  assert.equal(result.blob_sha,newBlob);
  assert.equal(result.branch,branch);
  assert.match(result.next_content_sha256,/^[a-f0-9]{64}$/u);
- assert.match(result.staging_branch,/^feature\/r302-internal-[a-f0-9]{28}$/u);
+ assert.match(result.staging_branch,/^feature\/delemas-staging-update-[a-f0-9]{28}$/u);
  assert.deepEqual(v.stats().casWrites,1);
  assert.equal(v.stats().head,newSha);
  assert.deepEqual(v.stats().stageWrites,1);

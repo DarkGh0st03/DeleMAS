@@ -7,7 +7,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {setup,A,B,N1,mixed} from "./fixtures/write-set-harness.ts";
-import {GiteaClient,WRITE_SET_STAGING_PREFIX} from "../../../apps/gateway/src/gitea-client.ts";
+import {GiteaClient} from "../../../apps/gateway/src/gitea-client.ts";
+import {WRITE_SET_STAGING_PREFIX} from "../../../apps/gateway/src/staging-refs.ts";
 import {ProviderConflictError} from "../../../apps/gateway/src/errors.ts";
 import {TrustedAuthorityOnlyWriteSetPreflight}
  from "../../../apps/gateway/src/trusted-authority-only-write-set-preflight.ts";
@@ -105,14 +106,14 @@ test("W2 CAS with stale old_commit_id is rejected even when the candidate descen
   const c=h.client();
   const h1=h.fake.advance(WORK,"x.txt","1\n");
   // Candidate built on the CURRENT head (fast-forward possible), old id stale.
-  const cand=await c.stageWriteSetCommit({branch:"feature/w2-write-set-"+"1".repeat(28),
-   expectedHeadSha:h1,stagingBranch:"feature/w2-write-set-"+"1".repeat(28),message:"m",
+  const cand=await c.stageWriteSetCommit({branch:"feature/delemas-staging-write-set-"+"1".repeat(28),
+   expectedHeadSha:h1,stagingBranch:"feature/delemas-staging-write-set-"+"1".repeat(28),message:"m",
    files:[{operation:"create_file",path:"y.txt",content:"y\n",expectedBlobSha:null},
     {operation:"create_file",path:"z.txt",content:"z\n",expectedBlobSha:null}]})
    .catch(e=>e);
   assert.ok(cand instanceof ProviderConflictError);   // the private ref is never a work branch
   const staged=await c.stageWriteSetCommit({branch:WORK,expectedHeadSha:h1,
-   stagingBranch:"feature/w2-write-set-"+"2".repeat(28),message:"m",
+   stagingBranch:"feature/delemas-staging-write-set-"+"2".repeat(28),message:"m",
    files:[{operation:"create_file",path:"y.txt",content:"y\n",expectedBlobSha:null},
     {operation:"create_file",path:"z.txt",content:"z\n",expectedBlobSha:null}]});
   assert.equal(await c.casBranchToCommit(WORK,h.hash,staged.commit_sha),"rejected");
@@ -250,7 +251,7 @@ test("W2 private staging refs are never a work branch; batch request limits",asy
  const h=await setup({permissions:mixed});
  try{
   const c=h.client();
-  const priv="feature/w2-write-set-"+"a".repeat(28);
+  const priv="feature/delemas-staging-write-set-"+"a".repeat(28);
   await assert.rejects(c.casBranchToCommit(priv,"a".repeat(40),"b".repeat(40)),ProviderConflictError);
   await assert.rejects(c.updateFileWithHeadCas({branch:priv,path:A,content:"x",message:"m",requestId:"r",
    expectedHeadSha:"a".repeat(40),expectedBlobSha:"b".repeat(40)}),ProviderConflictError);
@@ -272,10 +273,12 @@ test("W2 private staging refs are never a work branch; batch request limits",asy
  }finally{await h.close();}
 });
 
-test("W2 baseline untouched: GiteaClient single-file CAS still rejects private prefixes it rejected before",async()=>{
+test("GiteaClient single-file CAS rejects every current and earlier staging prefix",async()=>{
  const c=new GiteaClient({baseUrl:"http://g.invalid",token:"t",owner:"thesis",repository:"sample-app",baseBranch:"main",
   fetchFn:async()=>Response.json({})});
- for(const b of ["feature/r302-internal-x","feature/r3832-create-x"])
+ for(const b of ["feature/delemas-staging-update-x","feature/delemas-staging-create-x",
+  "feature/delemas-staging-write-set-x","feature/r302-internal-x","feature/r3832-create-x",
+  "feature/w2-write-set-x"])
   await assert.rejects(c.updateFileWithHeadCas({branch:b,path:"a",content:"x",message:"m",requestId:"r",
    expectedHeadSha:"a".repeat(40),expectedBlobSha:"b".repeat(40)}),ProviderConflictError);
 });

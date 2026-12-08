@@ -10,6 +10,7 @@ import {constants} from "node:fs";
 import {lstat,open} from "node:fs/promises";
 import {isDeepStrictEqual} from "node:util";
 import {isAbsolute,join,resolve} from "node:path";
+import {isReservedStagingBranch} from "./staging-refs.ts";
 
 const ID=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const SHA40=/^[a-f0-9]{40}$/u,SHA64=/^[a-f0-9]{64}$/u;
@@ -117,7 +118,7 @@ export class DurableAuthorityOnlyRunnerIntentJournal{
      typeof intent.branch!=="string"||
      !/^feature\/[a-z0-9][a-z0-9./_-]*$/u.test(intent.branch)||
      intent.branch.includes("..")||intent.branch.includes("//")||
-     intent.branch.startsWith("feature/r302-internal-"))
+     isReservedStagingBranch(intent.branch))
    deny("Runner intent is not a canonical native Task/Child binding");
  }
  /**
