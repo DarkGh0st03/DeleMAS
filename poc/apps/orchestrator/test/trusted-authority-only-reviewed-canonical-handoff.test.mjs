@@ -229,6 +229,20 @@ test("native authorization installation failure retires the original Host before
  assert.deepEqual(f.events,["root","admission","prepare-effects","bind","install","retire"]);
 });
 
+test("an owner source gate key is rejected even when undefined or a trusted-looking function",async t=>{
+ for(const ownerSourceGate of [undefined,async()=>({
+   status:"signed_gateway_gitea_cas_matches_model_proposed_bytes_only"})]){
+  const f=fixture(t,{provisionOverride:{
+   root:root(),dependencies:dependencies(),workflow:workflow(),
+   prepareNativeEffects:async()=>({}),ownerSourceGate
+  }});
+  await assert.rejects(f.handoff.runApprovedCanonical(),
+   /original live Root, MCP native owner and Branch required/u);
+  assert.equal(f.events.includes("root"),false);
+  assert.equal(f.events.includes("bind"),false);
+ }
+});
+
 test("local A2A workers start after Gateway binding and close on workflow failure",async t=>{
  const f=fixture(t,{localWorkers:true,installAuthorization:true,failCanonical:true});
  await assert.rejects(f.handoff.runApprovedCanonical(),/original Gateway provider failed/u);
@@ -236,7 +250,7 @@ test("local A2A workers start after Gateway binding and close on workflow failur
   "start-workers","canonical","close-workers","retire"]);
 });
 
-test("a workflow or A2A-supplied source gate cannot masquerade as the original consented Owner",async t=>{
+test("a provision carrying an owner source gate is rejected before any Root",async t=>{
  const forged=async()=>({status:"forged_success"});
  const f=fixture(t,{provisionOverride:{
   root:root(),dependencies:dependencies(),workflow:workflow(),
