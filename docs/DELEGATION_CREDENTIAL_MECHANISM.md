@@ -597,9 +597,16 @@ secret. If they do not:
 In all three cases, honest ancestors still bound the damage
 (non-amplification, §7.4), and revoking an honest ancestor stops every chain
 through it. Invalidating the compromised issuer's own evidence requires
-rotating its DID key, deactivating its identity, or removing its
-trust-anchor flag. These actions also invalidate its honest credentials,
-because material versions cannot be retired separately. In the PoC both
+rotating its DID key or deactivating its identity. Both actions invalidate
+every credential the issuer signed, in any role, including its honest
+credentials, because material versions cannot be retired separately.
+
+Removing the trust-anchor flag is narrower. It stops the identity from being
+accepted as the **root** of a chain, so it invalidates the chains rooted at
+it. It does not necessarily invalidate credentials that the same identity
+issued as an **intermediate** issuer, below another root: the verifier
+checks the trust-anchor flag only for the root of a chain, and requires only
+an active identity for intermediate issuers. In the PoC both
 secrets live in the same wallet process, and keys and chain are recreated at
 every deployment start.
 
