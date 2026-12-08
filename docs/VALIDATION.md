@@ -389,3 +389,66 @@ No Gateway, OPA, Rust, credential or accountability code changed.
 Gateway decision sequences, with identifiers normalized, are equal to the reference recordings of the previous checkpoint in 10 of 10 sessions that have one. S4 has no earlier recording: its default and optimized runs are equal to each other (37 decisions). Audit trails are 0600 files in 0700 directories.
 
 **Not established.** Scripted models are deterministic and do not read the prompts. These sessions show that the execution path (including the Frontend stylesheet write and Account Suspension) is unchanged. They do not show how a real model follows the revised instructions. That is measured by the student's manual acceptance sessions.
+
+## 9. Bounded retry of transient provider unavailability (08/12/2026)
+
+**Trigger.** In manual session `s-b5598e5d7a91` the Runner returned PASS after
+a repair. The next Orchestrator model call then received HTTP 503
+UNAVAILABLE from Gemini, and the session stopped before the Draft PR. The
+console reported "Authority-only model Task choice denied — Cause: Runner
+result: PASS".
+
+**Findings.**
+- Neither Google ADK nor `@google/genai` retries on this path: ADK creates the
+  client without `retryOptions`, and `@google/genai` then makes a single
+  attempt.
+- ADK turns the model exception into an error event. The proposer therefore
+  reported a generic denial, and the console appended the latest Runner line
+  as the cause.
+
+**Correction.** Provider changes:
+- `provider-retry.mjs` sits between the budget layer and the provider
+  observer, for Planning, the Orchestrator and every specialist.
+- It retries one request after HTTP 503 / `UNAVAILABLE`, waiting 2, 4 and
+  8 s, and only if the failed attempt returned nothing.
+- The request is re-sent unchanged. Content appended by the failed attempt
+  is removed first.
+- Other categories are not retried. A partial response is never re-sent.
+  At most 24 retries per session.
+- Retries run inside the same budget call claim, its 180 s limit and STOP.
+
+Console changes:
+- Retry, recovery and final-failure events appear in the activity log and in
+  `provider_events`.
+- A session ended by the provider is reported as a provider failure,
+  separately from authorization, budget and test failures.
+- A Runner PASS, or a FAIL repaired by a later PASS, is no longer shown as
+  the cause.
+
+No authorization, credential, Gateway, Runner or accountability code
+changed.
+
+| Evidence (`engineer-console/test/provider-retry.test.mjs`, 15 cases) | Result |
+|---|---|
+| Classification: only 503 / `UNAVAILABLE` retryable; 429, 401, 403, 400, 404, 500, 504, network and cancellation not | pass |
+| 503 then success; three 503s then success (waits 2, 4, 8 s); four 503s exhausted (original error, 4 attempts) | pass |
+| Permanent errors: one attempt, no wait | pass |
+| Partial response then failure: not re-sent | pass |
+| Content appended by a failed attempt removed before the retry | pass |
+| STOP or deadline during the wait: no further attempt; whole session fenced | pass |
+| Session retry limit | pass |
+| Session stack: a retried call is one budget call (1 call, 2 physical attempts, tokens from the success only); no key in the records | pass |
+| ADK agent with a tool: the tool executed in an earlier turn is not executed again when the next model call is retried | pass |
+| Reproduction with the real adaptive work loop, real session model stack and mocked provider: backend Task, Runner PASS, 503 on the next Orchestrator call, retry succeeds, ready for PR. Each Task and Runner run dispatched once | pass |
+| Same with retries exhausted: console message "Gemini was temporarily unavailable (HTTP 503 UNAVAILABLE) after 3 automatic retries during a model call of the Orchestrator…", no "Runner result" or "choice denied" | pass |
+
+Counter-check: with the retry layer removed, the 5 session-stack and
+reproduction cases fail.
+
+Suites: console 117, plan contracts 31, Gateway 283 (280 + 3 opt-in), agent
+runtime 245, Orchestrator runtime 437, Orchestrator 79, Runner 50, MCP
+helpers 42, OPA 52/52.
+
+**Not established.** How often Gemini returns 503, and whether three retries
+over 14 s are enough in practice, can only be observed in real sessions. None
+were run here.

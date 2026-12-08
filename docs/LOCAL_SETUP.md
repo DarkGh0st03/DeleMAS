@@ -425,6 +425,12 @@ quindi al riavvio l'ultima versione riparte senza nuova build).
   ad esempio un altro Gitea. Fermalo, oppure cambia la porta a sinistra nella
   riga `ports` del servizio in `compose.yaml`.
 - **`ENGINEER_PASSWORD` mancante**: non hai creato `.env` da `.env.example`.
+- **"Gemini was temporarily unavailable (HTTP 503 UNAVAILABLE) after 3
+  automatic retries"**: Google era sovraccarico. La stessa richiesta è stata
+  ripetuta tre volte (dopo 2, 4 e 8 s) senza ripetere altro; la sessione si
+  è poi fermata in modo controllato (Root revocato, nessuna Draft PR). Avvia
+  una nuova sessione più tardi. Quota esaurita, chiave rifiutata o richiesta
+  non valida non vengono ripetute e sono indicate con la loro causa.
 - **Un servizio di preparazione è `Exited (1)`**: guarda il suo log con
   `docker compose logs <nome>`. Rilanciare `docker compose up -d` è sicuro: la
   preparazione riusa ciò che esiste.

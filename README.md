@@ -321,6 +321,15 @@ The session page shows two diagnostic tables side by side: **Gemini calls**
 (what the models proposed, with tokens and timings) and **Gateway decisions**
 (what was actually allowed or denied, and why).
 
+If Gemini answers a request with HTTP 503 UNAVAILABLE (temporary overload),
+that same request is sent again after 2, 4 and 8 seconds, within the call's
+limits. Each retry appears in the activity log. Nothing else is repeated:
+tool calls, Gateway operations, commits, credentials, test runs and pull
+requests. Other provider errors (quota, key, invalid request) are not
+retried. If the provider still fails, the session stops and the console names
+the provider failure as the cause. Details:
+[`docs/POC_LIMITATIONS.md`](docs/POC_LIMITATIONS.md#model-provider).
+
 ---
 
 ## Running the tests

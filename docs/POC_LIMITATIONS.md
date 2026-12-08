@@ -45,6 +45,28 @@ sessions. Raising them widens what one Engineer approval can authorise.
 Real sessions use Gemini only (`GEMINI_MODEL`, default `gemini-3.8-flash`).
 Scripted sessions use deterministic offline models and are for validation.
 
+**Transient unavailability.** Google ADK and `@google/genai` do not retry on
+this path (ADK sets no `retryOptions`). DeleMAS has one retry layer
+(`poc/engineer-console/src/provider-retry.mjs`), placed between the
+per-session budget and the provider:
+
+| Aspect | Behaviour |
+|---|---|
+| What is retried | One model request answered with HTTP 503 / `UNAVAILABLE` and nothing else. |
+| Schedule | 3 retries, after 2, 4 and 8 s. At most 24 retries per session. |
+| Request | Sent again unchanged. A failed attempt that returned part of a response is never re-sent. |
+| Not retried | Quota (429), key and permission (401/403), invalid request (400/404), internal error (500), timeout (504), network errors, safety blocks. |
+| Limits | Retries stay inside the same budget call: same 180 s per-call limit and same STOP. Tokens are counted only from the successful attempt. |
+| Diagnostics | Physical attempts and retries are counted separately (session summary, activity log, `provider_events` in the session data). |
+| Never repeated | Tool calls, Gateway operations, write-sets, credentials, Runner executions, pull requests. |
+
+**After a provider failure.** If the provider still fails, the session stops
+through the existing controlled path: the Root is revoked and no Draft PR is
+created. There is no resumption. The changes already committed stay on the
+work branch, and a new session starts from scratch. The console reports the
+provider failure as the cause, separately from authorization, budget and test
+outcomes.
+
 ## Tests and diagnostics
 
 | Aspect | Current behaviour | Source |
