@@ -71,7 +71,7 @@ for (const role of ["backend", "test"]) {
 test("write-set Task of an application role: no second chance only after forwarding", () => {
   const p = prompt("backend", [read(A), read(B), update(A), update(B)], {batchReads: true, batchWrites: true});
   assert.match(p.text, /once a write-set has been forwarded there is no second chance in this Task \(only a call refused by the local checks can be corrected\)/u);
-  assert.match(p.text, /Before write_files, check that the proposed TypeScript code of every file/u);
+  assert.match(p.text, /Before write_files, check that the proposed code of every file/u);
 });
 
 test("write-sets off: a Task never gets write_files and keeps the no-change outcome", () => {
