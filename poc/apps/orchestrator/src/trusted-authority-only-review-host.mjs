@@ -2113,27 +2113,3 @@ export async function reconcileTrustedAuthorityOnlyReviewRoots(config){
   credentials:config.credentials
  });
 }
-
-/** Explicit owner entrypoint; the browser can sign, but only this private
- * returned handle can request the native operational transition. */
-export async function startTrustedAuthorityOnlyReviewHost(options){
- const port=options?.approvalPort??0;
- if(!Number.isSafeInteger(port)||port<0||port>65535)deny('invalid local listener port');
- const host=await createTrustedAuthorityOnlyReviewHost(options);
- try{
-  await new Promise((ok,bad)=>{
-   host.server.once('error',bad);
-   host.server.listen(port,'127.0.0.1',()=>{host.server.off('error',bad);ok();});
-  });
-  return Object.freeze({engineerUrl:'http://127.0.0.1:'+host.server.address().port,
-   get phase(){return host.phase;},activateOperational:root=>host.activateOperational(root),
-   admitOperationalExecution:deps=>host.admitOperationalExecution(deps),
-   // owner-only capability forwarded to the SAME original Host.
-   // It is NOT a new HTTP/A2A/MCP route and cannot sign approval itself.
-   createReviewedCanonicalHandoff:opts=>host.createReviewedCanonicalHandoff(opts),
-   close:()=>host.close()});
- }catch(error){
-  try{await host.close();}catch{deny('listener startup failed and root retirement unconfirmed');}
-  throw error;
- }
-}

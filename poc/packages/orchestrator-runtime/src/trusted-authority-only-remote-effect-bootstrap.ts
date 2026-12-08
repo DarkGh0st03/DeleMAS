@@ -325,7 +325,3 @@ export class TrustedAuthorityOnlyRemoteEffectBootstrap {
   return this.#closing;
  }
 }
-export async function startTrustedAuthorityOnlyRemoteEffectBootstrap(
- opts:TrustedAuthorityOnlyRemoteEffectBootstrapOptions){
- return TrustedAuthorityOnlyRemoteEffectBootstrap.start(opts);
-}
