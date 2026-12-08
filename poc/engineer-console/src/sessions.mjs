@@ -159,6 +159,26 @@ export function attributionOf(event) {
   return out;
 }
 
+/**
+ * Projection of a composite Planning read (one request, one VP, 2-12 reads)
+ * for the decisions table: the outcome record, or the refusal before any
+ * read. Only Gateway-derived operations and resources, never content.
+ */
+export function compositeDecisionOf(event) {
+  if (event?.event !== "composite_read_executed" &&
+      !(event?.event === "composite_authorization_verified" && event.decision === "deny")) return undefined;
+  const operations = Array.isArray(event.operations) ? event.operations.slice(0, 12)
+    .filter(o => o && typeof o.operation === "string" && typeof o.resource_uri === "string")
+    .map(o => ({operation: o.operation, resource: o.resource_uri})) : [];
+  const counts = {};
+  for (const k of ["started_operations", "completed_operations", "failed_operation_index", "permission_count"])
+    if (Number.isSafeInteger(event[k])) counts[k] = event[k];
+  return {at: event.timestamp, agent: event.agent_role, tool: "read_files", resource: null,
+    decision: event.decision, reason: event.reason ?? null, composite: true, operations, ...counts,
+    ...(typeof event.pinned_revision === "string" ? {pinned_revision: event.pinned_revision} : {}),
+    ...attributionOf(event)};
+}
+
 export class EngineerSessions {
   #config; #core; #gitea; #store; #opa; #staging; #dir; #live = new Map(); #owned = new Set(); #nextStatus;
   /** Durable Gateway audit sinks of each session (Planning, Execution), closed when it ends. */
@@ -822,6 +842,8 @@ export class EngineerSessions {
         this.#save(session);
         return;
       }
+      const composite = compositeDecisionOf(event);
+      if (composite) { session.gateway_decisions.push(composite); this.#save(session); return; }
       if (event.event !== "authorization_executed") return;
       session.gateway_decisions.push({at: event.timestamp, agent: event.agent_role,
         tool: event.tool, resource: event.resource_uri, decision: event.decision,

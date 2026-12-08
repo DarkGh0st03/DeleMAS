@@ -922,3 +922,27 @@ test("accountability projection keeps attribution, request and evidence, never V
   // Oversized values are dropped, not truncated into something misleading.
   assert.equal(attributionOf({request_id: "x".repeat(500)}).request_id, undefined);
 });
+
+test("composite Planning reads appear in the decisions projection with every operation", async () => {
+  const {compositeDecisionOf} = await import("../src/sessions.mjs");
+  const ops = [{tool: "read_file", operation: "read_file", resource_uri: "gitea://g/o/r/branches/main/files/a.js"},
+    {tool: "read_file", operation: "read_file", resource_uri: "gitea://g/o/r/branches/main/files/b.js"}];
+  const executed = compositeDecisionOf({event: "composite_read_executed", timestamp: "t", request_id: "c-1",
+    task_id: "planning", agent_role: "orchestrator", decision: "allow", reason: "all_reads_completed",
+    provider_result: "success", execution_outcome: "executed", operations: ops, started_operations: 2,
+    completed_operations: 2, pinned_revision: "a".repeat(40), attribution: "verified",
+    presenter_id: "did:ethr:0x7a69:0xorc", credential_id: "urn:preliminary", content: "SOURCE"});
+  assert.equal(executed.tool, "read_files");
+  assert.equal(executed.composite, true);
+  assert.deepEqual(executed.operations.map(o => o.resource), ops.map(o => o.resource_uri));
+  assert.equal(executed.completed_operations, 2);
+  assert.equal(executed.presenter_id, "did:ethr:0x7a69:0xorc");
+  assert.equal(executed.execution_outcome, "executed");
+  assert.ok(!JSON.stringify(executed).includes("SOURCE"));
+  // A refusal before any read is a decision too; the verified record that
+  // precedes successful reads is not (its outcome record follows).
+  assert.equal(compositeDecisionOf({event: "composite_authorization_verified", decision: "deny",
+    reason: "policy_denied", operations: ops}).decision, "deny");
+  assert.equal(compositeDecisionOf({event: "composite_authorization_verified", decision: "allow"}), undefined);
+  assert.equal(compositeDecisionOf({event: "authorization_executed"}), undefined);
+});
