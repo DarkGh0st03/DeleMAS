@@ -192,7 +192,7 @@ export class TrustedAuthorityOnlyEngineerSession{
   }catch(error){
    if(active){
     try{await this.#revisions.end(this.#snapshot.session_id);}
-    catch{fail("ambiguous Planning retirement; manual reconciliation required");}
+    catch{fail("ambiguous Planning retirement; restart the deployment to retire it");}
    }
    throw error;
   }
@@ -212,7 +212,7 @@ export class TrustedAuthorityOnlyEngineerSession{
   try{await this.#credentials.revokeRoot(this.#preliminary.credential_id);revoked=true;}
   catch{/* Never claim cancellation without native status confirmation. */}
   if(!retired||!revoked)
-   fail("Planning cancellation unconfirmed; manual reconciliation required");
+   fail("Planning cancellation unconfirmed; restart the deployment to retire it");
   this.#phase="revoked";
  }
  /** Private owner teardown. Existing Coordinators immediately lose their

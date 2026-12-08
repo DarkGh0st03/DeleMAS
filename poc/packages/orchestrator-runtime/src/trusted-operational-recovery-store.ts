@@ -1,6 +1,14 @@
 /**
- * Durable pre-issuance intent ledger. An Engineer crash must not lose the
- * operational root ID needed for later independent Rust revocation.
+ * Durable pre-issuance intent ledger of one session's operational Root.
+ *
+ * The intent is recorded before issuance and retired only after both the
+ * Gateway tombstone and the Rust revocation are confirmed (Review Host
+ * retire). While a record is pending, this session cannot start Planning
+ * again or record another Root. A Root left pending by a failed revocation
+ * stays unusable: its session's Gateway is tombstoned, every other session's
+ * Gateway admits only its own Root, and the Root expires with its validity.
+ * A deployment restart replaces the chain and the Engineer's accumulator
+ * keys, so no earlier Root verifies afterwards.
  *
  * No private key, credential body, tool permission, or bearer token is stored.
  * Owner-only records are never caller-supplied or exposed over public HTTP.
@@ -75,7 +83,7 @@ export class TrustedOperationalRecoveryStore{
       constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW);
     try{await d.sync();}finally{await d.close();}
   }
-  /** Any outstanding/incomplete record blocks another paid run. */
+  /** Any outstanding/incomplete record blocks another Root in this session. */
   async pending():Promise<readonly Intent[]>{
     await this.#checkDir();
     const entries=(await readdir(this.#dir)).sort();
@@ -97,7 +105,7 @@ export class TrustedOperationalRecoveryStore{
   }
   async assertClean():Promise<void>{
     if((await this.pending()).length!==0)
-      fail("orphaned root intent: reconcile before any new Planning");
+      fail("orphaned root intent: this session cannot start another Planning");
   }
   /** Bootstrapping a reconciled/retired session is NOT a fresh approval. */
   async assertFreshSession(sessionId:string):Promise<void>{
@@ -174,42 +182,4 @@ export class TrustedOperationalRecoveryStore{
     await unlink(path);
     await this.#syncDir();
   }
-}
-
-/** For a NEW trusted bootstrap only. No automatic authority reinstatement. */
-export async function reconcileOrphanedOperationalRoots(input:{
-  store:TrustedOperationalRecoveryStore;
-  gateway:{retireSession(sessionId:string):void|Promise<void>};
-  credentials:{revokeRoot(credentialId:string):Promise<void>};
-}):Promise<number>{
-  if(!(input.store instanceof TrustedOperationalRecoveryStore)||
-     typeof input.gateway?.retireSession!=="function"||
-     typeof input.credentials?.revokeRoot!=="function")
-    fail("trusted recovery needs Gateway tombstone and Rust revocation ports");
-  let reconciled=0;
-  for(const row of await input.store.pending()){
-    // Terminal Gateway tombstone also blocks a late activation from an
-    // in-flight old Coordinator after this recovery has started.
-    // A broken Gateway must NOT prevent an independent attempt to revoke
-    // the actual EVM/Rust credential. Try BOTH terminal operations even
-    // when the first rejects; never mark an intent retired until both are
-    // independently confirmed.
-    let gatewayRetired=false,rustRevoked=false;
-    try{
-      await input.gateway.retireSession(row.session_id);
-      gatewayRetired=true;
-    }catch{}
-    try{
-      await input.credentials.revokeRoot(row.credential_id);
-      rustRevoked=true;
-    }catch{}
-    if(!gatewayRetired||!rustRevoked)
-      fail("root revocation or Gateway retirement NOT confirmed; manual reconciliation required");
-    await input.store.markReconciled({
-      sessionId:row.session_id,baseRevision:row.base_revision,
-      credentialId:row.credential_id
-    });
-    reconciled++;
-  }
-  return reconciled;
 }

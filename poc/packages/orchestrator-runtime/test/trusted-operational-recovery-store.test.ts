@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtemp,rm,readdir,readFile,writeFile,chmod} from "node:fs/promises";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {TrustedOperationalRecoveryStore,reconcileOrphanedOperationalRoots}
+import {TrustedOperationalRecoveryStore}
   from "../src/trusted-operational-recovery-store.ts";
 
 const sessionId="signed-engineer-handoff-crash",baseRevision="b".repeat(40);
@@ -20,49 +20,30 @@ async function setup(){
   };
 }
 
-test("crash after ambiguous operational issuance never reuses the credential",async()=>{
+test("a pending operational intent survives a restart and blocks reuse until retired",async()=>{
   const f=await setup();
   try{
-    // The intent MUST exist before any external issuance. The Engineer's
-    // already signed receipt is independent and cannot override this fence.
+    // The intent MUST exist before any external issuance.
     await f.operational.recordIntent(operational);
-    const restartedOperational=new TrustedOperationalRecoveryStore(f.operationalDir);
-    const events:string[]=[];
-    await assert.rejects(reconcileOrphanedOperationalRoots({
-      store:restartedOperational,
-      gateway:{async retireSession(id){events.push("gateway-operational:"+id);}},
-      credentials:{async revokeRoot(id){
-        events.push("rust-uncertain:"+id);throw Error("native status unknown");
-      }}
-    }),/manual reconciliation required/);
-    assert.equal((await restartedOperational.pending()).length,1);
-    await assert.rejects(restartedOperational.assertFreshSession(sessionId),
-      /orphaned root intent/);
-    await assert.rejects(restartedOperational.recordIntent({
+    const restarted=new TrustedOperationalRecoveryStore(f.operationalDir);
+    assert.equal((await restarted.pending()).length,1);
+    await assert.rejects(restarted.assertFreshSession(sessionId),/orphaned root intent/);
+    await assert.rejects(restarted.assertFreshSession("another-session"),/orphaned root intent/);
+    await assert.rejects(restarted.recordIntent({
       ...operational,credentialId:"urn:test:second-operational-root"
     }),/orphaned root intent/);
-
-    // Cold startup replays ONLY termination requests, not an already
-    // signed authorization or operational-credential creation.
-    assert.equal(await reconcileOrphanedOperationalRoots({
-      store:restartedOperational,
-      gateway:{async retireSession(id){events.push("gateway-operational:"+id);}},
-      credentials:{async revokeRoot(id){events.push("rust-operational:"+id);}}
-    }),1);
-    assert.deepEqual(events,[
-      "gateway-operational:"+sessionId,
-      "rust-uncertain:"+operational.credentialId,
-      "gateway-operational:"+sessionId,
-      "rust-operational:"+operational.credentialId
-    ]);
-    await restartedOperational.assertClean();
-    await assert.rejects(restartedOperational.assertFreshSession(sessionId),
+    // Retirement must name exactly the recorded Root.
+    await assert.rejects(restarted.markReconciled({
+      ...operational,credentialId:"urn:test:other-root"
+    }),/does not match immutable issued-root intent/);
+    assert.equal((await restarted.pending()).length,1);
+    await restarted.markReconciled(operational);
+    await restarted.assertClean();
+    await restarted.retiredForSession(sessionId,baseRevision,operational.credentialId);
+    // A retired session is never a fresh approval.
+    await assert.rejects(restarted.assertFreshSession(sessionId),
       /reconciled session cannot be reused/);
-    assert.equal(await reconcileOrphanedOperationalRoots({
-      store:new TrustedOperationalRecoveryStore(f.operationalDir),
-      gateway:{async retireSession(){throw Error("unexpected");}},
-      credentials:{async revokeRoot(){throw Error("unexpected");}}
-    }),0);
+    await restarted.assertFreshSession("another-session");
   }finally{await f.close();}
 });
 
@@ -101,42 +82,5 @@ test("operational recovery rejects corrupted or publicly readable journal",async
     await rm(path);
     await chmod(f.operationalDir,0o755);
     await assert.rejects(f.operational.assertClean(),/owner-only/);
-  }finally{await f.close();}
-});
-
-test("failed Gateway retirement still attempts REAL Rust port and keeps operational intent",async()=>{
-  const f=await setup();
-  try{
-    await f.operational.recordIntent(operational);
-    const calls:string[]=[];
-    await assert.rejects(reconcileOrphanedOperationalRoots({
-      store:f.operational,
-      gateway:{async retireSession(id){
-        calls.push("gateway:"+id);
-        throw Error("Gateway unavailable");
-      }},
-      credentials:{async revokeRoot(id){
-        calls.push("rust:"+id);
-      }}
-    }),/manual reconciliation required/);
-    assert.deepEqual(calls,[
-      "gateway:"+sessionId,"rust:"+operational.credentialId
-    ]);
-    assert.equal((await f.operational.pending()).length,1);
-    await assert.rejects(f.operational.assertFreshSession(sessionId),
-      /orphaned root intent/);
-    // Both confirmations are required on a new attempt. Even when Rust
-    // already revoked, the original journal cannot claim completion from
-    // its own speculation.
-    assert.equal(await reconcileOrphanedOperationalRoots({
-      store:new TrustedOperationalRecoveryStore(f.operationalDir),
-      gateway:{async retireSession(id){calls.push("gateway:"+id);}},
-      credentials:{async revokeRoot(id){calls.push("rust:"+id);}}
-    }),1);
-    await f.operational.assertClean();
-    assert.deepEqual(calls,[
-      "gateway:"+sessionId,"rust:"+operational.credentialId,
-      "gateway:"+sessionId,"rust:"+operational.credentialId
-    ]);
   }finally{await f.close();}
 });
