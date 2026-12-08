@@ -896,3 +896,29 @@ test("scripted repair: a Phase W test write-set is repaired as one update of its
   assert.equal(repairTarget(single).path, single.path);
   assert.equal(repairPermissions(single, repairTarget(single)), single.permissions);
 });
+
+test("accountability projection keeps attribution, request and evidence, never VP, challenge or content", async () => {
+  const {attributionOf} = await import("../src/sessions.mjs");
+  const event = {event: "authorization_executed", request_id: "req-1", task_id: "runtime-1",
+    plan_task_id: "t1", authority_digest: "d".repeat(64), attribution: "verified",
+    presenter_id: "did:ethr:0x7a69:0xbackend", credential_id: "urn:operational-child:1",
+    issuer_id: "did:ethr:0x7a69:0xorc", root_credential_id: "urn:operational-root:1",
+    policy_version: "v1", execution_outcome: "executed", provider_commit_sha: "a".repeat(40),
+    provider_pull_request_number: 7, chain_depth: 1,
+    signed_vp: "eyJ.secret.vp", challenge: "c-secret", permissions: [{resource: "x"}],
+    content: "SOURCE", provider_error_detail: "x".repeat(10)};
+  const out = attributionOf(event);
+  for (const k of ["request_id", "task_id", "plan_task_id", "presenter_id", "credential_id", "issuer_id",
+                   "root_credential_id", "execution_outcome", "provider_commit_sha"])
+    assert.equal(out[k], event[k], k);
+  assert.equal(out.provider_pull_request_number, 7);
+  const text = JSON.stringify(out);
+  for (const secret of ["eyJ.secret.vp", "c-secret", "SOURCE", "permissions"]) assert.ok(!text.includes(secret), secret);
+  // Replay record: the original verified identities, labelled as such.
+  const replay = attributionOf({event: "authorization_rejected", attribution: "unverified", stage: "execute",
+    reason: "replay_detected", original: {presenter_id: "did:a", credential_id: "urn:c", extra: "drop"}});
+  assert.deepEqual(replay.original, {presenter_id: "did:a", credential_id: "urn:c"});
+  assert.equal(replay.attribution, "unverified");
+  // Oversized values are dropped, not truncated into something misleading.
+  assert.equal(attributionOf({request_id: "x".repeat(500)}).request_id, undefined);
+});

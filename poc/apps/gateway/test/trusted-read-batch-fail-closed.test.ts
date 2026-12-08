@@ -233,3 +233,38 @@ test("observability: allow events carry read_batch_id and batch_verification", a
     ["performed", "reused", "reused"]);
   assert.ok(events.every(e => (e as {read_batch_id?: string}).read_batch_id === out.batch_id));
 });
+
+// ------------------------------------------------------- accountability
+test("accountability: reused batch verifications keep the verified attribution of the batch VP", async () => {
+  const h = harness();
+  const out = h.prepare();
+  for (const item of out.items) await h.execute(item.request_id);
+  const executed = h.audit.events.filter(e => e.event === "authorization_executed") as Record<string, unknown>[];
+  const granted = h.audit.events.filter(e => e.event === "authorization_granted") as Record<string, unknown>[];
+  assert.equal(h.verifier.calls, 1);
+  assert.equal(granted.length, 3);
+  for (const e of [...executed, ...granted]) {
+    assert.equal(e.attribution, "verified");
+    assert.equal(e.presenter_id, "did:ethr:0x7a69:0xabc");
+    assert.equal(e.credential_id, "urn:child");
+    assert.equal(e.issuer_id, "did:ethr:0x7a69:0xorc");
+    assert.equal(e.root_credential_id, "urn:root");
+    assert.equal(e.authority_digest, "d".repeat(64));
+    assert.equal(e.plan_task_id, "B-1");
+  }
+  assert.deepEqual(executed.map(e => e.batch_verification), ["performed", "reused", "reused"]);
+  assert.deepEqual(new Set(executed.map(e => e.request_id)).size, 3);
+});
+
+test("accountability: a read whose receipt cannot be sealed is not an executed effect", async () => {
+  const h = harness({fault: {item: 1, kind: "receipt"}});
+  const out = h.prepare();
+  await h.execute(out.items[0]!.request_id);
+  await assert.rejects(h.execute(out.items[1]!.request_id));
+  const last = h.audit.events.filter(e => e.event === "authorization_executed").at(-1) as Record<string, unknown>;
+  assert.equal(last.decision, "allow");
+  assert.equal(last.provider_result, "error");
+  assert.equal(last.reason, "provider_evidence_unavailable");
+  assert.equal(last.execution_outcome, "uncertain");
+  assert.equal(last.presenter_id, "did:ethr:0x7a69:0xabc");
+});

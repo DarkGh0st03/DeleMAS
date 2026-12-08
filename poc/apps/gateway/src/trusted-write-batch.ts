@@ -17,6 +17,7 @@
  * VP is kept (owner memory) for the second verification before the CAS.
  */
 import {createHash,randomBytes,randomUUID} from "node:crypto";
+import { assertAuditAvailable, recordRejection } from "./audit-attribution.ts";
 import {prepareAuthorization,type PrepareDependencies} from "./prepare.ts";
 import {TrustedAuthorityOnlyGatewayAdmissions} from "./trusted-authority-only-admissions.ts";
 import {TrustedAuthorityOnlyWriteSetPreflight} from "./trusted-authority-only-write-set-preflight.ts";
@@ -95,6 +96,18 @@ export class TrustedWriteBatchStore{
 }
 
 export function prepareWriteBatch(raw:unknown,
+ config:GatewayPrepareConfig&{write_batch_ttl_ms?:number},
+ dependencies:PrepareDependencies&{batches:TrustedWriteBatchStore}):PreparedWriteBatchResponse{
+  assertAuditAvailable(dependencies.audit);
+  try {
+    return prepareWriteBatchOnce(raw, config, dependencies);
+  } catch (error) {
+    recordRejection("prepare", raw, error, dependencies.audit, (dependencies.nowMs ?? Date.now)());
+    throw error;
+  }
+}
+
+function prepareWriteBatchOnce(raw:unknown,
  config:GatewayPrepareConfig&{write_batch_ttl_ms?:number},
  dependencies:PrepareDependencies&{batches:TrustedWriteBatchStore}):PreparedWriteBatchResponse{
  const admissions=dependencies.authorityOnlyAdmissions;

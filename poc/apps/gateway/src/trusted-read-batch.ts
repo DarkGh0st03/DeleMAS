@@ -17,6 +17,7 @@
 import {createHash, randomBytes, randomUUID} from "node:crypto";
 import {MAX_TASK_READS}
  from "../../../packages/plan-contracts/src/gitea-permission-containment.mjs";
+import { assertAuditAvailable, recordRejection } from "./audit-attribution.ts";
 import {prepareAuthorization, type PrepareDependencies} from "./prepare.ts";
 import {TrustedAuthorityOnlyGatewayAdmissions} from "./trusted-authority-only-admissions.ts";
 import {VerificationRejectedError, VerificationUnavailableError} from "./errors.ts";
@@ -110,6 +111,20 @@ function exactKeys(value: unknown, keys: string[]): value is Record<string, unkn
 }
 
 export function prepareReadBatch(
+  raw: unknown,
+  config: GatewayPrepareConfig & { read_batch_ttl_ms?: number },
+  dependencies: PrepareDependencies & { batches: TrustedReadBatchStore }
+): PreparedReadBatchResponse {
+  assertAuditAvailable(dependencies.audit);
+  try {
+    return prepareReadBatchOnce(raw, config, dependencies);
+  } catch (error) {
+    recordRejection("prepare", raw, error, dependencies.audit, (dependencies.nowMs ?? Date.now)());
+    throw error;
+  }
+}
+
+function prepareReadBatchOnce(
   raw: unknown,
   config: GatewayPrepareConfig & { read_batch_ttl_ms?: number },
   dependencies: PrepareDependencies & { batches: TrustedReadBatchStore }

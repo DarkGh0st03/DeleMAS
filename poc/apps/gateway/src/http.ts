@@ -104,8 +104,10 @@ export function createGatewayHttpServer(runtime: GatewayRuntime): Server {
         return;
       }
 
+      runtime.recordTransportRejection(url, new GatewayError(404, "not_found", "Route not found"));
       json(response, 404, { error: "not_found", message: "Route not found" });
     } catch (error) {
+      runtime.recordTransportRejection(request.url ?? "/", error);
       if(!response.destroyed)errorResponse(response,error);
     }
   });

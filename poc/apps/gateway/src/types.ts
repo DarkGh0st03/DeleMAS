@@ -98,6 +98,9 @@ export interface PreparedRequestRecord {
   created_at_ms: number;
   expires_at_ms: number;
   consumed: boolean;
+  /** Owner-side only: attribution of the verification of this request, kept
+   * so that a later replay can be related to the original operation. */
+  verified_attribution?: VerifiedAttribution;
 }
 
 export interface GatewayRepositoryConfig {
@@ -110,6 +113,102 @@ export interface GatewayPrepareConfig {
   audience: string;
   request_ttl_ms: number;
   repository: GatewayRepositoryConfig;
+}
+
+/**
+ * Authenticated attribution of a verification, taken only from the trusted
+ * verifier result (docs/ACCOUNTABILITY.md). Present on every event emitted
+ * after a successful VP verification, including reused batch verifications.
+ */
+export interface VerifiedAttribution {
+  attribution: "verified";
+  /** DID that presented the credential (VP holder = presenter = delegatee). */
+  presenter_id: string;
+  /** Presented (leaf) Delegation Credential. */
+  credential_id: string;
+  /** Issuer of the presented credential (the delegator). */
+  issuer_id: string;
+  /** Root of the authenticated issuance chain (recursive parent binding). */
+  root_credential_id?: string;
+  chain_depth: number;
+  disclosed_permission_count: number;
+}
+
+/** Attribution fields of an event, or the explicit absence of verification. */
+export type AttributionFields =
+  | VerifiedAttribution
+  | { attribution: "unverified" };
+
+/**
+ * Provider outcome of an operation: `executed` (provider result confirmed;
+ * for run_tests this includes an authenticated FAIL of the tests),
+ * `not_executed` (provider not called), `failed` (provider refused without
+ * an effect: CAS conflict, not found, operation unavailable), `uncertain`
+ * (provider called, no confirmed result: the owner's intent journal and the
+ * provider state decide).
+ */
+export type ExecutionOutcome = "executed" | "not_executed" | "failed" | "uncertain";
+
+/** Gateway-owned context of the prepared request. */
+export interface RequestContext {
+  /** Session authority binding (authority-only flows), same as effect receipts. */
+  authority_digest?: string;
+  /** Engineer-signed plan Task (authority-only flows). */
+  plan_task_id?: string;
+}
+
+/**
+ * Written durably BEFORE the provider is called: who was authorized to do
+ * what. If it cannot be persisted, the provider is not called.
+ */
+export interface GrantedAuditEvent extends RequestContext {
+  event: "authorization_granted";
+  timestamp: string;
+  request_id: string;
+  task_id: string;
+  agent_role: AgentRole;
+  tool: ToolName;
+  resource_uri: string;
+  operation: Operation;
+  policy_version?: string;
+  provider: "mock" | "gitea" | "runner";
+  read_batch_id?: string;
+  write_batch_id?: string;
+  batch_verification?: "performed" | "reused";
+  pinned_revision?: string;
+}
+
+/**
+ * A request refused before (or without) a successful verification of its
+ * own presentation: malformed body, unknown or expired request, replay,
+ * binding guard, Prepare rejection. Caller-supplied values are bounded and
+ * sanitized claims; `attribution` is always "unverified". For a replay of a
+ * request that was verified earlier, `original` holds that verified
+ * attribution, which is NOT the identity of the party replaying it.
+ */
+export interface RejectedAuditEvent extends RequestContext {
+  event: "authorization_rejected";
+  timestamp: string;
+  stage: "prepare" | "execute" | "composite_prepare" | "composite_execute" | "transport";
+  reason: string;
+  status: number;
+  attribution: "unverified";
+  request_id?: string;
+  claimed_task_id?: string;
+  claimed_agent_role?: string;
+  claimed_tool?: string;
+  /** Gateway-owned values of a known prepared request (not caller claims). */
+  task_id?: string;
+  agent_role?: AgentRole;
+  tool?: ToolName;
+  resource_uri?: string;
+  operation?: Operation;
+  /** Trusted in-process worker channel that submitted it (canonical deployment). */
+  channel_role?: string;
+  /** Bounded Gateway-generated reason text (owner-only). */
+  detail?: string;
+  vp_size_bytes?: number;
+  original?: VerifiedAttribution;
 }
 
 export interface PrepareAuditEvent {
@@ -125,8 +224,11 @@ export interface PrepareAuditEvent {
   pinned_revision?: string;
 }
 
-export interface ExecuteAuditEvent {
+export interface ExecuteAuditEvent extends RequestContext, Partial<Omit<VerifiedAttribution, "attribution">> {
   event: "authorization_executed";
+  /** "verified" when the VP was verified (or a batch verification reused). */
+  attribution?: "verified" | "unverified";
+  execution_outcome?: ExecutionOutcome;
   timestamp: string;
   request_id: string;
   task_id: string;
@@ -167,14 +269,19 @@ export interface ExecuteAuditEvent {
   write_batch_id?: string;
   write_set_digest?: string;
   write_set_reverified?: boolean;
+  /** Admissions' write-set phase when publication raised an error. */
+  write_set_phase?: string;
   /** Duration of the strict second verification (excluded from provider_ms). */
   write_set_reverification_ms?: number;
   batch_verification?: "performed" | "reused";
   provider: "mock" | "gitea" | "runner";
 }
 
-export interface CompositeAuthorizationAuditEvent {
+export interface CompositeAuthorizationAuditEvent extends Partial<Omit<VerifiedAttribution, "attribution">> {
   event: "composite_authorization_prepared" | "composite_authorization_verified";
+  attribution?: "verified" | "unverified";
+  /** Gateway-derived operations of the request (never content or VP). */
+  operations?: { tool: string; operation: string; resource_uri: string }[];
   timestamp: string;
   request_id: string;
   task_id: string;
@@ -189,13 +296,18 @@ export type AuditEvent =
   | PrepareAuditEvent
   | ExecuteAuditEvent
   | CompositeAuthorizationAuditEvent
-  | {
+  | GrantedAuditEvent
+  | RejectedAuditEvent
+  | ({
       event:"composite_read_executed";
       timestamp:string;request_id:string;task_id:string;agent_role:AgentRole;
       permission_count:number;decision:"allow"|"deny";
       reason:string;provider_result:"success"|"error"|"not_called";
+      execution_outcome?:ExecutionOutcome;
+      operations?:{tool:string;operation:string;resource_uri:string}[];
+      started_operations?:number;completed_operations?:number;failed_operation_index?:number;
       pinned_revision:string;
-    };
+    } & Partial<VerifiedAttribution>);
 
 export interface AuditSink {
   emit(event: AuditEvent): void;

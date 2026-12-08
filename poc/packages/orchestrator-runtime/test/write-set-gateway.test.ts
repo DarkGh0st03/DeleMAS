@@ -373,3 +373,49 @@ test("W4 experiment hook: positive control publishes; hook refused with the stan
  await assert.rejects(setup({permissions:mixed,strict:false,beforeStrictReverification:async()=>{}}),
   /not bound to the exact trusted Gateway/u);
 });
+
+test("accountability: write-set items and the publication are attributed; granted precedes the CAS",async()=>{
+ const h=await setup({permissions:mixed});
+ try{
+  const batch=await prepared(h);
+  let grantedBeforeCas=false;
+  h.fake.onRequest=c=>{
+   if(c.startsWith("PUT /branches/feature%2Fsample-change"))
+    grantedBeforeCas=h.audit.events.some(e=>e.event==="authorization_granted"&&
+     (e as {request_id?:string}).request_id===batch.items[2]!.request_id);
+  };
+  for(const item of batch.items)await h.execute(item.request_id);
+  assert.equal(grantedBeforeCas,true);
+  const executed=h.audit.events.filter(e=>e.event==="authorization_executed") as unknown as Record<string,unknown>[];
+  assert.equal(executed.length,3);
+  for(const e of executed){
+   assert.equal(e.attribution,"verified");
+   assert.equal(e.credential_id,"urn:w:child");
+   assert.equal(e.root_credential_id,"urn:w:operational");
+   assert.equal(e.issuer_id,"did:thesis:orchestrator");
+   assert.equal(e.write_batch_id,batch.batch_id);
+   assert.equal(e.plan_task_id,"task-ws");
+  }
+  assert.deepEqual(executed.map(e=>e.execution_outcome),["not_executed","not_executed","executed"]);
+  assert.equal(typeof executed[2]!.provider_commit_sha,"string");
+ }finally{h.fake.onRequest=undefined;await h.close();}
+});
+
+test("accountability: published write-set whose evidence failed is recorded as executed, not uncertain",async()=>{
+ const h=await setup({permissions:mixed});
+ try{
+  const batch=await prepared(h);
+  let casDone=false;
+  h.fake.onRequest=c=>{
+   if(c.startsWith("PUT /branches/feature%2Fsample-change"))casDone=true;
+   else if(casDone&&c.startsWith("GET /contents"))throw new TypeError("Gitea down after CAS");
+  };
+  await h.execute(batch.items[0]!.request_id);await h.execute(batch.items[1]!.request_id);
+  await assert.rejects(h.execute(batch.items[2]!.request_id));
+  const last=h.audit.events.filter(e=>e.event==="authorization_executed").at(-1) as unknown as Record<string,unknown>;
+  assert.equal(last.decision,"allow");
+  assert.equal(last.provider_result,"error");
+  assert.equal(last.write_set_phase,"published");
+  assert.equal(last.execution_outcome,"executed");
+ }finally{h.fake.onRequest=undefined;await h.close();}
+});

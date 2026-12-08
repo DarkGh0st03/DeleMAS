@@ -13,6 +13,9 @@ import {giteaPermissionCovers}
 import { GatewayError, VerificationRejectedError, VerificationUnavailableError } from "./errors.ts";
 import { buildPolicyInput } from "./policy-input.ts";
 import { validatePrepareAuthorizationRequest } from "./validation.ts";
+import {
+  assertAuditAvailable, auditAvailable, holdAudit, markAudited, recordRejection, verifiedAttribution
+} from "./audit-attribution.ts";
 import type {TrustedPlanningRevisions} from "./planning-revisions.ts";
 import type {
   AgentRole, AuditSink, GatewayPrepareConfig, NormalizedToolRequest,
@@ -42,6 +45,17 @@ interface CompositeRecord {
     pinned_revision:string;
     actions:readonly PreparedRequestRecord[];
   }>;
+  /** Owner-side only: verified attribution, to relate a later replay. */
+  verified_attribution?: import("./types.ts").VerifiedAttribution;
+}
+
+/**
+ * The individual Gateway-derived operations of a composite request, as
+ * persisted in its audit records (tool, operation, resource URI only).
+ */
+function operationsOf(record: CompositeRecord): {tool:string;operation:string;resource_uri:string}[] {
+  return record.actions.map(a => ({ tool: a.request.tool, operation: a.permission.operation,
+    resource_uri: a.permission.resource }));
 }
 
 export interface PreparedCompositeResponse {
@@ -110,12 +124,14 @@ function event(
   decision: "pending" | "allow" | "deny", reason: string, timestamp: number
 ): void {
   deps.audit.emit({
+    ...(record.verified_attribution ?? { attribution: "unverified" as const }),
     event: stage,
     timestamp: new Date(timestamp).toISOString(),
     request_id: record.request_id,
     task_id: record.task_id,
     agent_role: record.agent_role,
     permission_count: record.actions.length,
+    operations: operationsOf(record),
     decision,
     reason,
     provider_result: "not_called"
@@ -190,20 +206,34 @@ function prepareCompositeAuthorization(
 }
 
 async function verifyReadComposite(raw: unknown, deps: CompositeDependencies) {
-  const input=object(raw,"composite verification");
-  exact(input,["request_id","signed_vp"]);
-  const id=nonempty(input.request_id,"request_id");
-  const signed_vp=nonempty(input.signed_vp,"signed_vp");
-  if (signed_vp.length > 2_000_000) {
-    throw new GatewayError(413,"vp_too_large","Signed VP too large");
+  assertAuditAvailable(deps.audit);
+  let record:CompositeRecord|undefined;
+  let signed_vp:string;
+  let read:NonNullable<CompositeRecord["read_execution"]>;
+  try{
+    const input=object(raw,"composite verification");
+    exact(input,["request_id","signed_vp"]);
+    const id=nonempty(input.request_id,"request_id");
+    signed_vp=nonempty(input.signed_vp,"signed_vp");
+    if (signed_vp.length > 2_000_000) {
+      throw new GatewayError(413,"vp_too_large","Signed VP too large");
+    }
+    record=deps.store.get(id);
+    if(!record)throw new GatewayError(404,"unknown_request","Composite request not found");
+    const prepared=record.read_execution;
+    if(!prepared)
+      throw new GatewayError(403,"composite_mode_denied",
+        "Composite request has no prepared Planning reads");
+    read=prepared;
+    if(record.consumed)throw new GatewayError(409,"replay_detected","Composite request already consumed");
+  }catch(error){
+    // Refused before this presentation was verified: unverified record;
+    // a replay carries the original verified attribution, if any.
+    recordRejection("composite_execute",raw,error,deps.audit,(deps.nowMs??Date.now)(),
+      record?{task_id:record.task_id,agent_role:record.agent_role,
+        ...(record.verified_attribution?{original:record.verified_attribution}:{})}:{});
+    throw error;
   }
-  const record=deps.store.get(id);
-  if(!record)throw new GatewayError(404,"unknown_request","Composite request not found");
-  const read=record.read_execution;
-  if(!read)
-    throw new GatewayError(403,"composite_mode_denied",
-      "Composite request has no prepared Planning reads");
-  if(record.consumed)throw new GatewayError(409,"replay_detected","Composite request already consumed");
   record.consumed=true; // before the first await: one-time request even with concurrency
   const now=(deps.nowMs ?? Date.now)();
   const deny=(reason:string, code:string,status:number,message:string):never=>{
@@ -248,6 +278,8 @@ async function verifyReadComposite(raw: unknown, deps: CompositeDependencies) {
       "At least one required permission was not verified");
   }
 
+  // Authenticated attribution of this composite presentation.
+  record.verified_attribution=verifiedAttribution(verified!);
   const policies: PolicyDecision[]=[];
   for(const policyRecord of read.actions) {
     // OPA sees each read exactly as a single-operation execution would,
@@ -269,7 +301,12 @@ async function verifyReadComposite(raw: unknown, deps: CompositeDependencies) {
     }
     policies.push(decision);
   }
+  // This record (verified attribution + every operation and resource) is
+  // the authorization record of the reads: no read starts unless persisted.
   event(deps,record,"composite_authorization_verified","allow","verified_before_reads",now);
+  if(!auditAvailable(deps.audit))
+    throw new GatewayError(503,"audit_unavailable",
+      "Composite authorization record could not be persisted; no read was executed");
   return {record,read,policies};
 }
 
@@ -279,6 +316,16 @@ async function verifyReadComposite(raw: unknown, deps: CompositeDependencies) {
  */
 export async function prepareReadCompositeAuthorization(raw:unknown,
   deps:CompositeDependencies){
+  assertAuditAvailable(deps.audit);
+  try{
+    return await prepareReadCompositeOnce(raw,deps);
+  }catch(error){
+    recordRejection("composite_prepare",raw,error,deps.audit,(deps.nowMs??Date.now)());
+    throw error;
+  }
+}
+
+async function prepareReadCompositeOnce(raw:unknown,deps:CompositeDependencies){
   const input=object(raw,"read composite prepare");
   exact(input,["task_id","agent_role","actions"]);
   if(!Array.isArray(input.actions)||input.actions.length<2||
@@ -341,14 +388,35 @@ export async function prepareReadCompositeAuthorization(raw:unknown,
  */
 export async function executeReadCompositeAuthorization(raw:unknown,
  deps:CompositeDependencies){
+  // Keep the trail open until the outcome of this request is recorded.
+  const release=holdAudit(deps.audit);
+  try{
+    return await executeReadCompositeOnce(raw,deps);
+  }catch(error){
+    markAudited(error); // recorded inside as a decision or a rejection
+    throw error;
+  }finally{
+    release();
+  }
+}
+
+async function executeReadCompositeOnce(raw:unknown,deps:CompositeDependencies){
   const {record,read,policies}=await verifyReadComposite(raw,deps);
+  // Authorization (Rust VP + every OPA decision) already succeeded here.
+  // Provider reads started and completed (index order); the failing one, if any.
+  let started=0,completed=0;
   const audit=(decision:"allow"|"deny",reason:string,
     provider_result:"success"|"error"|"not_called")=>
     deps.audit.emit({event:"composite_read_executed",
       timestamp:new Date((deps.nowMs??Date.now)()).toISOString(),
       request_id:record.request_id,task_id:record.task_id,
       agent_role:record.agent_role,permission_count:read.actions.length,
-      decision,reason,provider_result,pinned_revision:read.pinned_revision});
+      operations:operationsOf(record),started_operations:started,completed_operations:completed,
+      ...(provider_result==="error"&&completed<read.actions.length?{failed_operation_index:completed}:{}),
+      decision,reason,provider_result,
+      execution_outcome:provider_result==="success"?"executed":
+        provider_result==="not_called"?"not_executed":"failed",
+      pinned_revision:read.pinned_revision,...(record.verified_attribution??{})});
   if(!deps.executor||!deps.planningRevisions){
     audit("deny","trusted_boundary_unavailable","not_called");
     throw new GatewayError(503,"composite_boundary_unavailable",
@@ -375,6 +443,7 @@ export async function executeReadCompositeAuthorization(raw:unknown,
       if(requested.tool!=="read_file"&&requested.tool!=="list_directory")
         throw new GatewayError(403,"composite_read_only",
           "Trusted read bundle has an invalid operation");
+      started++;
       const result=await deps.executor.execute(action,deps.signal);
       if(result.provider!=="gitea"||result.performed!==true||
          result.tool!==requested.tool||
@@ -392,12 +461,15 @@ export async function executeReadCompositeAuthorization(raw:unknown,
         throw new GatewayError(413,"composite_result_too_large",
           "Combined read result exceeds 2 MiB");
       results.push(result);
+      completed++;
     }
     audit("allow","all_reads_completed","success");
     return {request_id:record.request_id,decision:"allow" as const,
       pinned_revision:read.pinned_revision,policies,executions:results};
   }catch(error){
-    audit("deny",error instanceof GatewayError?error.code:"provider_unavailable","error");
+    // Allowed, then the provider failed: an authorization success and an
+    // execution failure, never a denial. Reads have no effect to be uncertain about.
+    audit("allow",error instanceof GatewayError?error.code:"provider_unavailable","error");
     if(error instanceof GatewayError)throw error;
     throw new GatewayError(503,"composite_provider_unavailable",
       "Composite Gitea read failed closed");

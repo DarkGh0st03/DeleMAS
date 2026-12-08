@@ -132,8 +132,37 @@ export function gatewayTimingOf(event) {
   return out;
 }
 
+/**
+ * Accountability projection of a Gateway audit event into session.json
+ * (owner-only, 0600): who (verified presenter, credential, issuer, Root),
+ * which request and Task, the decision, the outcome and the provider
+ * evidence. Allow-listed, bounded fields only: never a VP, challenge,
+ * permission list or file content. The complete trail is the Gateway's
+ * durable audit file of the session.
+ */
+export function attributionOf(event) {
+  const out = {};
+  for (const k of ["request_id", "task_id", "plan_task_id", "authority_digest", "attribution",
+                   "presenter_id", "credential_id", "issuer_id", "root_credential_id", "policy_version",
+                   "execution_outcome", "provider_result", "provider_commit_sha", "provider_revision",
+                   "runner_tested_commit_sha", "runner_status", "stage", "channel_role",
+                   "claimed_agent_role", "claimed_tool"])
+    if (typeof event[k] === "string" && event[k].length <= 200) out[k] = event[k];
+  for (const k of ["chain_depth", "provider_pull_request_number", "status"])
+    if (typeof event[k] === "number" && Number.isFinite(event[k])) out[k] = event[k];
+  if (event.original && typeof event.original === "object") {
+    const o = {};
+    for (const k of ["presenter_id", "credential_id", "issuer_id", "root_credential_id"])
+      if (typeof event.original[k] === "string" && event.original[k].length <= 200) o[k] = event.original[k];
+    out.original = o;
+  }
+  return out;
+}
+
 export class EngineerSessions {
   #config; #core; #gitea; #store; #opa; #staging; #dir; #live = new Map(); #owned = new Set(); #nextStatus;
+  /** Durable Gateway audit sinks of each session (Planning, Execution), closed when it ends. */
+  #audits = new Map();
   // Measurement only (DELEMAS_EXPERIMENT_TIMING=1): monotonic origin of each session of this process.
   #origin = new Map();
 
@@ -373,6 +402,9 @@ export class EngineerSessions {
       // Placeholders only: every model is replaced below, per role.
       loadModelFactory: async () => () => new ScriptedRootTaskModel({})
     });
+    // The session owns the execution trail from here: any later failure,
+    // STOP or completion ends in #shutdown, which closes it.
+    this.#trackAudit(session.id, operational.rootGateway.audit);
 
     // Owner-side diagnostics: the Gateway hides provider errors from agents
     // (by design), but the Engineer must see why a test run failed.
@@ -465,6 +497,9 @@ export class EngineerSessions {
     this.#mark(session, "execution_handoff_started");
     try { result = await live.handoff.runApprovedCanonical(); }
     finally {
+      // The handoff ended (completed, failed or stopped): no new Gateway
+      // request; operations still in flight record their outcome first.
+      operational.rootGateway.audit.close();
       clearInterval(live.auditTimer);
       for (const event of events.slice(seen)) this.#recordDecision(session, event);
     }
@@ -517,11 +552,23 @@ export class EngineerSessions {
           operation: event.operation ?? null, prepare_ms: event.prepare_ms ?? null});
       return;
     }
+    // Refused requests (malformed, unknown, replay, Prepare refusals): recorded
+    // as unverified attempts, separate from the decisions of verified requests.
+    if (event.event === "authorization_rejected") {
+      if ((session.gateway_rejections ??= []).length < 2000)
+        session.gateway_rejections.push({at: event.timestamp, reason: event.reason ?? null,
+          agent: typeof event.agent_role === "string" ? event.agent_role : null,
+          tool: typeof event.tool === "string" ? event.tool : null,
+          resource: typeof event.resource_uri === "string" ? event.resource_uri : null,
+          ...attributionOf(event)});
+      return;
+    }
     if (event.event !== "authorization_executed" && event.event !== "authorization_denied") return;
     const detail = typeof event.provider_error_detail === "string" ? event.provider_error_detail : null;
     session.gateway_decisions.push({at: event.timestamp, agent: event.agent_role,
       tool: event.tool, resource: event.resource_uri, decision: event.decision,
       reason: event.reason ?? null, detail, verification_ms: event.verification_ms, opa_ms: event.opa_ms,
+      ...attributionOf(event),
       // Phase R: which read batch an item belongs to and whether its VP was
       // verified ("performed") or the batch result reused ("reused").
       ...(typeof event.read_batch_id === "string"
@@ -594,14 +641,30 @@ export class EngineerSessions {
     return session;
   }
 
+  #trackAudit(id, sink) {
+    if (!this.#audits.has(id)) this.#audits.set(id, new Set());
+    this.#audits.get(id).add(sink);
+  }
+
+  /** Close the session's audit sinks: new requests are refused at once;
+   * each file closes when the operations already admitted have recorded
+   * their outcome. Idempotent. */
+  #closeAudits(id) {
+    for (const sink of this.#audits.get(id) ?? []) { try { sink.close(); } catch { /* already closed */ } }
+    this.#audits.delete(id);
+  }
+
   async #shutdown(id) {
     const live = this.#live.get(id);
-    if (!live) return;
+    if (!live) { this.#closeAudits(id); return; }
     this.#live.delete(id);
     clearInterval(live.auditTimer);
     try { live.gemini?.cancel(); } catch { /* already fenced */ }
     try { await (live.handoff ?? live.host).close(); }
-    finally { await new Promise(ok => live.gatewayServer.close(() => ok())); }
+    finally {
+      await new Promise(ok => live.gatewayServer.close(() => ok()));
+      this.#closeAudits(id);
+    }
   }
 
   #log(session, text, extra) {
@@ -646,6 +709,8 @@ export class EngineerSessions {
     };
     this.#save(session);
     this.#runPlanning(session, userRecord).catch(error => {
+      // A Planning that failed before becoming live leaves nothing to shut down.
+      if (!this.#live.has(session.id)) this.#closeAudits(session.id);
       session.phase = "failed";
       session.error = error?.message ?? String(error);
       this.#log(session, "Error: " + session.error);
@@ -740,12 +805,28 @@ export class EngineerSessions {
     const revisions = new TrustedPlanningRevisions(new GiteaClient({
       baseUrl: this.#config.giteaUrl, token: giteaEnv.GITEA_GATEWAY_TOKEN,
       owner, repository: name, baseBranch: session.base_branch, timeoutMs: 30000}));
-    const audit = {emit: event => {
+    // Planning Gateway decisions are also written durably (owner-private file
+    // in the session directory); the Gateway refuses requests if it cannot.
+    const {DurableAuditSink} = await import("../../apps/gateway/src/durable-audit-sink.ts");
+    const durableAudit = new DurableAuditSink({directory: this.#path(session.id, "planning-audit"),
+      session_id: session.id, retainInMemory: false});
+    this.#trackAudit(session.id, durableAudit);
+    const audit = {get available() { return durableAudit.available; },
+      acquire() { durableAudit.acquire(); }, release() { durableAudit.release(); },
+      close() { durableAudit.close(); }, emit: event => {
+      durableAudit.emit(event);
+      if (event.event === "authorization_rejected") {
+        if ((session.gateway_rejections ??= []).length < 2000)
+          session.gateway_rejections.push({at: event.timestamp, phase: "planning",
+            reason: event.reason ?? null, ...attributionOf(event)});
+        this.#save(session);
+        return;
+      }
       if (event.event !== "authorization_executed") return;
       session.gateway_decisions.push({at: event.timestamp, agent: event.agent_role,
         tool: event.tool, resource: event.resource_uri, decision: event.decision,
         reason: event.reason ?? null, verification_ms: event.verification_ms,
-        opa_ms: event.opa_ms, vp_size_bytes: event.vp_size_bytes,
+        opa_ms: event.opa_ms, vp_size_bytes: event.vp_size_bytes, ...attributionOf(event),
         // Measurement only (opt-in): same allow-listed Gateway metrics as in Execution.
         ...(timingEnabled() ? {phase: "planning", gateway_timing: gatewayTimingOf(event)} : {})});
       this.#save(session);

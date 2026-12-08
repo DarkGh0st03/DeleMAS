@@ -27,6 +27,7 @@ import {TrustedGatewayGiteaReadEvidencePublisher}
 import {prepareAuthorization,InMemoryRequestStore,InMemoryAuditSink}
  from "../../../apps/gateway/src/prepare.ts";
 import {executeAuthorization} from "../../../apps/gateway/src/execute.ts";
+import {DurableAuditSink} from "../../../apps/gateway/src/durable-audit-sink.ts";
 import {MockExecutor} from "../../../apps/gateway/test/fixtures/mock-executor.ts";
 import {VerificationRejectedError} from "../../../apps/gateway/src/errors.ts";
 import {signAuthorityOnlyGrant,verifyAuthorityOnlyGrant,
@@ -1470,6 +1471,133 @@ test("opt-in Gateway read publishes evidence and denies replay",async()=>{
   assert.equal(completed.gateway_execution_authorized,false);
   assert.equal(gate.stagedCompletedTaskCount,1);
   assert.throws(()=>gate.assertExecutionReady(),/unavailable/);
+ });
+});
+
+
+test("accountability: durable audit record and HMAC receipt attribute the same read to the same verified identity",async()=>{
+ await fixture(async({session,approvals,taskJournal,childJournal,
+  gatewayTaskJournal,gatewaySessionStore,gatewayChildJournal,
+  effectFenceJournal,evidenceDir})=>{
+  await session.startPlanning(preliminary);
+  await session.approveAndIssueOperationalRoot(operational);
+  const coordinator=new TrustedAuthorityOnlyExecutionCoordinator({
+   sessionId,engineer:session,approvals,journal:taskJournal,
+   trustedAgentRegistry:registry,nowMs:()=>nowMs
+  });
+  await coordinator.activate();
+  await coordinator.registerTask(nextTask());
+  const issuer=new TrustedAuthorityOnlyChildIssuer({
+   coordinator,nativeCryptoPort:nativeChildPort([]),
+   journal:childJournal,nowMs:()=>nowMs
+  });
+  const child=await issuer.issueForRegisteredTask(
+   "task-backend",params("urn:r295:child","995",600));
+  let giteaCalls=0;
+  const content="export const userSuspended = true;\\n";
+  const blobSha="b".repeat(40);
+  const fetchFn=async(url:URL|string,init?:RequestInit)=>{
+   giteaCalls++;
+   assert.equal((init?.headers as Record<string,string>)?.authorization,
+    "token private-read-only-gitea");
+   const u=new URL(String(url));
+   if(u.pathname.endsWith("/branches/feature%2Fsample-change"))
+    return new Response(JSON.stringify({
+     name:branch,commit:{id:hash}
+    }));
+   if(u.pathname.endsWith("/contents/apps/backend/user.ts")){
+    assert.equal(u.searchParams.get("ref"),hash);
+    return new Response(JSON.stringify({
+     type:"file",path:"apps/backend/user.ts",encoding:"base64",
+     content:Buffer.from(content).toString("base64"),
+     sha:blobSha,size:Buffer.byteLength(content),
+     last_commit_sha:hash
+    }));
+   }
+   throw Error("untrusted Gitea URL: "+u.pathname);
+  };
+  const client=new GiteaClient({
+   baseUrl:"http://gitea.local:3000",token:"private-read-only-gitea",
+   owner:"thesis",repository:"sample-app",
+   fetchFn:fetchFn as typeof fetch
+  });
+  const key=Buffer.alloc(32,81);
+  const gate=new TrustedAuthorityOnlyGatewayAdmissions({
+   repository:repo,engineerDid:did,coordinator,approvals,
+   operationalSessionStore:gatewaySessionStore,
+   taskJournal:gatewayTaskJournal,childJournal:gatewayChildJournal,
+   effectFenceJournal,
+   completionObserver:new AuthenticatedGiteaReadCompletionObserver({
+    directory:evidenceDir,key,repository:"thesis/sample-app",
+    branch,giteaClient:client,nowMs:()=>nowMs
+   }).toTrustedObserver(),nowMs:()=>nowMs
+  });
+  await gate.activate(sessionId,hash);
+  await gate.bindTrustedTask("task-backend","runtime-r295","backend");
+  await gate.enrollTrustedIssuedChild("task-backend","runtime-r295",issuer);
+  const store=new InMemoryRequestStore();
+  const audit=new DurableAuditSink({directory:join(evidenceDir,"..","gateway-audit"),session_id:sessionId});
+  const prepared=prepareAuthorization({
+   task_id:"runtime-r295",agent_role:"backend",
+   tool:"read_file",arguments:{branch,path:"apps/backend/user.ts"}
+  },{audience:"cloud-access-gateway",request_ttl_ms:120000,repository:repo},
+  {store,audit,nowMs:()=>nowMs,requestId:()=>"request-r295",
+   challenge:()=>"challenge-r295",authorityOnlyAdmissions:gate});
+  const record=store.get(prepared.request_id);
+  assert.ok(record);
+  // Offline fixture explicitly pins the known exact Gitea SHA; the live
+  // authority-only path must obtain that pin from its trusted owner.
+  record.pinned_revision=hash;
+  const publisher=new TrustedGatewayGiteaReadEvidencePublisher({
+   directory:evidenceDir,key,admissions:gate,
+   independentGiteaClient:client,
+   repository:"thesis/sample-app",branch,nowMs:()=>nowMs
+  });
+  const fakePolicy={allow:true,policy_version:"offline-opa-stub"};
+  const verified={
+   presenter_id:"did:thesis:backend",credential_id:child.credential_id,
+   issuer_id:"did:thesis:orchestrator",
+   root_credential_id:operational.credential_id,
+   permissions:[{resource:file,operation:"read_file"}],
+   hierarchy_depth:1,expiration:"1800000120000000000000"
+  };
+  const executor=new GiteaExecutor(client);
+  await gate.stageTrustedTaskFlight(record);
+  const dependencies={store,audit,executor,repository:repo,
+   authorityOnlyAdmissions:gate,authorityOnlyReceiptWriter:publisher,
+   authorityOnlyReadEnabled:true,nowMs:()=>nowMs,
+   verifier:{async verify(){return verified;}},
+   policy:{async evaluate(){return fakePolicy;}}
+  };
+  const request={request_id:prepared.request_id,signed_vp:"offline-test-vp"};
+  await executeAuthorization(request,dependencies);
+  await assert.rejects(executeAuthorization(request,dependencies),
+   (e:unknown)=>e instanceof Error&&"code" in e&&e.code==="replay_detected");
+  audit.close(); // session ends: only the persistent records remain
+  const records=(await readFile(audit.path,"utf8")).trim().split("\n").map(l=>JSON.parse(l));
+  const executed=records.find(r=>r.event==="authorization_executed");
+  const receiptFile=(await readdir(evidenceDir)).filter(f=>f.endsWith(".json"));
+  assert.equal(receiptFile.length,1);
+  const receipt=JSON.parse(await readFile(join(evidenceDir,receiptFile[0]!),"utf8"));
+  // Same request, session, agent, credential, Root and authority binding in
+  // both independent records: the audit record (decision, Gateway side) and
+  // the MAC-protected receipt (effect, provider side).
+  assert.equal(executed.request_id,receipt.request_id);
+  assert.equal(executed.session_id,receipt.session_id);
+  assert.equal(executed.presenter_id,receipt.agent_did);
+  assert.equal(executed.credential_id,receipt.credential_id);
+  assert.equal(executed.root_credential_id,receipt.root_credential_id);
+  assert.equal(executed.authority_digest,receipt.authority_digest);
+  assert.equal(executed.task_id,receipt.runtime_task_id);
+  assert.equal(executed.plan_task_id,receipt.task_id);
+  assert.equal(executed.provider_revision,receipt.revision);
+  assert.equal(executed.execution_outcome,"executed");
+  assert.equal(executed.issuer_id,"did:thesis:orchestrator");
+  // The replay is an unverified attempt related to the original verified read.
+  const replay=records.find(r=>r.event==="authorization_rejected");
+  assert.equal(replay.reason,"replay_detected");
+  assert.equal(replay.attribution,"unverified");
+  assert.equal(replay.original.credential_id,receipt.credential_id);
  });
 });
 

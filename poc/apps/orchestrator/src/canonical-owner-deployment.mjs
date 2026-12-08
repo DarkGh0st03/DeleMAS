@@ -11,7 +11,9 @@ import {RunnerClient} from "../../gateway/src/runner-client.ts";
 import {OpaPolicyClient} from "../../gateway/src/policy-client.ts";
 import {loadDirectCoreRustVerifier} from "../../gateway/src/direct-core-loader.ts";
 import {canonicalRepositoryUri} from "../../gateway/src/canonical.ts";
-import {InMemoryAuditSink,InMemoryRequestStore,prepareAuthorization} from "../../gateway/src/prepare.ts";
+import {InMemoryRequestStore,prepareAuthorization} from "../../gateway/src/prepare.ts";
+import {DurableAuditSink} from "../../gateway/src/durable-audit-sink.ts";
+import {recordRejection} from "../../gateway/src/audit-attribution.ts";
 import {executeAuthorization} from "../../gateway/src/execute.ts";
 import {TrustedReadBatchStore,prepareReadBatch} from "../../gateway/src/trusted-read-batch.ts";
 import {prepareWriteBatch} from "../../gateway/src/trusted-write-batch.ts";
@@ -162,7 +164,15 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
  // profile (validated here; its digest is bound in the signed grant).
  const projectProfile=validateProjectProfile(c.projectProfile);
  const runnerClient=new RunnerClient({baseUrl:runnerUrl,gatewayToken:runnerKey,projectProfile});
- const audit=new InMemoryAuditSink(),store=new InMemoryRequestStore();
+ // Accountability: every Gateway decision of this session, including refused
+ // requests, is appended and fsync'd to an owner-private file (0700/0600) in
+ // the session's execution directory; the Gateway refuses requests if it
+ // cannot be written. The in-memory list still feeds the console live view.
+ const audit=new DurableAuditSink({directory:join(c.directory,"audit"),
+  session_id:pins.snapshot.session_id}),store=new InMemoryRequestStore();
+ // Lifecycle: the owner closes the sink when the session ends (console
+ // shutdown); an assembly failure after this point closes it here.
+ try{
  const rootGateway={audit,verifier:loadDirectCoreRustVerifier({allowGiteaScopeCoverage:true}),
   policy:new OpaPolicyClient({baseUrl:opaUrl}),executor:new GiteaExecutor(giteaClient)};
  const directories=Object.fromEntries([
@@ -205,7 +215,13 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
  const gatewayUrl=new URL(pins.gateway.gatewayBaseUrl).origin;
  const workerFetch=role=>async(url,init)=>{
   if(!authorization||init?.method!=="POST")deny("worker_fetch_before_authorization");
-  const body=JSON.parse(String(init.body));
+  let body;
+  try{body=JSON.parse(String(init.body));}
+  catch(error){
+   // Malformed body on the worker's own channel: recorded, never parsed further.
+   recordRejection("transport",undefined,error,audit,Date.now(),{channel_role:role,reason:"invalid_json"});
+   throw error;
+  }
   if(String(url)===gatewayUrl+"/v1/authorization/prepare"&&body.agent_role===role)
    return Response.json(prepareAuthorization(body,{
     audience:"cloud-access-gateway",request_ttl_ms:role==="test"?1200000:120000,repository
@@ -226,7 +242,22 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
   if(String(url)===gatewayUrl+"/v1/authorization/execute"&&
      store.get(body.request_id)?.agent_role===role)
    return Response.json(await executeAuthorization(body,{...authorization,signal:init.signal}));
-  deny("worker_route_or_role");
+  // Unknown route, unknown request or a request prepared for another role:
+  // refused on the worker's channel before the Gateway; recorded with the
+  // channel role (the in-process worker binding), never as a verified identity.
+  const known=typeof body?.request_id==="string"?store.get(body.request_id):undefined;
+  try{deny("worker_route_or_role");}
+  catch(error){
+   const route=String(url).startsWith(gatewayUrl)?String(url).slice(gatewayUrl.length):"<external>";
+   recordRejection("transport",body,error,audit,Date.now(),{channel_role:role,
+    reason:known?"request_prepared_for_another_role":
+     route==="/v1/authorization/execute"?"unknown_request":"worker_route_denied",
+    status:403,
+    ...(known?{task_id:known.task_id,agent_role:known.agent_role,tool:known.request.tool,
+     resource_uri:known.required_permission.resource,operation:known.required_permission.operation,
+     ...(known.verified_attribution?{original:known.verified_attribution}:{})}:{})});
+   throw error;
+  }
  };
  const reservationDirectory=join(c.directory,"status-reservations");
  const list=pins.preliminaryRoot.credential_status.statusListCredential;
@@ -288,4 +319,5 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
     title:c.draftTitle,body:c.draftBody,permission:{resource,operation:"create_pull_request"}}
   }
  };
+ }catch(error){audit.close();throw error;}
 }

@@ -1,3 +1,4 @@
+import { isAudited, recordRejection, untrustedId } from "./audit-attribution.ts";
 import {TrustedAuthorityOnlyBranchExecutor} from './trusted-authority-only-branch-executor.ts';
 import {loadDirectCoreRustVerifier} from "./direct-core-loader.ts";
 import {DirectCoreRustVerifier} from "./direct-core-verifier.ts";
@@ -202,6 +203,14 @@ export class GatewayRuntime {
         timeoutMs: config.opa_timeout_ms
       });
     this.#executor = dependencies.executor ?? defaultExecutor(config);
+  }
+
+  /** Record a request refused at the HTTP layer (body, size, route), unless
+   * the Gateway already recorded it. Unverified, bounded. */
+  recordTransportRejection(route: string, error: unknown): void {
+    if (isAudited(error)) return;
+    recordRejection("transport", undefined, error, this.#audit, Date.now(),
+      { claimed_tool: untrustedId(route) });
   }
 
   get providerLabel(): string {

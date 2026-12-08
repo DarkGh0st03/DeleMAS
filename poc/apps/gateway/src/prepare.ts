@@ -3,6 +3,7 @@ import { performance } from "node:perf_hooks";
 import { deriveRequiredPermission } from "./canonical.ts";
 import type { TrustedPlanningRevisions } from "./planning-revisions.ts";
 import { TrustedAuthorityOnlyGatewayAdmissions } from "./trusted-authority-only-admissions.ts";
+import { assertAuditAvailable, recordContext, recordRejection } from "./audit-attribution.ts";
 import {
   assertNoCallerSuppliedAuthority,
   validatePrepareAuthorizationRequest
@@ -62,6 +63,21 @@ function defaultChallenge(): string {
 }
 
 export function prepareAuthorization(
+  raw: unknown,
+  config: GatewayPrepareConfig,
+  dependencies: PrepareDependencies
+): PreparedAuthorizationResponse {
+  // No request is prepared while its audit record could not be written.
+  assertAuditAvailable(dependencies.audit);
+  try {
+    return prepareAuthorizationOnce(raw, config, dependencies);
+  } catch (error) {
+    recordRejection("prepare", raw, error, dependencies.audit, (dependencies.nowMs ?? Date.now)());
+    throw error;
+  }
+}
+
+function prepareAuthorizationOnce(
   raw: unknown,
   config: GatewayPrepareConfig,
   dependencies: PrepareDependencies
@@ -144,8 +160,9 @@ export function prepareAuthorization(
     resource_uri: permission.resource,
     operation: permission.operation,
     prepare_ms: prepareMs,
-    ...(effectivePinnedRevision ? { pinned_revision:effectivePinnedRevision } : {})
-  });
+    ...(effectivePinnedRevision ? { pinned_revision:effectivePinnedRevision } : {}),
+    ...recordContext(record)
+  } as never);
 
   return {
     request_id: requestId,

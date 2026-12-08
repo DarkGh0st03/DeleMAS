@@ -32,8 +32,15 @@ import { InMemoryRequestStore } from "./prepare.ts";
 import { TrustedReadBatchStore, verifyReadBatchItem } from "./trusted-read-batch.ts";
 import { TrustedWriteBatchStore, verifyWriteBatchItem } from "./trusted-write-batch.ts";
 import { TrustedAuthorityOnlyWriteSetExecutor } from "./trusted-authority-only-write-set-executor.ts";
+import {
+  assertAuditAvailable, auditAvailable, holdAudit, markAudited, recordContext, untrustedId, verifiedAttribution
+} from "./audit-attribution.ts";
 import type {
   AuditSink,
+  ExecuteAuditEvent,
+  ExecutionOutcome,
+  RejectedAuditEvent,
+  VerifiedAttribution,
   ExecuteAuthorizationRequest,
   ExecuteAuthorizationResponse,
   ExecutionPort,
@@ -114,6 +121,47 @@ function providerErrorDetail(error: unknown): string {
   const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
   return text.replace(/[\r\n\t]+/gu, " ").slice(0, 300);
 }
+/** Outcome of an emitted Execute decision, from its provider result. */
+function outcomeOf(event: Pick<ExecuteAuditEvent, "provider_result" | "reason">): ExecutionOutcome {
+  if (event.provider_result === "not_called") return "not_executed";
+  if (event.provider_result === "success") return "executed";
+  // Tests ran on the signed HEAD and failed: an executed, authenticated outcome.
+  if (event.reason === "tests_failed") return "executed";
+  if (event.reason === "provider_conflict" || event.reason === "provider_not_found" ||
+      event.reason === "provider_operation_unavailable") return "failed";
+  return "uncertain";
+}
+
+/**
+ * Record a request refused before its own presentation was verified. Only
+ * bounded, sanitized caller values; Gateway-owned values of a known record;
+ * never the VP or the challenge.
+ */
+function rejectExecute(
+  raw: unknown, error: unknown, dependencies: ExecuteDependencies, nowMs: number,
+  record?: PreparedRequestRecord
+): void {
+  const code = error instanceof GatewayError ? error.code : "execute_rejected";
+  const status = error instanceof GatewayError ? error.statusCode : 500;
+  const body = raw !== null && typeof raw === "object" && !Array.isArray(raw)
+    ? raw as JsonObject : undefined;
+  const vp = typeof body?.signed_vp === "string" ? body.signed_vp : undefined;
+  const event: RejectedAuditEvent = {
+    event: "authorization_rejected", timestamp: new Date(nowMs).toISOString(),
+    stage: "execute", reason: code, status, attribution: "unverified",
+    ...(body && "request_id" in body ? { request_id: untrustedId(body.request_id) } : {}),
+    ...(record ? {
+      task_id: record.task_id, agent_role: record.agent_role, tool: record.request.tool,
+      resource_uri: record.required_permission.resource,
+      operation: record.required_permission.operation, ...recordContext(record),
+      ...(record.verified_attribution ? { original: record.verified_attribution } : {})
+    } : {}),
+    ...(vp === undefined ? {} : { vp_size_bytes: Buffer.byteLength(vp, "utf8") })
+  };
+  markAudited(error);
+  dependencies.audit.emit(event);
+}
+
 export interface ExecuteDependencies {
   store: InMemoryRequestStore;
   audit: AuditSink;
@@ -176,6 +224,45 @@ async function executeAuthorizationOnce(
   raw: unknown,
   dependencies: ExecuteDependencies
 ): Promise<ExecuteAuthorizationResponse> {
+  // No request is processed while its audit record could not be written.
+  assertAuditAvailable(dependencies.audit);
+  // Keep the trail open until this request's outcome is recorded.
+  const release = holdAudit(dependencies.audit);
+  try {
+    return await executeAdmitted(raw, dependencies);
+  } finally {
+    release();
+  }
+}
+
+async function executeAdmitted(
+  raw: unknown,
+  dependencies: ExecuteDependencies
+): Promise<ExecuteAuthorizationResponse> {
+  try {
+    assertExecutionBindings(dependencies);
+  } catch (error) {
+    rejectExecute(raw, error, dependencies, (dependencies.nowMs ?? Date.now)());
+    throw error;
+  }
+  let request: ExecuteAuthorizationRequest;
+  try {
+    request = validateExecuteRequest(raw);
+  } catch (error) {
+    rejectExecute(raw, error, dependencies, (dependencies.nowMs ?? Date.now)());
+    throw error;
+  }
+  try {
+    return await executeValidatedAuthorization(raw, request, dependencies);
+  } catch (error) {
+    // Every refusal of a known request is recorded inside (decision or
+    // rejection event); never record it again at the transport layer.
+    markAudited(error);
+    throw error;
+  }
+}
+
+function assertExecutionBindings(dependencies: ExecuteDependencies): void {
   if(dependencies.authorityOnlyAdmissions&&
      dependencies.planningRevisions)
     throw new GatewayError(403,"authority_only_binding_denied",
@@ -218,25 +305,49 @@ async function executeAuthorizationOnce(
        dependencies.authorityOnlyAdmissions)))
     throw new GatewayError(403,"authority_only_binding_denied",
       "Gateway receipt writer must belong to the exact trusted admission instance");
-  const request = validateExecuteRequest(raw);
+}
+
+async function executeValidatedAuthorization(
+  raw: unknown,
+  request: ExecuteAuthorizationRequest,
+  dependencies: ExecuteDependencies
+): Promise<ExecuteAuthorizationResponse> {
   const nowMs = (dependencies.nowMs ?? Date.now)();
   const durationNow = dependencies.durationNowMs ?? (() => performance.now());
   const totalStarted = durationNow();
 
   const record = dependencies.store.get(request.request_id);
   if (!record) {
-    throw new GatewayError(404, "unknown_request", "Prepared authorization request was not found");
+    const error = new GatewayError(404, "unknown_request", "Prepared authorization request was not found");
+    rejectExecute(raw, error, dependencies, nowMs);
+    throw error;
   }
   const provider =
     dependencies.executor.providerFor?.(record) ?? dependencies.executor.provider;
   if (record.consumed) {
-    throw new GatewayError(409, "replay_detected", "Prepared authorization request was already consumed");
+    // The replaying party is NOT authenticated: its VP is not verified. The
+    // original verified operation, if any, is attached as `original`.
+    const error = new GatewayError(409, "replay_detected", "Prepared authorization request was already consumed");
+    rejectExecute(raw, error, dependencies, nowMs, record);
+    throw error;
   }
 
   record.consumed = true;
 
-  if (nowMs >= record.expires_at_ms) {
+  // Every decision event of this request carries the Gateway-owned context
+  // and, once verified, the authenticated attribution; never VP or challenge.
+  const context = recordContext(record);
+  let attribution: VerifiedAttribution | undefined;
+  const emit = (event: ExecuteAuditEvent): void => {
     dependencies.audit.emit({
+      ...event, ...context,
+      ...(attribution ?? { attribution: "unverified" as const }),
+      execution_outcome: event.execution_outcome ?? outcomeOf(event)
+    });
+  };
+
+  if (nowMs >= record.expires_at_ms) {
+    emit({
       event: "authorization_executed",
       timestamp: new Date(nowMs).toISOString(),
       request_id: record.request_id,
@@ -259,6 +370,23 @@ async function executeAuthorizationOnce(
     throw new GatewayError(410, "expired_request", "Prepared authorization request has expired");
   }
 
+  // Durable record of the authorization BEFORE the provider is called; if it
+  // cannot be persisted, the provider is not called (fail closed).
+  const granted = (policyVersion: string | undefined, target: "mock" | "gitea" | "runner"): void => {
+    dependencies.audit.emit({
+      event: "authorization_granted", timestamp: new Date(nowMs).toISOString(),
+      request_id: record.request_id, task_id: record.task_id, agent_role: record.agent_role,
+      tool: record.request.tool, resource_uri: record.required_permission.resource,
+      operation: record.required_permission.operation,
+      ...(policyVersion === undefined ? {} : { policy_version: policyVersion }),
+      provider: target, ...context, ...batchAudit,
+      ...(record.pinned_revision ? { pinned_revision: record.pinned_revision } : {}),
+      ...(attribution ?? {})
+    } as never);
+    if (!auditAvailable(dependencies.audit))
+      throw new GatewayError(503, "audit_unavailable",
+        "Authorization audit record could not be persisted; the operation was not executed");
+  };
   const verificationStarted = durationNow();
   let verified: VerifiedDelegation;
   // Phase R: a record created by prepareReadBatch is verified once per batch
@@ -325,7 +453,7 @@ async function executeAuthorizationOnce(
     const verificationMs = elapsed(verificationStarted, durationNow);
     const unavailable = error instanceof VerificationUnavailableError;
     const reason = unavailable ? "verifier_unavailable" : "verification_rejected";
-    dependencies.audit.emit({
+    emit({
       event: "authorization_executed",
       timestamp: new Date(nowMs).toISOString(),
       request_id: record.request_id,
@@ -356,6 +484,10 @@ async function executeAuthorizationOnce(
   }
 
   const verificationMs = elapsed(verificationStarted, durationNow);
+  // Authenticated attribution: presenter, presented credential, its issuer
+  // and the Root of its signed issuance chain, from the verifier result only.
+  attribution = verifiedAttribution(verified);
+  record.verified_attribution = attribution;
   const policyInput = buildPolicyInput(record, dependencies.repository, verified);
   const opaStarted = durationNow();
   let policyDecision: PolicyDecision;
@@ -363,7 +495,7 @@ async function executeAuthorizationOnce(
     policyDecision = await dependencies.policy.evaluate(policyInput);
   } catch (error) {
     const opaMs = elapsed(opaStarted, durationNow);
-    dependencies.audit.emit({
+    emit({
       event: "authorization_executed",
       timestamp: new Date(nowMs).toISOString(),
       request_id: record.request_id,
@@ -393,7 +525,7 @@ async function executeAuthorizationOnce(
 
   const opaMs = elapsed(opaStarted, durationNow);
   if (!policyDecision.allow) {
-    dependencies.audit.emit({
+    emit({
       event: "authorization_executed",
       timestamp: new Date(nowMs).toISOString(),
       request_id: record.request_id,
@@ -429,7 +561,7 @@ async function executeAuthorizationOnce(
       binding = admissions.assertTrustedWriteSetItemBinding(record, verified,
         writeBatch.write_set_digest!, writeBatch.batch_id);
     } catch {
-      dependencies.audit.emit({
+      emit({
         event: "authorization_executed", timestamp: new Date(nowMs).toISOString(),
         request_id: record.request_id, task_id: record.task_id, agent_role: record.agent_role,
         tool: record.request.tool, resource_uri: record.required_permission.resource,
@@ -443,7 +575,7 @@ async function executeAuthorizationOnce(
         "Write-set item is not bound to the staged write-set");
     }
     if (!binding.validated_all) {
-      dependencies.audit.emit({
+      emit({
         event: "authorization_executed", timestamp: new Date(nowMs).toISOString(),
         request_id: record.request_id, task_id: record.task_id, agent_role: record.agent_role,
         tool: record.request.tool, resource_uri: record.required_permission.resource,
@@ -464,11 +596,12 @@ async function executeAuthorizationOnce(
       };
     }
     const records = writeBatch.request_ids.map(id => dependencies.store.get(id)!);
+    granted(policyDecision.policy_version, "gitea");
     const providerStarted = durationNow();
     try {
       const published = await dependencies.authorityOnlyWriteSetExecutor!.publishAfterVerifiedRustOpa({
         batch: writeBatch, records, policy: policyDecision, verified });
-      dependencies.audit.emit({
+      emit({
         event: "authorization_executed", timestamp: new Date(nowMs).toISOString(),
         request_id: record.request_id, task_id: record.task_id, agent_role: record.agent_role,
         tool: record.request.tool, resource_uri: record.required_permission.resource,
@@ -490,7 +623,15 @@ async function executeAuthorizationOnce(
         policy: policyDecision, execution: published as never };
     } catch (error) {
       const conflict = error instanceof ProviderConflictError;
-      dependencies.audit.emit({
+      // The admissions' write-set phase is authoritative: "published" means
+      // the commit is on the branch even if its evidence could not be sealed.
+      const phase = record.authority_only_plan_task_id
+        ? admissions.writeSetPhase(record.authority_only_plan_task_id) : undefined;
+      const writeSetOutcome: ExecutionOutcome | undefined =
+        phase === "published" ? "executed" : phase === "failed" ? "failed" : undefined;
+      emit({
+        ...(writeSetOutcome ? { execution_outcome: writeSetOutcome } : {}),
+        ...(phase ? { write_set_phase: phase } : {}),
         event: "authorization_executed", timestamp: new Date(nowMs).toISOString(),
         request_id: record.request_id, task_id: record.task_id, agent_role: record.agent_role,
         tool: record.request.tool, resource_uri: record.required_permission.resource,
@@ -594,7 +735,7 @@ async function executeAuthorizationOnce(
           record,verified);
       }
     }catch{
-      dependencies.audit.emit({
+      emit({
         event:"authorization_executed",
         timestamp:new Date(nowMs).toISOString(),request_id:record.request_id,
         task_id:record.task_id,agent_role:record.agent_role,
@@ -619,6 +760,7 @@ async function executeAuthorizationOnce(
   // A pending challenge must not survive trusted Planning expiry/revocation.
   // Recheck after asynchronous cryptography/OPA, before any provider read.
   dependencies.planningRevisions?.assertActiveForExecution(record);
+  granted(policyDecision.policy_version, provider);
   const providerStarted = durationNow();
   let execution: ExecutionResult;
   try {
@@ -695,36 +837,37 @@ async function executeAuthorizationOnce(
     };
 
     if (error instanceof ProviderNotFoundError) {
-      dependencies.audit.emit({ ...common, reason: "provider_not_found" });
+      emit({ ...common, reason: "provider_not_found" });
       throw new GatewayError(404, "provider_not_found", error.message);
     }
     if (error instanceof ProviderConflictError) {
-      dependencies.audit.emit({ ...common, reason: "provider_conflict" });
+      emit({ ...common, reason: "provider_conflict" });
       throw new GatewayError(409, "provider_conflict", error.message);
     }
     if (error instanceof ProviderOperationUnavailableError) {
-      dependencies.audit.emit({ ...common, reason: "provider_operation_unavailable" });
+      emit({ ...common, reason: "provider_operation_unavailable" });
       throw new GatewayError(501, "provider_operation_unavailable", error.message);
     }
     if (error instanceof ProviderUnavailableError) {
-      dependencies.audit.emit({ ...common, reason: "provider_unavailable" });
+      emit({ ...common, reason: "provider_unavailable" });
       throw new GatewayError(503, "provider_unavailable", error.message);
     }
 
     if (error instanceof AuthenticatedRunnerFailure) {
       // Same HTTP contract as any provider failure; only the wording says
       // what happened: the tests ran and failed on the signed HEAD.
-      dependencies.audit.emit({ ...common, reason: "tests_failed" });
+      emit({ ...common, reason: "tests_failed" });
       throw new GatewayError(503, "provider_unavailable",
         "Project tests ran on the exact branch HEAD and failed (authenticated Runner FAIL); the Orchestrator receives the verified failure details");
     }
-    dependencies.audit.emit({ ...common, reason: "provider_unavailable" });
+    emit({ ...common, reason: "provider_unavailable" });
     throw new GatewayError(503, "provider_unavailable", "Protected provider failed");
   }
 
   // owner-only provenance publication must happen AFTER a *real*
   // GiteaExecutor success (it carries a private WeakMap result witness).
   // Only the explicitly enabled read gate above can reach this hook.
+  try {
   if(record.authority_only_digest){
     if(execution.performed!==true)
       throw new GatewayError(403,"authority_only_binding_denied",
@@ -777,6 +920,25 @@ async function executeAuthorizationOnce(
        "Unauthorized authority-only provider result");
     }
   }
+  } catch (error) {
+    // The provider was called and answered, but its result could not be
+    // authenticated or its receipt not sealed: not a confirmed effect.
+    emit({
+      event: "authorization_executed", timestamp: new Date(nowMs).toISOString(),
+      request_id: record.request_id, task_id: record.task_id, agent_role: record.agent_role,
+      tool: record.request.tool, resource_uri: record.required_permission.resource,
+      operation: record.required_permission.operation, decision: "allow",
+      reason: error instanceof GatewayError && error.code === "authority_only_binding_denied"
+        ? "provider_result_unauthenticated" : "provider_evidence_unavailable",
+      verification_ms: verificationMs, opa_ms: opaMs, policy_decision: "allow",
+      policy_version: policyDecision.policy_version,
+      provider_ms: elapsed(providerStarted, durationNow), provider_result: "error",
+      total_ms: elapsed(totalStarted, durationNow),
+      vp_size_bytes: Buffer.byteLength(request.signed_vp, "utf8"),
+      provider_error_detail: providerErrorDetail(error), ...batchAudit, provider
+    });
+    throw error;
+  }
   const providerMs = elapsed(providerStarted, durationNow);
   const totalMs = elapsed(totalStarted, durationNow);
   const providerIdentifiers =
@@ -812,7 +974,7 @@ async function executeAuthorizationOnce(
           }
         : {};
 
-  dependencies.audit.emit({
+  emit({
     event: "authorization_executed",
     timestamp: new Date(nowMs).toISOString(),
     request_id: record.request_id,

@@ -5,7 +5,11 @@ import {
   prepareReadCompositeAuthorization,
   executeReadCompositeAuthorization
 } from "../src/composite-authorization.ts";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { InMemoryAuditSink } from "../src/prepare.ts";
+import { DurableAuditSink } from "../src/durable-audit-sink.ts";
 import { GatewayRuntime } from "../src/runtime.ts";
 import { VerificationRejectedError } from "../src/errors.ts";
 import type { TrustedPlanningRevisions } from "../src/planning-revisions.ts";
@@ -174,4 +178,181 @@ test("an expired bundle is consumed and cannot be replayed", async () => {
   clock = now + config.request_ttl_ms + 1;
   await rejected(executeReadCompositeAuthorization(authorization(prepared.request_id), d), 410, "expired_request");
   await rejected(executeReadCompositeAuthorization(authorization(prepared.request_id), d), 409, "replay_detected");
+});
+
+test("accountability: composite reads carry the verified attribution; provider failure is allow + error", async () => {
+  const d = deps();
+  const prepared = await prepareReadCompositeAuthorization(reads, d);
+  await executeReadCompositeAuthorization(authorization(prepared.request_id), d);
+  const events = (d.audit as InMemoryAuditSink).events as unknown as Record<string, unknown>[];
+  const verified = events.find(e => e.event === "composite_authorization_verified")!;
+  const executed = events.find(e => e.event === "composite_read_executed")!;
+  for (const e of [verified, executed]) {
+    assert.equal(e.attribution, "verified");
+    assert.equal(e.presenter_id, "did:thesis:orchestrator");
+    assert.equal(e.credential_id, "urn:credential:planning");
+    assert.equal(e.issuer_id, "did:thesis:engineer");
+  }
+  assert.equal(executed.execution_outcome, "executed");
+  // Replay: an unverified attempt related to the original verified presentation.
+  await rejected(executeReadCompositeAuthorization(authorization(prepared.request_id), d), 409, "replay_detected");
+  const replay = events.at(-1)!;
+  assert.equal(replay.event, "authorization_rejected");
+  assert.equal(replay.attribution, "unverified");
+  assert.equal((replay.original as Record<string, unknown>).presenter_id, "did:thesis:orchestrator");
+  // Provider failure after authorization: allowed, failed, never a denial.
+  const failing = deps({ executor: { provider: "gitea", async execute() { throw Error("Gitea down"); } } });
+  const p2 = await prepareReadCompositeAuthorization(reads, failing);
+  await assert.rejects(executeReadCompositeAuthorization(authorization(p2.request_id), failing));
+  const last = ((failing.audit as InMemoryAuditSink).events as unknown as Record<string, unknown>[]).at(-1)!;
+  assert.equal(last.event, "composite_read_executed");
+  assert.equal(last.decision, "allow");
+  assert.equal(last.provider_result, "error");
+  assert.equal(last.execution_outcome, "failed");
+});
+
+test("accountability: an unknown composite request is an unverified rejection", async () => {
+  const d = deps();
+  await rejected(executeReadCompositeAuthorization(authorization("c-unknown"), d), 404, "unknown_request");
+  const e = ((d.audit as InMemoryAuditSink).events as unknown as Record<string, unknown>[]).at(-1)!;
+  assert.equal(e.event, "authorization_rejected");
+  assert.equal(e.stage, "composite_execute");
+  assert.equal(e.request_id, "c-unknown");
+  assert.equal(e.attribution, "unverified");
+});
+
+// --- Final consistency review: durable composite read records ---
+
+function durable() {
+  const dir = mkdtempSync(join(tmpdir(), "composite-acc-"));
+  const audit = new DurableAuditSink({ directory: join(dir, "audit"), session_id: "s-planning" });
+  const records = () => readFileSync(audit.path, "utf8").trim().split("\n").filter(Boolean)
+    .map(l => JSON.parse(l) as Record<string, unknown>);
+  return { audit, records, cleanup: () => { audit.close(); rmSync(dir, { recursive: true, force: true }); } };
+}
+
+test("accountability: the durable trail names every read operation and resource of a composite", async () => {
+  const t = durable();
+  try {
+    const calls: PreparedRequestRecord[] = [];
+    const d = deps({ audit: t.audit, executor: reader(calls) });
+    const prepared = await prepareReadCompositeAuthorization(reads, d);
+    await executeReadCompositeAuthorization(authorization(prepared.request_id), d);
+    const expected = prepared.required_permissions.map(p =>
+      ({ tool: "read_file", operation: p.operation, resource_uri: p.resource }));
+    assert.equal(new Set(expected.map(e => e.resource_uri)).size, 2);
+    const records = t.records();
+    const verified = records.find(r => r.event === "composite_authorization_verified")!;
+    const executed = records.find(r => r.event === "composite_read_executed")!;
+    // The authorization record precedes the first read and carries every resource.
+    assert.ok((verified.seq as number) < (executed.seq as number));
+    for (const r of [verified, executed]) {
+      assert.deepEqual(r.operations, expected);
+      assert.equal(r.presenter_id, "did:thesis:orchestrator");
+      assert.equal(r.credential_id, "urn:credential:planning");
+      assert.equal(r.request_id, prepared.request_id);
+    }
+    assert.equal(executed.started_operations, 2);
+    assert.equal(executed.completed_operations, 2);
+    assert.equal(executed.failed_operation_index, undefined);
+    assert.equal(calls.length, 2);
+    const text = readFileSync(t.audit.path, "utf8");
+    for (const secret of ["hello", "signed.jwt.payload", "challenge-"]) assert.ok(!text.includes(secret), secret);
+  } finally { t.cleanup(); }
+});
+
+test("accountability: a composite failing between reads records which reads were performed", async () => {
+  const t = durable();
+  try {
+    const ok = reader([]);
+    let n = 0;
+    const d = deps({ audit: t.audit, executor: { provider: "gitea", async execute(record: PreparedRequestRecord) {
+      if (++n === 2) throw Error("Gitea down"); return ok.execute(record); } } as ExecutionPort });
+    const prepared = await prepareReadCompositeAuthorization(reads, d);
+    await assert.rejects(executeReadCompositeAuthorization(authorization(prepared.request_id), d));
+    const executed = t.records().at(-1)!;
+    assert.equal(executed.event, "composite_read_executed");
+    assert.equal(executed.decision, "allow");
+    assert.equal(executed.execution_outcome, "failed");
+    assert.equal(executed.started_operations, 2);
+    assert.equal(executed.completed_operations, 1);
+    assert.equal(executed.failed_operation_index, 1);
+    assert.equal((executed.operations as unknown[]).length, 2);
+  } finally { t.cleanup(); }
+});
+
+test("accountability: no composite read starts if its authorization record cannot be persisted", async () => {
+  const t = durable();
+  try {
+    const calls: PreparedRequestRecord[] = [];
+    const verifier = new Verifier();
+    const original = verifier.verifyMultiple.bind(verifier);
+    // An attributed record above the size limit cannot be persisted.
+    verifier.verifyMultiple = async input => ({ ...(await original(input)),
+      credential_id: "urn:credential:" + "x".repeat(600_000) });
+    const d = deps({ audit: t.audit, verifier, executor: reader(calls) });
+    const prepared = await prepareReadCompositeAuthorization(reads, d);
+    await rejected(executeReadCompositeAuthorization(authorization(prepared.request_id), d), 503, "audit_unavailable");
+    assert.equal(calls.length, 0);
+    assert.equal(t.audit.available, false);
+    assert.ok(!t.records().some(r => r.event === "composite_authorization_verified"));
+  } finally { t.cleanup(); }
+});
+
+test("accountability: closing the trail during a composite keeps it open until the outcome is recorded", async () => {
+  const t = durable();
+  try {
+    let open!: () => void;
+    const gate = new Promise<void>(r => { open = r; });
+    const calls: PreparedRequestRecord[] = [];
+    const ok = reader(calls);
+    const d = deps({ audit: t.audit, executor: { provider: "gitea", async execute(record: PreparedRequestRecord) {
+      await gate; return ok.execute(record); } } as ExecutionPort });
+    const prepared = await prepareReadCompositeAuthorization(reads, d);
+    const running = executeReadCompositeAuthorization(authorization(prepared.request_id), d);
+    while (!t.records().some(r => r.event === "composite_authorization_verified"))
+      await new Promise(r => setImmediate(r));
+    t.audit.close();
+    assert.equal(t.audit.open, true);
+    open();
+    await running;
+    assert.equal(t.audit.open, false);
+    assert.equal(t.records().at(-1)!.event, "composite_read_executed");
+  } finally { t.cleanup(); }
+});
+
+test("accountability: the largest admissible composite record is persisted intact", async () => {
+  const t = durable();
+  try {
+    // 12 reads; branch (255) and paths (2048) of 3-byte UTF-8 characters,
+    // each percent-encoded to 9 bytes; 4096-character identifiers.
+    const branch = "\u4e2d".repeat(255);
+    const actions = Array.from({ length: 12 }, (_, i) => ({ tool: "read_file",
+      arguments: { branch, path: String(i).padStart(2, "0") + "/" + "\u4e2d".repeat(2045) } }));
+    const long = (p: string) => p + "x".repeat(4096 - p.length);
+    const verifier = new Verifier();
+    const original = verifier.verifyMultiple.bind(verifier);
+    verifier.verifyMultiple = async input => ({ ...(await original(input)), presenter_id: long("did:o:"),
+      credential_id: long("urn:c:"), issuer_id: long("did:e:"), root_credential_id: long("urn:r:") });
+    const d = deps({ audit: t.audit, verifier,
+      planningRevisions: { authorizePrepare: () => PINNED, assertActiveForExecution() {} } as unknown as TrustedPlanningRevisions,
+      executor: { provider: "gitea", async execute(r: PreparedRequestRecord) {
+        const a = r.request.arguments as { branch: string; path: string };
+        return { provider: "gitea", performed: true, tool: "read_file", branch: a.branch, path: a.path,
+          revision: PINNED, blob_sha: "c".repeat(40), last_commit_sha: PINNED, size: 1, encoding: "utf-8",
+          content: "x" }; } } as ExecutionPort });
+    const prepared = await prepareReadCompositeAuthorization(
+      { task_id: "t".repeat(256), agent_role: "orchestrator", actions }, d);
+    await executeReadCompositeAuthorization(authorization(prepared.request_id), d);
+    const lines = readFileSync(t.audit.path, "utf8").trim().split("\n");
+    const largest = Math.max(...lines.map(l => Buffer.byteLength(l, "utf8")));
+    assert.ok(largest > 262_144, String(largest)); // above the former limit
+    const records = lines.map(l => JSON.parse(l) as Record<string, unknown>);
+    const executed = records.find(r => r.event === "composite_read_executed")!;
+    assert.equal(executed.diagnostics_omitted, undefined);
+    assert.deepEqual((executed.operations as { resource_uri: string }[]).map(o => o.resource_uri),
+      prepared.required_permissions.map(p => p.resource));
+    assert.equal(executed.credential_id, long("urn:c:"));
+    assert.equal(t.audit.available, true);
+  } finally { t.cleanup(); }
 });
