@@ -109,7 +109,10 @@ export function simulatedExecutionPlan(approved, sessionId, testSources, {batchW
   // It stays a single-file Task (never in a write-set) and its specialist
   // reports, after reading it, that no change is needed.
   if (noChangeProbe === "single_file") {
-    const uncertain = work.find(t => t.op === "update");
+    // Preferably a file that would otherwise be grouped: the first update of a
+    // specialist with 3+ writes, so the others still form a write-set.
+    const writesOf = role => work.filter(u => u.agent_id === role && (u.op === "update" || u.op === "create")).length;
+    const uncertain = work.find(t => t.op === "update" && writesOf(t.agent_id) >= 3) ?? work.find(t => t.op === "update");
     if (uncertain) Object.assign(uncertain, {noChange: true,
       instruction: `Leggi ${uncertain.path} e aggiornalo solo se il requisito lo richiede (sessione ${sessionId})`});
   }
