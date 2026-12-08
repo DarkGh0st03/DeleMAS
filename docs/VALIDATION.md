@@ -345,3 +345,47 @@ and never infers that write-sets were enabled from defaults.
 and whether the change affects real-model reliability, is measured only by
 real-model sessions: none were run here; the student's manual acceptance
 sessions follow.
+
+## 8. Generalization corrections and one-time initial import (08/12/2026)
+
+**Changes.**
+- (1) The optional initial repository (`INITIAL_REPOSITORY_URL`) is imported **at most once per installation**:
+  - existing installations are recorded without importing;
+  - an optional import failure no longer stops the console;
+  - a failure to protect a kept repository still stops the bootstrap (`deploy/bootstrap/initial-repository.mjs`, [LOCAL_SETUP](LOCAL_SETUP.md#repository-iniziale-facoltativa)).
+- (2) The Frontend and Backend prompt rules derived from the historical filtering scenarios were removed.
+- (3) The implementation-correctness guidance is now language-neutral, with the same constraints.
+- (4) The mandatory Frontend visual-consistency requirement and the **styling pass** are kept in the Planner, Orchestrator and Frontend prompts, with framework-neutral wording.
+- (5) The current limitations are documented in [POC_LIMITATIONS.md](POC_LIMITATIONS.md).
+
+No Gateway, OPA, Rust, credential or accountability code changed.
+
+| Evidence | Result |
+|---|---|
+| One-time import (`initial-repository.test.mjs`, 13 cases) | pass on the new code; fail on the previous one. Cases covered: fresh installation with and without an initial repository; restart after a deletion; existing installation (idempotent, no Gitea call); clone failure; partial copy removed; removal failure stops the bootstrap; baseline accepted and refused; missing branch; protection failure retried at the next start; non-`main` default branch; no hard-coded repository |
+| Prompt contracts (`generalization-prompt-contract.test.ts`, `styling-workflow-prompt-contract.test.mjs`) | pass. All 9 cases fail on the previous prompts. Checked for every role and Task shape: no scenario rule and no fixed language. Language-neutral correctness constraints are present. The Frontend visual-consistency and styling-Task instructions are present, and the no-change wording is single-file only. The Planner still requests the styling permissions. The Orchestrator still delegates a separate single-file styling Task before the final tests, with the in-component alternative |
+| Suites | console 102, plan contracts 31, Gateway 283 (280 + 3 opt-in), agent runtime 245, Orchestrator runtime 437, Orchestrator 79, Runner 50, MCP helpers 42, OPA 52/52; mandatory CI on the branch green (Node, OPA, Rust) |
+
+**Real stack, initial repository** (image built from the branch, 408 tracked files identical to the commit, native addons byte-identical to the previous release):
+
+| Case | Result |
+|---|---|
+| Existing installation whose initial repository was renamed away. Previous image | the bootstrap stops (`unexpected redirect` on the old name) and the console does not start |
+| Same installation, new image, two restarts | `existing_installation` recorded without importing and without Gitea calls; the console starts; the repository is not recreated; `local.env` is byte-identical; marker mode 0600 |
+| Fresh installation, no initial repository | `not_configured`; no repository |
+| Fresh installation, public repository | imported once; default branch protected; Gateway `write` and Runner `read` collaborators; `imported` |
+| Same installation: repository deleted, then two restarts | not recreated (`handled once at installation (imported)`) |
+| Fresh installation, clone refused by the network | `import_failed`; no repository left; not retried at restarts |
+| Fresh full stack, pinned baseline not in the history | imported copy removed; `import_failed`; console up |
+
+**Scripted real-stack sessions** (same image; no model calls):
+
+| Block | Sessions | Result |
+|---|---|---|
+| Default configuration | S1 ×2, S3 (catalogue, server, public page **and stylesheet** by Frontend, README by Docs, tests), S4 (Account Suspension on the IAM console monorepo), REPAIR, FAIL, STOP | all as expected: 5 Draft PRs, FAIL failed, STOP stopped, 0 denials |
+| `DELEMAS_SCRIPTED_NO_CHANGE_PROBE=single_file` / `write_set` | S3 / S3 | completed with Draft PR (26 decisions) / failed without Draft PR (5 decisions), as at the previous checkpoint |
+| Optimized configuration | S1, S3, S4 | completed with Draft PR |
+
+Gateway decision sequences, with identifiers normalized, are equal to the reference recordings of the previous checkpoint in 10 of 10 sessions that have one. S4 has no earlier recording: its default and optimized runs are equal to each other (37 decisions). Audit trails are 0600 files in 0700 directories.
+
+**Not established.** Scripted models are deterministic and do not read the prompts. These sessions show that the execution path (including the Frontend stylesheet write and Account Suspension) is unchanged. They do not show how a real model follows the revised instructions. That is measured by the student's manual acceptance sessions.
