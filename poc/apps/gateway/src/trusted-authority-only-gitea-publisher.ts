@@ -24,20 +24,12 @@ import type {GiteaReadFileExecutionResult,PolicyDecision,
  from "./types.ts";
 import type {AuthenticatedGatewayGiteaRead}
  from "./trusted-authority-only-gitea-evidence.ts";
+import {canonicalEvidenceJson as canonical} from "./evidence-canonical-json.ts";
 
 const SHA40=/^[a-f0-9]{40}$/u;
 const SHA64=/^[a-f0-9]{64}$/u;
 function fail(s:string):never{
  throw Error("Authority-only Gitea evidence publisher NO-GO: "+s);
-}
-function canonical(value:unknown):string{
- if(Array.isArray(value))return "["+value.map(canonical).join(",")+"]";
- if(value!==null&&typeof value==="object"){
-  const obj=value as Record<string,unknown>;
-  return "{"+Object.keys(obj).sort().map(k=>
-    JSON.stringify(k)+":"+canonical(obj[k])).join(",")+"}";
- }
- return JSON.stringify(value);
 }
 const sha=(v:string)=>createHash("sha256").update(v,"utf8").digest("hex");
 

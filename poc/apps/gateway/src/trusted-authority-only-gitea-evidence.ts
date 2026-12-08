@@ -19,6 +19,7 @@ import {GiteaClient} from "./gitea-client.ts";
 import {TrustedAuthorityOnlyCompletionObserver,
  type TrustedCompletionExpectation,type ObservedTrustedTaskCompletion}
  from "../../../packages/orchestrator-runtime/src/trusted-authority-only-completion-observer.ts";
+import {canonicalEvidenceJson as canonical} from "./evidence-canonical-json.ts";
 
 const SHA40=/^[a-f0-9]{40}$/u,SHA256=/^[a-f0-9]{64}$/u;
 const ID=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
@@ -27,14 +28,6 @@ function deny(reason:string):never{
  throw Error("Authority-only Gitea evidence NO-GO: "+reason);
 }
 const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
-function canonical(v:unknown):string {
- if(Array.isArray(v))return "["+v.map(canonical).join(",")+"]";
- if(v!==null&&typeof v==="object"){
-  const o=v as Record<string,unknown>;
-  return "{"+Object.keys(o).sort().map(k=>JSON.stringify(k)+":"+canonical(o[k])).join(",")+"}";
- }
- return JSON.stringify(v);
-}
 export interface AuthenticatedGatewayGiteaRead {
  readonly schema:"authority-only-gitea-read-evidence-v1";
  readonly kind:"gateway_read_file_completed";

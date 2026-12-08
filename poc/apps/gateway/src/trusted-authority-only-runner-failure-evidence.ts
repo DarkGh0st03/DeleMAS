@@ -23,6 +23,7 @@ import {DurableAuthorityOnlyRunnerIntentJournal,
  from "./trusted-authority-only-runner-intent-journal.ts";
 import type {TrustedCompletionExpectation}
  from "../../../packages/orchestrator-runtime/src/trusted-authority-only-completion-observer.ts";
+import {canonicalEvidenceJson as canonical} from "./evidence-canonical-json.ts";
 
 const SHA40=/^[a-f0-9]{40}$/u,SHA64=/^[a-f0-9]{64}$/u;
 const NAME=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
@@ -39,15 +40,6 @@ const FIELDS=[
 ].sort().join(",");
 function fail(reason:string):never{
  throw Error("Authority-only Runner FAIL evidence NO-GO: "+reason);
-}
-function canonical(v:unknown):string{
- if(Array.isArray(v))return "["+v.map(canonical).join(",")+"]";
- if(v!==null&&typeof v==="object"){
-  const o=v as Record<string,unknown>;
-  return "{"+Object.keys(o).sort().map(k=>
-   JSON.stringify(k)+":"+canonical(o[k])).join(",")+"}";
- }
- return JSON.stringify(v);
 }
 const digest=(v:string)=>createHash("sha256").update(v).digest("hex");
 interface FailReceipt{
