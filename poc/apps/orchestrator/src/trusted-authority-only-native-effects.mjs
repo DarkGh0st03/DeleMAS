@@ -115,7 +115,7 @@ export function assembleTrustedAuthorityOnlyNativeEffects({
   independentGiteaClient:independentClient,
   repository,branch,nowMs
  });
- // Phase W (opt-in): write-set components, only for a Gateway that admits
+ // Write sets (opt-in): write-set components, only for a Gateway that admits
  // write-set Tasks and with TWO separately prevalidated 0700 owner folders.
  if(Object.hasOwn(directories,"writeSetIntent")!==Object.hasOwn(directories,"writeSetReceipts"))
   throw Error("Native write-set effects require both independent owner directories");

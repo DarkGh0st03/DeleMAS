@@ -1,5 +1,5 @@
 /**
- * Phase W (W1): crash-durable owner record of the per-file intents of ONE
+ * Write sets: crash-durable owner record of the per-file intents of ONE
  * write-set Task, reserved once (O_EXCL) BEFORE any Gitea write.
  *
  * Owner-private. Every field is produced by the trusted owner preflight from
@@ -144,7 +144,7 @@ export class DurableAuthorityOnlyWriteSetIntentJournal{
   try{await d.sync();}finally{await d.close();}
  }
  /**
-  * W2: the ONE publication attempt of this write-set, durable BEFORE any
+  * the ONE publication attempt of this write-set, durable BEFORE any
   * Gitea write (staging ref, ChangeFiles, CAS). A second attempt — replay,
   * concurrent call or restart — fails with EEXIST: never a re-publication.
   */
@@ -156,7 +156,7 @@ export class DurableAuthorityOnlyWriteSetIntentJournal{
    ".attempt.json"),{schema:"authority-only-write-set-attempt-v1",session_id:intent.session_id,
    task_id:intent.task_id,write_set_digest:writeSetDigest,batch_id:batchId});
  }
- /** W2: the single recorded outcome of the attempt (no retry is ever derived from it). */
+ /** the single recorded outcome of the attempt (no retry is ever derived from it). */
  async reserveOutcome(intent:TrustedWriteSetIntent,writeSetDigest:string,outcome:
   "failed_before_cas"|"cas_rejected"|"ambiguous"|"published",commitSha:string|null):Promise<void>{
   if(!SHA64.test(writeSetDigest)||(commitSha!==null&&!SHA40.test(commitSha))||

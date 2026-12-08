@@ -132,7 +132,7 @@ export class TrustedAuthorityOnlyRemoteEffectOwner {
     deny("owner root, Coordinator, native Child and Gateway disagree");
   const writes=row.permissions.filter(p=>
    p.operation==="update_file"||p.operation==="create_file"||p.operation==="run_tests");
-  // Phase W (opt-in on the Gateway): ONE write-set Task with 2..8 signed writes.
+  // Write sets (opt-in on the Gateway): ONE write-set Task with 2..8 signed writes.
   const typedWriteSet=this.#gateway.batchWritesEnabled===true&&
     !!readsWriteSetGrantShape(row.permissions)&&
     (APPLICATION_ROLES.includes(row.agent_id)||(row.agent_id==="test"&&

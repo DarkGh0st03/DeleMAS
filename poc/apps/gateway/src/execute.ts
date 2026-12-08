@@ -188,9 +188,9 @@ export interface ExecuteDependencies {
   authorityOnlyBranchEnabled?:boolean;
   authorityOnlyPullRequestExecutor?:TrustedAuthorityOnlyPullRequestExecutor;
   authorityOnlyPullRequestEnabled?:boolean;
-  /** Phase R: owner-only store of operational read batches (one VP per batch). */
+  /** Batch reads: owner-only store of operational read batches (one VP per batch). */
   readBatches?: TrustedReadBatchStore;
-  /** Phase W (opt-in): write-set batches and their one-shot publisher. */
+  /** Write sets (opt-in): write-set batches and their one-shot publisher. */
   writeBatches?: TrustedWriteBatchStore;
   authorityOnlyWriteSetExecutor?: TrustedAuthorityOnlyWriteSetExecutor;
   nowMs?: () => number;
@@ -205,13 +205,13 @@ export async function executeAuthorization(
   try {
     return await executeAuthorizationOnce(raw, dependencies);
   } catch (error) {
-    // Phase R fail-closed: a failed Execute of ANY item of a read batch
+    // Batch reads fail-closed: a failed Execute of ANY item of a read batch
     // (verification, OPA, binding, provider, receipt, replay) terminates the
     // batch, so no later item can reuse its verified VP.
     if (dependencies.readBatches instanceof TrustedReadBatchStore)
       dependencies.readBatches.failForRequest(
         (raw as { request_id?: unknown } | null)?.request_id);
-    // Phase W: same fail-closed rule; the admissions classify the write-set
+    // Write sets: same fail-closed rule; the admissions classify the write-set
     // from their own state (never "failed" once the CAS request was sent).
     if (dependencies.writeBatches instanceof TrustedWriteBatchStore)
       dependencies.writeBatches.failForRequest(
@@ -389,7 +389,7 @@ async function executeValidatedAuthorization(
   };
   const verificationStarted = durationNow();
   let verified: VerifiedDelegation;
-  // Phase R: a record created by prepareReadBatch is verified once per batch
+  // Batch reads: a record created by prepareReadBatch is verified once per batch
   // (multi-permission VP over all Gateway-derived permissions), then the
   // SAME byte-identical VP result is reused; OPA/binding stay per record.
   const readBatch = dependencies.readBatches instanceof TrustedReadBatchStore
@@ -551,7 +551,7 @@ async function executeValidatedAuthorization(
     throw new GatewayError(403, "policy_denied", "Workflow policy denied the operation");
   }
 
-  // Phase W: a write-set item is bound by the admissions to the staged
+  // Write sets: a write-set item is bound by the admissions to the staged
   // write-set (canonical order, exact VP scope, digest, batch). Only the
   // LAST validated item publishes, through the one-shot write-set executor.
   if (writeBatch) {

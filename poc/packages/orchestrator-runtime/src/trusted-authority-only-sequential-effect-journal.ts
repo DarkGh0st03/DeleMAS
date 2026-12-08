@@ -21,7 +21,7 @@ const hash=(x:string)=>createHash("sha256").update(x).digest("hex");
 function deny(reason:string):never{
  throw Error("Authority-only sequential effect ledger: "+reason);
 }
-/** Phase W: one signed write of a write-set Task, in canonical order. */
+/** Write sets: one signed write of a write-set Task, in canonical order. */
 export type TrustedWritePlanItem={
  readonly sequence:number;
  readonly operation:"update_file"|"create_file";
@@ -32,14 +32,14 @@ export type TrustedSequentialManifest=TrustedTaskFenceBase&{
  /** Opt-in typed plan: N >= 1 authenticated reads (each signed file once)
   * followed by ONE write: a CAS update of a file read in the Task, or the
   * create of a new file. Derived only from the signed Task grant, never
-  * from A2A/model arguments. Phase W: N >= 0 reads followed by a write-set
+  * from A2A/model arguments. Write sets: N >= 0 reads followed by a write-set
   * of 2..8 writes (see write_plan). */
  readonly effect_plan?:readonly ("read_file"|"update_file"|"create_file")[];
- /** Phase W only: the exact signed writes (operation + resource) of the
+ /** Write sets only: the exact signed writes (operation + resource) of the
   * write-set, in canonical order, with their sequence numbers. */
  readonly write_plan?:readonly TrustedWritePlanItem[];
 };
-/** Phase W: ONE durable flight for the whole write-set of a Task. */
+/** Write sets: ONE durable flight for the whole write-set of a Task. */
 export type TrustedWriteSetItem={
  readonly sequence:number;
  readonly operation:"update_file"|"create_file";
@@ -90,7 +90,7 @@ export function isReadUpdatePlan(plan:unknown,total:number):boolean{
   (plan.at(-1)==="update_file"||plan.at(-1)==="create_file")&&
   plan.slice(0,-1).every(op=>op==="read_file");
 }
-/** Phase W: R >= 0 reads then 2..8 writes (update/create), total <= 16. */
+/** Write sets: R >= 0 reads then 2..8 writes (update/create), total <= 16. */
 export function isReadWriteSetPlan(plan:unknown,total:number):boolean{
  if(!Array.isArray(plan)||plan.length!==total||total<2||total>16)return false;
  const reads=plan.findIndex(op=>op!=="read_file");
@@ -235,7 +235,7 @@ export class DurableAuthorityOnlySequentialEffectJournal{
   await this.#dir();
   const manifest=await this.#manifest(f);
   const expectedPlan=manifest.effect_plan;
-  // Phase W: the writes of a write-set Task are reserved ONLY together, by
+  // Write sets: the writes of a write-set Task are reserved ONLY together, by
   // reserveWriteSet; never as individual flights.
   if(Array.isArray(manifest.write_plan)&&
      (manifest.write_plan as TrustedWritePlanItem[]).some(w=>w.sequence===f.sequence))
@@ -264,7 +264,7 @@ export class DurableAuthorityOnlySequentialEffectJournal{
   await this.#write(stem+"."+f.sequence+".flight.json","flight",f);
  }
  /**
-  * Phase W: ONE crash-durable flight for ALL writes of a write-set Task
+  * Write sets: ONE crash-durable flight for ALL writes of a write-set Task
   * (O_EXCL: at most once per Task). The exact signed writes and their order
   * must equal the manifest write plan; every planned read must already be
   * independently attested and chained.
@@ -306,7 +306,7 @@ export class DurableAuthorityOnlySequentialEffectJournal{
   const stem=this.#stem(e.session_id,e.task_id);
   const writePlan=manifest.write_plan as TrustedWritePlanItem[]|undefined;
   if(Array.isArray(writePlan)&&writePlan.some(w=>w.sequence===e.sequence)){
-   // Phase W: evidence of one write of the durable write-set, strictly in
+   // Write sets: evidence of one write of the durable write-set, strictly in
    // order: the previous effect's evidence must exist and be chained.
    const ws=await this.#read(stem+".writeset.json",32768);
    const items=ws.items as TrustedWriteSetItem[]|undefined;

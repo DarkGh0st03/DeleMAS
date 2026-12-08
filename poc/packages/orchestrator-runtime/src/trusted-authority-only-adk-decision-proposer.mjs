@@ -62,7 +62,7 @@ export class TrustedAuthorityOnlyAdkDecisionProposer{
  constructor({model,requirement,branch,rootPermissions,agents,previousTasks,verifiedFailure,verifiedFailureHistory,specialistNoChanges,nextEpoch,decisionKind='agent',executionProgress,maxVerifiedFailures=2,
  projectTestSourceProfile,batchWrites=false}){
   if(typeof batchWrites!=='boolean')fail();
-  /** Phase W (trusted owner option, never model-selected): write-set Tasks. */
+  /** Write sets (trusted owner option, never model-selected): write-set Tasks. */
   this.batchWrites=batchWrites;
   if(!(model instanceof BaseLlm)||typeof requirement!=='string'||
      !requirement.trim()||requirement.length>6000||
@@ -460,7 +460,7 @@ export class TrustedAuthorityOnlyAdkDecisionProposer{
      (raw.agent_id!=='test'||isProjectTestRepairGrant(selected,this.projectTestSourceProfile));
    // ONE new file: read_file of the existing signed files it is written
    // from (e.g. the component a new test covers), then its create_file.
-   // Phase W (owner opt-in): ONE write-set of 2..8 files of the same
+   // Write sets (owner opt-in): ONE write-set of 2..8 files of the same
    // specialist, each update with its read; contents are published together.
    const exactNativeWriteSet=this.batchWrites&&!!readsWriteSetGrantShape(selected)&&
      (isFileSpecialist(raw.agent_id)||

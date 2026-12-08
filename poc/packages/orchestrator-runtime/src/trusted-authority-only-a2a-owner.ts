@@ -220,7 +220,7 @@ export class TrustedAuthorityOnlyA2AOwner {
     deny("Task file resource not canonical");
    filePermissions.push({path,operation:p.operation});
   }
-  // Phase W (opt-in on the Gateway): ONE write-set Task, 2..8 signed writes.
+  // Write sets (opt-in on the Gateway): ONE write-set Task, 2..8 signed writes.
   const typedWriteSet=this.#gateway.batchWritesEnabled===true&&
     !!readsWriteSetGrantShape(row.permissions)&&
     (APPLICATION_ROLES.includes(role)||

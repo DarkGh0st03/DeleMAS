@@ -55,7 +55,7 @@ const isInternal = name => INTERNAL.has(name) || name.startsWith("DELEMAS_WALLET
 // Scripted (no-AI) sessions and their validation options: opt-in override only.
 const SCRIPTED = new Set(["DELEMAS_FREE_MODES", "DELEMAS_SCRIPTED_PLANNER_READS",
   "DELEMAS_SCRIPTED_PLAN_FILES", "DELEMAS_SCRIPTED_WRITE_PROBE", "DELEMAS_SCRIPTED_WRITE_ORDER",
-  "DELEMAS_SCRIPTED_CHOICE_PROBE", "DELEMAS_W4_PROBE", "DELEMAS_SCRIPTED_NO_CHANGE_PROBE"]);
+  "DELEMAS_SCRIPTED_CHOICE_PROBE", "DELEMAS_SCRIPTED_REVOCATION_PROBE", "DELEMAS_SCRIPTED_NO_CHANGE_PROBE"]);
 
 test("every owner option read by the trusted processes reaches the app service", () => {
   const base = appEnvironment("compose.yaml"), scripted = appEnvironment("deploy/compose.scripted.yaml");

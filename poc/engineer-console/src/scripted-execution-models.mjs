@@ -124,7 +124,7 @@ export function simulatedExecutionPlan(approved, sessionId, testSources, {batchW
       `${t.path} con i test del comportamento nuovo`;
   }
   if (batchWrites) {
-    // Phase W: consecutive writes of ONE specialist become one write-set Task
+    // Write sets: consecutive writes of ONE specialist become one write-set Task
     // (2..8 writes, at most 16 permissions: reads + writes, each update with its read).
     const group = items => {
       const out = [];
@@ -175,7 +175,7 @@ const pick = p => ({resource: p.resource, operation: p.operation});
 
 /**
  * The file a repair Task edits again and the reads it needs, for a planned
- * test Task: a single-file Task (op update), or a Phase W write-set (the LAST
+ * test Task: a single-file Task (op update), or a write-set (the LAST
  * updated file of the set, with the set's context reads only; created files of
  * a set are not repaired: no update permission was granted for them). Pure.
  */
@@ -193,7 +193,7 @@ export function repairTarget(task) {
 
 /** Permissions of a repair Task: exactly the granted reads and the update of the target. Pure. */
 export function repairPermissions(task, target) {
-  // Single-file Task: the Task's own permissions, as before Phase W.
+  // Single-file Task: the Task's own permissions, as before write sets.
   if (task.op !== "write_set") return task.permissions;
   const wanted = new Set([...target.reads.map(r => "read_file\0" + r),
     "read_file\0" + target.path, "update_file\0" + target.path]);
@@ -355,7 +355,7 @@ export class ScriptedWorkerModel extends Scripted {
     const item = this.#planned.find(f => f.path === path) ??
       this.#planned.find(f => f.op === "write_set" && f.writes?.some(w => w.path === path));
     if (!item) return false;
-    // A write-set (Phase W) is repaired as ONE update of the named file.
+    // A write-set (write set) is repaired as ONE update of the named file.
     const target = item.op === "write_set" ? repairTarget({...item, agent_id: "test"}) : undefined;
     if (item.op === "write_set" && target?.path !== path) return false;
     const reads = target ? target.reads : (item.reads ?? []);
@@ -382,7 +382,7 @@ export class ScriptedWorkerModel extends Scripted {
       yield say(`Letto ${path}: il comportamento nuovo verrà coperto dai test.`);
       return;
     }
-    // Phase W: a write-set Task reads its signed files, then ONE write_files.
+    // Write sets: a write-set Task reads its signed files, then ONE write_files.
     if (op === "write_set") {
       const reads = item.reads ?? [];
       const batchRead = reads.length >= 2 && offersTool(request, "read_files");
@@ -435,7 +435,7 @@ export class ScriptedWorkerModel extends Scripted {
       yield say(`Scritti insieme ${item.writes.map(w => w.path).join(", ")} (${label}).`);
       return;
     }
-    // Phase R: with read_files offered, ONE call reads every signed file.
+    // Batch reads: with read_files offered, ONE call reads every signed file.
     const batch = (op === "create" || op === "update") && item.readOrder.length >= 2 &&
       offersTool(request, "read_files");
     if (batch) {
@@ -559,7 +559,7 @@ export class ScriptedDecisionModel extends Scripted {
     const completed = completedTaskIds(request);
     const lastDone = [...completed].pop() ?? this.#branchTaskId;
     const failed = /independent_runner_failure\\?"\s*:/u.test(context);
-    // The last test Task that wrote a file: a single file, or a Phase W write-set.
+    // The last test Task that wrote a file: a single file, or a write-set.
     const testTask = [...this.#plan.tasks].reverse().find(t => repairTarget(t));
     const target = repairTarget(testTask);
     const run = this.#plan.tasks.find(t => t.task_id === "t99-test");

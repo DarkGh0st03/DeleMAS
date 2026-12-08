@@ -119,9 +119,9 @@ export interface AdkSpecializedAgentConfig {
   gatewayClient: GatewayControlledToolClient;
   /** Trusted prebound Test Task hint, not a grant: Gateway enforces it. */
   trustedRunTestsAllowed?: boolean;
-  /** Phase R (trusted host option): read all signed files with ONE VP via read_files. */
+  /** Batch reads (trusted host option): read all signed files with ONE VP via read_files. */
   batchReads?: boolean;
-  /** Phase W (trusted host option): write all signed files with ONE VP via write_files. */
+  /** Write sets (trusted host option): write all signed files with ONE VP via write_files. */
   batchWrites?: boolean;
 }
 
@@ -201,12 +201,12 @@ export function createAdkSpecializedAgent(
   const readablePaths=taskPaths.filter(path=>availableTools.includes("read_file")&&
     hasGrant("read_file",path));
   const readOnly=readablePaths.filter(path=>!writable.includes(path));
-  // Phase R: in an owner-staged reads+write Task with 2+ signed reads, the
+  // Batch reads: in an owner-staged reads+write Task with 2+ signed reads, the
   // model gets ONE read_files call (all signed reads, one VP) instead of
   // read_file. The paths are the signed Task grants, never model arguments.
   const batchReads=config.batchReads===true&&readablePaths.length>=2&&
     config.gatewayClient.supportsBatchReads;
-  // Phase W: in an owner-staged write-set Task (2..8 signed writes), the model
+  // Write sets: in an owner-staged write-set Task (2..8 signed writes), the model
   // gets ONE write_files call with every signed write instead of update/create.
   const signedWrites=[...writable.map(path=>({path,operation:"update_file" as const})),
     ...creatable.map(path=>({path,operation:"create_file" as const}))];

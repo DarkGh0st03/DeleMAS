@@ -1,10 +1,10 @@
 /**
- * Phase W (W1): owner-private write-set preflight. NO Gitea write.
+ * Write sets: owner-private write-set preflight. NO Gitea write.
  *
  * For the exact Gateway-held Prepare records of ONE write-set Task, the
  * trusted owner observes at the owner-pinned HEAD:
  *  - for every update_file, the existing blob SHA and content (no-op updates
- *    are rejected: Gitea would create an empty commit, W0 S8);
+ *    are rejected: Gitea would create an empty commit);
  *  - for every create_file, a 404 at the pinned HEAD (only a genuine not-found
  *    counts as absence; timeouts or denials never do);
  * with the HEAD unchanged before and after, then durably reserves ALL the

@@ -95,10 +95,10 @@ interface SequentialTaskProgress {
  /** Original owner-pinned Gitea HEAD for both immutable typed effects. */
  pinnedHead?:string;
  writeFenced?:true;
- /** Phase W: the single durable write-set flight of this Task, if staged. */
+ /** Write sets: the single durable write-set flight of this Task, if staged. */
  writeSet?:WriteSetProgress;
 }
-/** Phase W write-set states. "publishing" = before the CAS request is sent;
+/** Write-set states. "publishing" = before the CAS request is sent;
  * "cas_sent" = the CAS request may have reached Gitea. "failed" and
  * "ambiguous" are terminal; "published" never becomes "failed". */
 type WriteSetPhase="staged"|"validated"|"publishing"|"cas_sent"|"published"|"failed"|"ambiguous";
@@ -125,7 +125,7 @@ function canonicalJson(v:unknown):string{
  return JSON.stringify(v);
 }
 /** Reads planned by a typed manifest (0 when untyped): reads->update, or
- * Phase W reads->write-set (R >= 0 reads before the write plan). */
+ * Reads->write-set (R >= 0 reads before the write plan). */
 function plannedReads(m:TrustedSequentialManifest):number{
  if(m.effect_plan===undefined)return 0;
  if(m.write_plan!==undefined)
@@ -217,7 +217,7 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
   effectFenceJournal?:DurableAuthorityOnlyTaskFenceJournal;
   sequentialEffectJournal?:DurableAuthorityOnlySequentialEffectJournal;
   completionObserver?:TrustedAuthorityOnlyCompletionObserver;
-  /** Phase W, opt-in: admit Tasks with an atomic write-set (2..8 writes). */
+  /** Write sets, opt-in: admit Tasks with an atomic write-set (2..8 writes). */
   batchWritesEnabled?:boolean;
   /** Where the Test agent may write: the repository's project profile. */
   projectTestSourceProfile?:unknown;
@@ -272,7 +272,7 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
   this.#batchWrites=opts.batchWritesEnabled===true;
   this.#nowMs=opts.nowMs??Date.now;
  }
- /** Phase W: whether write-set Tasks are admitted at all (default: no). */
+ /** Write sets: whether write-set Tasks are admitted at all (default: no). */
  get batchWritesEnabled():boolean{return #batchWrites in this&&this.#batchWrites;}
  get phase():Phase{return this.#phase;}
  get registeredTaskCount():number{return this.#tasks.size;}
@@ -1370,9 +1370,9 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
   finally{this.#completionInFlight=false;}
  }
  // ------------------------------------------------------------------
- // Phase W (W1): atomic write-set Tasks. Opt-in (batchWritesEnabled).
+ // Write sets: atomic write-set Tasks. Opt-in (batchWritesEnabled).
  // No method below performs or authorizes a provider write: the Gateway
- // executor (W2) publishes only after these owner checks.
+ // executor publishes only after these owner checks.
  // ------------------------------------------------------------------
  /** Signed write-set shape with the original role constraints. */
  #writeSetShape(row:RegisteredAuthorityOnlyTask){

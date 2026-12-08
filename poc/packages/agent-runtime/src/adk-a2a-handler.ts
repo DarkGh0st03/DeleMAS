@@ -75,9 +75,9 @@ export interface AdkA2ATaskHandlerConfig {
   maxModelCallMs?: number;
   generateContentConfig?: AdkGenerationConfig;
   gatewayTimeoutMs?: number;
-  /** Phase R: trusted host option, one VP for all signed reads of a Task. */
+  /** Batch reads: trusted host option, one VP for all signed reads of a Task. */
   batchReads?: boolean;
-  /** Phase W: write all signed files of a write-set Task with ONE VP (write_files). */
+  /** Write sets: write all signed files of a write-set Task with ONE VP (write_files). */
   batchWrites?: boolean;
   /** Private Task signer for one-shot crypto VP proofs; not model tools. */
   mcpTaskRegistry?:PrivateMcpTaskRegistry;

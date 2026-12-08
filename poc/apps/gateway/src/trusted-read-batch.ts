@@ -1,5 +1,5 @@
 /**
- * Phase R — operational batch reads with ONE signed VP.
+ * Batch reads — operational batch reads with ONE signed VP.
  *
  * `prepareReadBatch` creates N ORDINARY read records, one per signed file,
  * through the unchanged `prepareAuthorization` (role-bound Prepare, Gateway-

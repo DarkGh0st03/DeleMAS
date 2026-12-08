@@ -28,7 +28,7 @@ services:
       # "revoke": the Child of the first write-set Task is revoked before
       # the strict second verification (the write-set must be rejected);
       # "control": the same probe point without revocation.
-      DELEMAS_W4_PROBE: ${DELEMAS_W4_PROBE:-}
+      DELEMAS_SCRIPTED_REVOCATION_PROBE: ${DELEMAS_SCRIPTED_REVOCATION_PROBE:-}
       # "single_file": the first application file to update is treated as a
       # file whose change is uncertain: it gets its own single-file Task and
       # its specialist reports that no change is needed (the session must

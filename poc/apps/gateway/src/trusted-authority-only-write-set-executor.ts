@@ -1,5 +1,5 @@
 /**
- * Phase W (W2): the ONE-SHOT write-set publisher (Atomic Write-Set Publication).
+ * Write sets: the ONE-SHOT write-set publisher (Atomic Write-Set Publication).
  *
  * Reached only from the Gateway Execute of the LAST item of a write batch,
  * after native Rust VP, OPA and the admissions binding of every item.
@@ -43,7 +43,7 @@ export interface WriteSetPublicationResult{
  readonly files:readonly {path:string;operation:"update_file"|"create_file";
   next_content_sha256:string}[];
 }
-/** Phase W4 experiment hook type (owner-supplied, never agent-reachable). */
+/** Scripted revocation probe hook type (owner-supplied, never agent-reachable). */
 export type WriteSetReverificationProbe=(ctx:Readonly<{batch_id:string;staging_ref:string;
  staged_commit_sha:string;runtime_task_id:string;agent_role:string;root_credential_id:string;credential_id:string}>)=>Promise<void>;
 export class TrustedAuthorityOnlyWriteSetExecutor{
@@ -169,7 +169,7 @@ export class TrustedAuthorityOnlyWriteSetExecutor{
      deny("write-set changes a file mode or replaces a non-regular file");
    }
    await still();
-   // Phase W4 experiment only (absent in every default deployment): an owner
+   // Scripted revocation probe only (absent in every default deployment): an owner
    // probe between the verified staging and the strict second verification,
    // e.g. a real on-chain revocation. It gets IDs only, never a write port;
    // every local check is repeated after it.

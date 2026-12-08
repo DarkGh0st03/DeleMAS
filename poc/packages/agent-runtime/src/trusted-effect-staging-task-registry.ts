@@ -53,7 +53,7 @@ interface Entry {
  mixedPhase:"read_ready"|"read_pending"|"read_attested"|
   "update_pending"|"write_set_pending"|"write_set_staged"|"finished"|"failed";
  mixedRequest?:string;
- /** Phase W: the one Gateway write batch of this Task. */
+ /** Write sets: the one Gateway write batch of this Task. */
  writeBatch?:string;
  /** Reads granted by the signed Task (edited file + its context files). */
  plannedReads:number;
@@ -85,7 +85,7 @@ function readCreateHints(hints:readonly {operation?:unknown;path?:unknown}[],
   return null;
  return reads.length;
 }
-/** Phase W write-set hints: 0..MAX_TASK_READS distinct reads, then 2..8
+/** Write-set hints: 0..MAX_TASK_READS distinct reads, then 2..8
  * distinct writes (an update only of a read file, a create only of an
  * unread file), at most 16 in total; nothing else. Returns the read count. */
 function writeSetHints(hints:readonly {operation?:unknown;path?:unknown}[]):

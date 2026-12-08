@@ -173,10 +173,10 @@ services:
       # started explicitly by the Engineer and is bounded by call/token limits.
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
-      # Phase W (atomic write-sets): on by default; set 0 in .env for the
+      # Atomic write sets: on by default; set 0 in .env for the
       # single-write baseline.
       DELEMAS_BATCH_WRITES: ${DELEMAS_BATCH_WRITES:-${DELEGATION_BATCH_WRITES:-1}}
-      # Phase R (read batches: one VP for all the signed reads of a Task): on
+      # Batch reads (one VP for all the signed reads of a Task): on
       # by default; set 0 in .env for the single-read baseline.
       DELEMAS_BATCH_READS: ${DELEMAS_BATCH_READS:-${DELEGATION_BATCH_READS:-1}}
       # DID resolution: "process" (one Node process per resolution, original)

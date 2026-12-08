@@ -1,5 +1,5 @@
 /**
- * Phase W (W2): owner-authenticated per-file evidence of ONE published
+ * Write sets: owner-authenticated per-file evidence of ONE published
  * write-set. One owner-only publisher seals, AFTER the single HEAD-CAS and
  * an independent reread, one HMAC receipt per file; a separately injected
  * observer verifies the MAC and rereads Gitea independently.

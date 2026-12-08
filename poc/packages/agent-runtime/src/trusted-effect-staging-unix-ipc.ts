@@ -40,7 +40,7 @@ const trustedPrivateRole=(value:unknown):value is string=>
  typeof value==="string"&&ROLE.test(value)&&!value.includes("..")&&
  value!=="orchestrator"&&value!=="constructor"&&value!=="prototype";
 const REQUEST=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
-/** Phase W: Gateway write-batch identifiers (owner-generated). */
+/** Write sets: Gateway write-batch identifiers (owner-generated). */
 const WRITE_BATCH=/^wbatch_[0-9a-f-]{36}$/u;
 function deny(message:string):never{
  throw Error("Trusted authority-only effect IPC NO-GO: "+message);
@@ -281,7 +281,7 @@ export class TrustedOwnerEffectStagingRegistry{
   mixedPhase:"read_ready"|"read_pending"|"read_attested"|
    "update_pending"|"write_set_pending"|"write_set_staged"|"finished"|"failed";
   mixedRequest?:string;
-  /** Phase W: the Gateway write batch staged for this Task. */
+  /** Write sets: the Gateway write batch staged for this Task. */
   writeBatch?:string;
   /** Signed reads (from the owner's manifest) that precede the one update. */
   plannedReads:number;attestedReads:number
@@ -324,7 +324,7 @@ export class TrustedOwnerEffectStagingRegistry{
   // Reject a cross-role HMAC stage WITHOUT consuming the real Task's
   // one-shot staging slot. Only a correct role can reserve the provider.
   if(isWriteSet(e.port.stagedTool)){
-   // Phase W: only the signed reads go through per-request staging.
+   // Write sets: only the signed reads go through per-request staging.
    e.mixedPhase="read_pending";
    e.mixedRequest=requestId;
    try{await e.port.stage(requestId);}
@@ -359,7 +359,7 @@ export class TrustedOwnerEffectStagingRegistry{
   if(phase==="read_pending")e.attestedReads+=1;
   e.mixedPhase=phase==="read_pending"?"read_attested":"finished";
  }
- /** Phase W: owner staging of the Task's Gateway write batch, after every read. */
+ /** Write sets: owner staging of the Task's Gateway write batch, after every read. */
  async stageWriteSet(runtimeTaskId:string,batchId:string,expectedRole?:Role):Promise<void>{
   const e=this.#entries.get(runtimeTaskId);
   if(this.#retired||!e||!isWriteSet(e.port.stagedTool)||typeof e.port.stageWriteSet!=="function"||
@@ -372,7 +372,7 @@ export class TrustedOwnerEffectStagingRegistry{
   catch(error){e.mixedPhase="failed";throw error;}
   e.mixedPhase="write_set_staged";
  }
- /** Phase W: owner attestation of every per-file evidence after the HEAD-CAS. */
+ /** Write sets: owner attestation of every per-file evidence after the HEAD-CAS. */
  async attestWriteSet(runtimeTaskId:string,batchId:string,expectedRole?:Role):Promise<void>{
   const e=this.#entries.get(runtimeTaskId);
   if(this.#retired||!e||!isWriteSet(e.port.stagedTool)||typeof e.port.attestWriteSet!=="function"||
@@ -583,7 +583,7 @@ export async function createTrustedEffectAgentBindingServer(config:{
          attest:async(requestId:string,tool:"read_file"|"update_file"|"create_file")=>{
           await config.ownerStageClient.attest!(pins.runtimeTaskId,requestId,tool);
          }}:{}),
-      // Phase W: signed reads (staged per request), then ONE write batch.
+      // Write sets: signed reads (staged per request), then ONE write batch.
       ...(pins.operation==="read_then_write_set"
        ?{stagedTool:"read_then_write_set" as const,
          attest:async(requestId:string,tool:"read_file"|"update_file"|"create_file")=>{

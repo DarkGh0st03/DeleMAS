@@ -12,7 +12,7 @@ export interface PreparedGatewayAuthorization {
     resource: string;
     operation: string;
   };
-  /** Phase R read batch only: ALL Gateway-derived permissions of the batch
+  /** Read batch only: ALL Gateway-derived permissions of the batch
    * (the first equals required_permission). One VP discloses all of them. */
   required_permissions?: {
     resource: string;

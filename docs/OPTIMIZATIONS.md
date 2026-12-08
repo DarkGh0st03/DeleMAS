@@ -30,7 +30,7 @@ and the cryptographic primitives are the same in every configuration.
 | `DELEMAS_EXPERIMENT_TIMING` | `0`, `1` | `0` | measurement | below |
 | `DELEMAS_SECRET_PROBE` | `0`, `1` | `0` | validation (scripted models only) | below |
 | `DELEMAS_FREE_MODES` | `1` | unset | enables the free scripted sessions (set by `deploy/compose.scripted.yaml`) | below |
-| `DELEMAS_SCRIPTED_PLANNER_READS`, `DELEMAS_SCRIPTED_PLAN_FILES`, `DELEMAS_SCRIPTED_WRITE_PROBE`, `DELEMAS_SCRIPTED_WRITE_ORDER`, `DELEMAS_SCRIPTED_CHOICE_PROBE`, `DELEMAS_SCRIPTED_NO_CHANGE_PROBE`, `DELEMAS_W4_PROBE` | see below | unset | test knobs (scripted models only, via `deploy/compose.scripted.yaml`) | below |
+| `DELEMAS_SCRIPTED_PLANNER_READS`, `DELEMAS_SCRIPTED_PLAN_FILES`, `DELEMAS_SCRIPTED_WRITE_PROBE`, `DELEMAS_SCRIPTED_WRITE_ORDER`, `DELEMAS_SCRIPTED_CHOICE_PROBE`, `DELEMAS_SCRIPTED_NO_CHANGE_PROBE`, `DELEMAS_SCRIPTED_REVOCATION_PROBE` | see below | unset | test knobs (scripted models only, via `deploy/compose.scripted.yaml`) | below |
 
 `DELEMAS_BATCH_READS` and `DELEMAS_BATCH_WRITES`: `0` selects the
 single-operation baseline, any other value (and the default) keeps batching
@@ -113,7 +113,7 @@ the console offers only real-model sessions.
   request with one multi-permission presentation (default: one single read).
 - `DELEMAS_SCRIPTED_PLAN_FILES=1..15`: number of files the scripted Planner
   selects (default 12).
-- `DELEMAS_W4_PROBE=revoke`: the Child of the first write-set Task is revoked
+- `DELEMAS_SCRIPTED_REVOCATION_PROBE=revoke`: the Child of the first write-set Task is revoked
   before the strict second verification (`control`: same point, no
   revocation).
 

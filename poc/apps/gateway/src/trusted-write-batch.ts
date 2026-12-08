@@ -1,5 +1,5 @@
 /**
- * Phase W (W2) — operational write-set batches with ONE signed VP.
+ * Write sets — operational write-set batches with ONE signed VP.
  *
  * `prepareWriteBatch` creates N ORDINARY update/create records, one per file,
  * through the unchanged `prepareAuthorization` (role-bound Prepare,

@@ -171,12 +171,12 @@ export function readWriteGrantShape(permissions) {
  const create=readCreateGrantShape(permissions);
  return create?Object.freeze({write:create.create,operation:"create_file",reads:create.reads}):null;
 }
-/** Phase W: maximum number of writes in ONE write-set Task (decision repair). */
+/** Write sets: maximum number of writes in ONE write-set Task (decision repair). */
 export const MAX_TASK_WRITES=8;
-/** Phase W: maximum total permissions/effects of a Task (decision D2). */
+/** Write sets: maximum total permissions/effects of a Task (decision D2). */
 export const MAX_TASK_EFFECTS=16;
 /**
- * Phase W shape of a native "reads + write-set" Task grant (opt-in; the
+ * Write-set shape of a native "reads + write-set" Task grant (opt-in; the
  * single-write shapes above stay the baseline and are NOT matched here):
  * 0..MAX_TASK_READS read_file of DISTINCT exact files, then 2..MAX_TASK_WRITES
  * writes on DISTINCT exact files, total <= MAX_TASK_EFFECTS, nothing else:

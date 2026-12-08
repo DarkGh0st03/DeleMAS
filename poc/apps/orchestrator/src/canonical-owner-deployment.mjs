@@ -74,7 +74,7 @@ async function token(file){
 export async function assembleCanonicalOperationalDeployment({pins,config:c,loadModelFactory,
  experimentWriteSetProbe}){
  if(typeof loadModelFactory!=="function")deny("model_factory_missing");
- // Phase W4 experiment only: an in-process owner probe (never from a manifest,
+ // Scripted revocation probe only: an in-process owner probe (never from a manifest,
  // an environment variable read here, an agent or a model).
  if(experimentWriteSetProbe!==undefined&&typeof experimentWriteSetProbe!=="function")deny("probe_invalid");
  const standardKeys=["directory","giteaUrl","giteaWriterFile","giteaReaderFile",
@@ -84,9 +84,9 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
  // No implicit CREATE enablement from an environment variable or agent payload:
  // only the already protected 0600 owner deployment manifest may opt in.
  const nativeCreateEnabled=c?.enableNativeCreateFile===true;
- // Phase R (opt-in): specialists read all signed files of a Task with ONE VP.
+ // Batch reads (opt-in): specialists read all signed files of a Task with ONE VP.
  const batchReadsEnabled=c?.enableBatchReads===true;
- // Phase W (opt-in): write-set Tasks with ONE VP and ONE atomic publication.
+ // Write sets (opt-in): write-set Tasks with ONE VP and ONE atomic publication.
  const batchWritesEnabled=c?.enableBatchWrites===true;
  const readBatches=batchReadsEnabled?new TrustedReadBatchStore():undefined;
  // Only an explicit protected 0600 owner manifest may request the
@@ -232,7 +232,7 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
    return Response.json(prepareReadBatch(body,{
     audience:"cloud-access-gateway",request_ttl_ms:role==="test"?1200000:120000,repository
    },{...authorization,batches:readBatches}),{status:201});
-  // Phase W: same role binding; only when the native write-set path is installed.
+  // Write sets: same role binding; only when the native write-set path is installed.
   if(batchWritesEnabled&&authorization.writeBatches&&
      String(url)===gatewayUrl+"/v1/authorization/prepare-write-batch"&&
      body.agent_role===role&&role!=="orchestrator")

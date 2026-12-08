@@ -369,8 +369,8 @@ export class EngineerSessions {
     if (!approved.some(p => p.operation === "create_branch"))
       throw Error("The create_branch permission was not approved: without a work branch nothing can run");
     const scripted = FREE_MODES.has(session.mode);
-    // Phase W: on by default; DELEMAS_BATCH_WRITES=0 restores the single-write
-    // baseline (as DELEMAS_BATCH_READS=0 does for the Phase R reads).
+    // Write sets: on by default; DELEMAS_BATCH_WRITES=0 restores the single-write
+    // baseline (as DELEMAS_BATCH_READS=0 does for the batch reads).
     const batchWrites = projectEnv("BATCH_WRITES") !== "0";
     const plan = simulatedExecutionPlan(approved, session.id, testSourceProfileOf(session.project_profile),
       {batchWrites: batchWrites && scripted,
@@ -411,12 +411,12 @@ export class EngineerSessions {
       "../../apps/orchestrator/src/canonical-owner-deployment.mjs");
     const {createProtectedCanonicalOperationalProvision} = await import(
       "../../apps/orchestrator/src/trusted-authority-only-owner-bootstrap.mjs");
-    // Phase W4 experiment only (opt-in, scripted sessions with batch writes):
+    // Scripted revocation probe only (opt-in, scripted sessions with batch writes):
     // between the verified staging and the strict second verification the
     // Engineer revokes the operational Root on-chain ("revoke"), or does not
     // ("control"); both record what the agent's own Gateway routes do with
     // the isolated staging ref. Never set in a normal session.
-    const probeMode = batchWrites && scripted ? projectEnv("W4_PROBE") : undefined;
+    const probeMode = batchWrites && scripted ? projectEnv("SCRIPTED_REVOCATION_PROBE") : undefined;
     let probed = false;
     const experimentWriteSetProbe = probeMode === "revoke" || probeMode === "control"
       ? async ctx => {
@@ -435,7 +435,7 @@ export class EngineerSessions {
         }
         record.released_at = new Date().toISOString();
         session.w4_probe = record; this.#save(session);
-        this.#log(session, "W4 probe: " + JSON.stringify(record));
+        this.#log(session, "Revocation probe: " + JSON.stringify(record));
       } : undefined;
     const operational = await assembleCanonicalOperationalDeployment({
       ...(experimentWriteSetProbe ? {experimentWriteSetProbe} : {}),
@@ -465,7 +465,7 @@ export class EngineerSessions {
           ? {a2aPolling: {initialIntervalMs: Number(projectEnv("A2A_POLL_INITIAL_MS")),
                           maxIntervalMs: Number(projectEnv("A2A_POLL_MAX_MS"))}} : {}),
         ...(createEnabled ? {enableNativeCreateFile: true} : {}),
-        // Phase R: one VP for all signed reads of a Task (opt-out for the
+        // Batch reads: one VP for all signed reads of a Task (opt-out for the
         // single-read baseline with DELEMAS_BATCH_READS=0).
         ...(projectEnv("BATCH_READS") === "0" ? {} : {enableBatchReads: true}),
         ...(batchWrites ? {enableBatchWrites: true} : {}),
@@ -657,11 +657,11 @@ export class EngineerSessions {
       tool: event.tool, resource: event.resource_uri, decision: event.decision,
       reason: event.reason ?? null, detail, verification_ms: event.verification_ms, opa_ms: event.opa_ms,
       ...attributionOf(event),
-      // Phase R: which read batch an item belongs to and whether its VP was
+      // Batch reads: which read batch an item belongs to and whether its VP was
       // verified ("performed") or the batch result reused ("reused").
       ...(typeof event.read_batch_id === "string"
         ? {read_batch_id: event.read_batch_id, batch_verification: event.batch_verification ?? null} : {}),
-      // Phase W: write batch, its verification mode and the strict second verification time.
+      // Write sets: write batch, its verification mode and the strict second verification time.
       ...(typeof event.write_batch_id === "string"
         ? {write_batch_id: event.write_batch_id, batch_verification: event.batch_verification ?? null,
            ...(typeof event.write_set_reverification_ms === "number"
@@ -979,7 +979,7 @@ export class EngineerSessions {
     } else {
       model = new ScriptedPlannerModel({snapshotFiles: tree.files, snapshotDirectories: tree.directories,
         requirement: session.requirement, baseBranch: session.base_branch,
-        // Benchmark-only override (Phase R E2E with up to 15 signed reads per Task).
+        // Benchmark-only override (batch-read E2E with up to 15 signed reads per Task).
         fileLimit: /^(1[0-5]|[1-9])$/u.test(projectEnv("SCRIPTED_PLAN_FILES") ?? "")
           ? Number(projectEnv("SCRIPTED_PLAN_FILES")) : 12,
         // Validation option: Planning reads as one composite Gateway request.

@@ -1,5 +1,5 @@
 /**
- * Phase W (W3): owner-private reads -> write-set coordinator. NO endpoint,
+ * Write sets: owner-private reads -> write-set coordinator. NO endpoint,
  * NO provider authorization: it sequences, for ONE write-set Task, the
  * owner-side steps around the Gateway Executes:
  *   read_ready -> read_pending -> ... (each signed read staged and attested)

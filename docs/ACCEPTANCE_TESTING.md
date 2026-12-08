@@ -169,7 +169,7 @@ its decisions and records must still be there.
 | Single writes instead of write-sets | `DELEMAS_BATCH_WRITES=0` |
 | Persistent DID resolver, session MCP workers, fast receipt polling | `DELEMAS_DID_RESOLVER=persistent`, `DELEMAS_MCP_LIFECYCLE=session`, `DELEMAS_EVM_RECEIPT_POLL_MS=250` |
 | Composite Planning reads with scripted models | `DELEMAS_SCRIPTED_PLANNER_READS=composite` (then a `read_files` row appears in the decisions) |
-| Child revocation during a write-set | `DELEMAS_W4_PROBE=revoke`: the write-set is refused at the strict second verification and the session fails |
+| Child revocation during a write-set | `DELEMAS_SCRIPTED_REVOCATION_PROBE=revoke`: the write-set is refused at the strict second verification and the session fails |
 | A file that needs no change, scripted | `DELEMAS_SCRIPTED_NO_CHANGE_PROBE=single_file`: one file gets its own single-file Task, its specialist reports that no change is needed, the session continues to a Draft PR. `write_set`: the same report inside a write-set stops the session |
 | Staged app and PR preview | After a merge in Gitea, **Open app**; for a Draft PR, the preview link in the session |
 

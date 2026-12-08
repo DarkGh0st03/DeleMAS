@@ -176,11 +176,11 @@ export class PrivateMcpTaskRegistry {
         typeof prepared.expires_at!=="string") {
       throw new PrivateMcpTaskError("invalid_tool_call");
     }
-    // Phase R read batch: every permission comes from the Gateway batch
+    // Batch reads read batch: every permission comes from the Gateway batch
     // Prepare (exact Gitea reads, distinct, the first being the primary one).
     if(prepared.required_permissions!==undefined){
       const list=prepared.required_permissions;
-      // Phase W write batch: 2-8 exact update/create permissions, never mixed with reads.
+      // Write sets write batch: 2-8 exact update/create permissions, never mixed with reads.
       const writes=Array.isArray(list)&&list.every(p=>p?.operation==="update_file"||p?.operation==="create_file");
       if(!Array.isArray(list)||list.length<2||list.length>(writes?8:15)||
          list.some(p=>!p||typeof p.resource!=="string"||

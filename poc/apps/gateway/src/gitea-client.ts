@@ -997,12 +997,12 @@ export class GiteaClient {
   }
 
   /**
-   * Phase W (W2), owner-only transport: build ONE commit with the whole
+   * Write sets, owner-only transport: build ONE commit with the whole
    * write-set on a disposable ISOLATED staging ref (isolated from the work branch and forbidden to agents, NOT confidential) created at the exact
    * pinned HEAD (Gitea ChangeFiles). Updates always carry the owner-pinned
-   * blob SHA (W0 S6b: without it Gitea applies no guard); creates fail if the
+   * blob SHA (without it Gitea applies no guard); creates fail if the
    * file exists. Gitea rejects the WHOLE request if any operation is invalid
-   * (W0 S4-S6). The work branch is NOT touched here.
+   *. The work branch is NOT touched here.
    */
   async stageWriteSetCommit(input:Readonly<{
     branch:string;expectedHeadSha:string;stagingBranch:string;message:string;

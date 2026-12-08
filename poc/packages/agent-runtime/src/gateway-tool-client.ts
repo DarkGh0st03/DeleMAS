@@ -36,7 +36,7 @@ export interface TrustedEffectStagingPort {
   /** read_then_update/read_then_create: signed reads before the single write,
    * as fixed by the owner's durable effect manifest (never model data). */
   readonly plannedReads?:number;
-  /** Phase W: owner staging of the Gateway write batch (ID only) and the
+  /** Write sets: owner staging of the Gateway write batch (ID only) and the
    * owner attestation of its per-file evidence after the single HEAD-CAS. */
   stageWriteSet?(batchId:string):Promise<unknown>;
   attestWriteSet?(batchId:string):Promise<void>;
@@ -170,7 +170,7 @@ export class GatewayControlledToolClient {
     const nativeCreateRoleAllowed=APPLICATION_ROLES.includes(this.#agentRole)||
       (this.#agentRole==="test"&&isProjectTestSource(args.path,
         this.#trustedEffectStager?.projectTestSourceProfile));
-    // Phase W: a write-set Task writes ONLY through write_files (one batch).
+    // Write sets: a write-set Task writes ONLY through write_files (one batch).
     if(this.#trustedEffectStager?.stagedTool==="read_then_write_set"&&tool!=="read_file")
       throw new ControlledToolError("authorization_denied",
         "A write-set Task writes all its signed files with write_files, in one batch");
@@ -438,13 +438,13 @@ export class GatewayControlledToolClient {
     return execution;
   }
 
-  /** Phase R: batch reads are possible only in an owner-staged reads+write Task. */
+  /** Batch reads: batch reads are possible only in an owner-staged reads+write Task. */
   get supportsBatchReads():boolean{
     const staged=this.#trustedEffectStager?.stagedTool;
     return staged==="read_then_update"||staged==="read_then_create"||staged==="read_then_write_set";
   }
 
-  /** Phase W: batch writes are possible only in an owner-staged write-set Task. */
+  /** Write sets: batch writes are possible only in an owner-staged write-set Task. */
   get supportsBatchWrites():boolean{
     const p=this.#trustedEffectStager;
     return p?.stagedTool==="read_then_write_set"&&typeof p.stageWriteSet==="function"&&
@@ -452,7 +452,7 @@ export class GatewayControlledToolClient {
   }
 
   /**
-   * Phase W: write ALL the signed files of this write-set Task with ONE VP.
+   * Write sets: write ALL the signed files of this write-set Task with ONE VP.
    * One Gateway write-batch Prepare (N ordinary update/create records with
    * one challenge), owner staging of the write-set (owner preflight + durable
    * flight), ONE wallet presentation disclosing the N Gateway-derived
@@ -579,7 +579,7 @@ export class GatewayControlledToolClient {
   }
 
   /**
-   * Phase R: read ALL the given signed files of this Task with ONE VP.
+   * Batch reads: read ALL the given signed files of this Task with ONE VP.
    * One Gateway batch Prepare (N ordinary role-bound read records sharing a
    * challenge), one wallet presentation disclosing the N Gateway-derived
    * permissions, then for each file, in order: owner staging -> Execute ->

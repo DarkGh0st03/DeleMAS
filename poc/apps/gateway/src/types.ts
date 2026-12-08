@@ -258,9 +258,9 @@ export interface ExecuteAuditEvent extends RequestContext, Partial<Omit<Verified
   runner_status?: "pass" | "fail";
   runner_project_tests_status?: "pass" | "fail";
   runner_log_reference?: string;
-  /** Phase R: operational read batch and whether this item ran or reused its VP verification. */
+  /** Batch reads: operational read batch and whether this item ran or reused its VP verification. */
   read_batch_id?: string;
-  /** Phase W: write batch of the item and the published write-set. */
+  /** Write sets: write batch of the item and the published write-set. */
   write_batch_id?: string;
   write_set_digest?: string;
   write_set_reverified?: boolean;

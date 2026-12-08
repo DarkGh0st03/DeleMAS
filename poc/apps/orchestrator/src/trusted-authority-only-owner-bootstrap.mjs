@@ -99,7 +99,7 @@ async function prepareCanonicalNativeEffects(authority,options){
   "runnerFailureReceipts","runnerPassReceipts"];
  const hasCreate=Object.hasOwn(directories??{},"createIntent")||
   Object.hasOwn(directories??{},"createReceipts");
- // Phase W: optional write-set intent/receipt folders (both or neither).
+ // Write sets: optional write-set intent/receipt folders (both or neither).
  const hasWriteSet=Object.hasOwn(directories??{},"writeSetIntent")||
   Object.hasOwn(directories??{},"writeSetReceipts");
  const expectedDirs=[...baseDirs,...(hasCreate?["createIntent","createReceipts"]:[]),

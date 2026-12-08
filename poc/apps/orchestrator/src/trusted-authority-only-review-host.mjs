@@ -393,7 +393,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
      taskJournal:deps.gatewayTaskJournal,childJournal:deps.gatewayChildJournal,
      projectTestSourceProfile,
      ...(options.baseBranch===undefined?{}:{baseBranch:options.baseBranch}),
-     // Phase W: owner-only opt-in, never from A2A, model or workflow JSON.
+     // Write sets: owner-only opt-in, never from A2A, model or workflow JSON.
      ...(options.batchWritesEnabled===true?{batchWritesEnabled:true}:{}),
      ...(deps.effectFenceJournal===undefined?{}:{effectFenceJournal:deps.effectFenceJournal}),
      ...(deps.sequentialEffectJournal===undefined?{}:{sequentialEffectJournal:deps.sequentialEffectJournal}),
@@ -469,7 +469,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
       stagedTaskCount++;
       stagedTaskIds.set(input.runtimeTaskId,Object.freeze({
        task_id:registered.task_id,agent_id:registered.agent_id,
-       // Phase W: an opt-in write-set Task is ONE owner-sequenced effect.
+       // Write sets: an opt-in write-set Task is ONE owner-sequenced effect.
        operation:gateway.batchWritesEnabled===true&&readsWriteSetGrantShape(registered.permissions)?'write_set':
         registered.permissions.find(p=>
         p.operation==='update_file'||p.operation==='create_file'||p.operation==='run_tests'||
@@ -810,7 +810,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
      adaptiveLoopFlight=runTrustedAuthorityOnlyAdaptiveWorkLoop({
       model:input.model,maxSteps:input.maxSteps,signal:input.signal,
       projectTestSourceProfile,
-      // Phase W: only the owner's Gateway decides whether write-sets exist.
+      // Write sets: only the owner's Gateway decides whether write-sets exist.
       batchWrites:gateway.batchWritesEnabled===true&&!!nativeEffectBinding?.writeSet,
       // Private original owner opt-in; scripted historical tests remain in
       // legacy mode, and the model cannot change this policy mid-flight.
@@ -1350,7 +1350,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
        throw error;
       }
      },
-     /** Phase W: the original owner reserves the immutable write-set
+     /** Write sets: the original owner reserves the immutable write-set
       * manifest (R reads, then the signed writes in canonical order) for an
       * enrolled write-set Task. Not an A2A tool. */
      async createEnrolledNativeSequentialWriteSetStager(input){
