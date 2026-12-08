@@ -176,6 +176,9 @@ services:
       # Phase W (atomic write-sets): on by default; set 0 in .env for the
       # single-write baseline.
       DELEMAS_BATCH_WRITES: ${DELEMAS_BATCH_WRITES:-${DELEGATION_BATCH_WRITES:-1}}
+      # Phase R (read batches: one VP for all the signed reads of a Task): on
+      # by default; set 0 in .env for the single-read baseline.
+      DELEMAS_BATCH_READS: ${DELEMAS_BATCH_READS:-${DELEGATION_BATCH_READS:-1}}
       # DID resolution: "process" (one Node process per resolution, original)
       # or "persistent" (one supervised resolver service on an owner-private,
       # token-authenticated socket; no caching). See docs/DID_RESOLVER_OPTIMIZATION.md.

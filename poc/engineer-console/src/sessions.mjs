@@ -889,7 +889,9 @@ export class EngineerSessions {
         requirement: session.requirement, baseBranch: session.base_branch,
         // Benchmark-only override (Phase R E2E with up to 15 signed reads per Task).
         fileLimit: /^(1[0-5]|[1-9])$/u.test(projectEnv("SCRIPTED_PLAN_FILES") ?? "")
-          ? Number(projectEnv("SCRIPTED_PLAN_FILES")) : 12});
+          ? Number(projectEnv("SCRIPTED_PLAN_FILES")) : 12,
+        // Validation option: Planning reads as one composite Gateway request.
+        readMode: projectEnv("SCRIPTED_PLANNER_READS") === "composite" ? "composite" : "single"});
       this.#log(session, "Planner: SIMULATED (no AI, no cost)");
     }
 

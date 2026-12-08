@@ -4,6 +4,10 @@
  * It drives the real read-only Planner protocol: first it asks to read one
  * repository file (the read goes through the real Gateway: preliminary Root,
  * VP, Rust verification, OPA, Gitea), then it returns a permission proposal.
+ * With `readMode: "composite"` (validation option) the first call asks for
+ * the selected files with the Planner's `read_files` tool instead: one
+ * composite Gateway request with one multi-permission VP, as a real model
+ * can issue it.
  * Files are chosen by matching words of the requirement against file paths.
  * The proposal states explicitly that it was simulated.
  */
@@ -90,20 +94,30 @@ export function scriptedProposal(files, newFiles = []) {
 }
 
 export class ScriptedPlannerModel extends BaseLlm {
-  #files; #newFiles; #readTarget; #baseBranch; calls = 0;
-  constructor({snapshotFiles, snapshotDirectories = [], requirement, baseBranch = "main", fileLimit = 12}) {
+  #files; #newFiles; #readTarget; #baseBranch; #composite; calls = 0;
+  constructor({snapshotFiles, snapshotDirectories = [], requirement, baseBranch = "main", fileLimit = 12,
+    readMode = "single"}) {
     super({model: "scripted-planner-no-ai"});
+    if (readMode !== "single" && readMode !== "composite") throw Error("Invalid scripted Planning read mode");
     this.#files = selectPlanningFiles(snapshotFiles, requirement, fileLimit);
     this.#newFiles = requestedNewFiles(requirement, snapshotFiles, snapshotDirectories);
     this.#baseBranch = baseBranch;
     this.#readTarget = this.#files[0] ??
       snapshotFiles.find(f => /^readme/iu.test(f)) ?? snapshotFiles[0];
+    // The Planner's composite tool takes 2-12 distinct catalog files.
+    this.#composite = readMode === "composite" && this.#files.length >= 2;
   }
   get selectedFiles() { return [...this.#files]; }
 
   async *generateContentAsync(request) {
     secretProbe(this.model, request);
     this.calls++;
+    if (this.calls === 1 && this.#composite) {
+      yield {content: {role: "model", parts: [{functionCall: {
+        id: "scripted-source-read-batch", name: "read_files",
+        args: {branch: this.#baseBranch, paths: this.#files.slice(0, 12)}}}]}};
+      return;
+    }
     if (this.calls === 1 && this.#readTarget) {
       yield {content: {role: "model", parts: [{functionCall: {
         id: "scripted-source-read", name: "read_file",

@@ -1,0 +1,31 @@
+# Opt-in override for FREE scripted sessions (no AI model, no cost).
+#
+#   docker compose -f compose.yaml -f deploy/compose.scripted.yaml up -d
+#
+# The console then also offers "Simulated (no AI)" sessions: deterministic
+# scripted models drive the real Planning, approval, credential, Gateway,
+# OPA, Gitea, Runner and Draft PR path. Without this file the console offers
+# only real-model sessions. The validation options below are read only by the
+# scripted models and have no effect on real-model sessions; leave them unset
+# for ordinary use (see docs/OPTIMIZATIONS.md).
+services:
+  app:
+    environment:
+      DELEMAS_FREE_MODES: "1"
+      # "composite": the scripted Planner reads its files with one composite
+      # Gateway request (read_files) instead of one single read.
+      DELEMAS_SCRIPTED_PLANNER_READS: ${DELEMAS_SCRIPTED_PLANNER_READS:-}
+      # Number of files the scripted Planner selects (1-15, default 12).
+      DELEMAS_SCRIPTED_PLAN_FILES: ${DELEMAS_SCRIPTED_PLAN_FILES:-}
+      # "unchanged_first": the first write_files of a write-set Task is one
+      # that the local checks refuse (recoverable refusal).
+      DELEMAS_SCRIPTED_WRITE_PROBE: ${DELEMAS_SCRIPTED_WRITE_PROBE:-}
+      # "reverse": write-sets are sent in non-canonical order.
+      DELEMAS_SCRIPTED_WRITE_ORDER: ${DELEMAS_SCRIPTED_WRITE_ORDER:-}
+      # "duplicate_permission": the first specialist choice repeats a
+      # permission (the owner must deny it).
+      DELEMAS_SCRIPTED_CHOICE_PROBE: ${DELEMAS_SCRIPTED_CHOICE_PROBE:-}
+      # "revoke": the Child of the first write-set Task is revoked before
+      # the strict second verification (the write-set must be rejected);
+      # "control": the same probe point without revocation.
+      DELEMAS_W4_PROBE: ${DELEMAS_W4_PROBE:-}
