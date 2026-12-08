@@ -31,7 +31,7 @@ const intent={
  session_id:"r339-session",authority_digest:"a".repeat(64),
  root_credential_id:"root-r339",task_id:"test-r339",
  runtime_task_id:"dispatch_"+"V".repeat(22),epoch:3,
- agent_did:"did:thesis:test",credential_id:"child-r339",
+ agent_did:"did:example:test",credential_id:"child-r339",
  request_id:"req-r339",request_fingerprint:"b".repeat(64),
  repository:"thesis/sample-app",branch,
  expected_head_sha:"c".repeat(40),runner_profile:"poc-default" as const,

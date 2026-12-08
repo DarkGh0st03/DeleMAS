@@ -12,12 +12,12 @@ import {APPROVED_SPECIALIZED_AGENT_PROFILES,
 import {SPECIALIST_ROLES} from "../../plan-contracts/src/agent-roles.mjs";
 
 const ROLE_CONFIG = {
-  backend:{name:"Backend Development Agent",did:"did:thesis:backend-agent"},
-  frontend:{name:"Frontend Development Agent",did:"did:thesis:frontend-agent"},
-  test:{name:"Software Testing Agent",did:"did:thesis:test-agent"},
-  docs:{name:"Documentation Agent",did:"did:thesis:docs-agent"},
-  data:{name:"Data Engineering Agent",did:"did:thesis:data-agent"},
-  devops:{name:"DevOps Agent",did:"did:thesis:devops-agent"}
+  backend:{name:"Backend Development Agent",did:"did:example:backend-agent"},
+  frontend:{name:"Frontend Development Agent",did:"did:example:frontend-agent"},
+  test:{name:"Software Testing Agent",did:"did:example:test-agent"},
+  docs:{name:"Documentation Agent",did:"did:example:docs-agent"},
+  data:{name:"Data Engineering Agent",did:"did:example:data-agent"},
+  devops:{name:"DevOps Agent",did:"did:example:devops-agent"}
 } as const;
 
 // Agent Cards advertise generic ROLE CAPABILITIES only. Per-Task file and

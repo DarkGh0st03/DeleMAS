@@ -36,7 +36,7 @@ const intent={
  session_id:"r341-session",authority_digest:"a".repeat(64),
  root_credential_id:"root-r341",task_id:"test-r341",
  runtime_task_id:"dispatch_"+"X".repeat(22),epoch:3,
- agent_did:"did:thesis:test",credential_id:"child-r341",
+ agent_did:"did:example:test",credential_id:"child-r341",
  request_id:"request-r341",request_fingerprint:"b".repeat(64),
  repository:"thesis/sample-app",branch,
  expected_head_sha:"c".repeat(40),runner_profile:"poc-default" as const,
@@ -121,7 +121,7 @@ async function fixture(action:(f:{
     task_id:raw.task_id,epoch:raw.epoch,agent_id:raw.agent_id,
     session_id:auth.session_id,root_credential_id:auth.root_credential_id,
     authority_digest:auth.authority_digest,
-    permissions:raw.permissions,agent_did:"did:thesis:backend",
+    permissions:raw.permissions,agent_did:"did:example:backend",
     card_ref:"trusted:backend",depends_on:raw.depends_on,
     gateway_registered:false,child_credential_issued:false,
     execution_authorized:false
@@ -243,7 +243,7 @@ test("original repair Task is bound, native Child issued, Gateway enrolled, no e
      task_id:taskId,epoch:a.epoch,session_id:root.session_id,
      root_credential_id:root.root_credential_id,
      authority_digest:root.authority_digest,
-     agent_id:"backend",agent_did:"did:thesis:backend",
+     agent_id:"backend",agent_did:"did:example:backend",
      permissions:[writePerm],credential_id:"child-r342",
      gateway_execution_authorized:false};
    }
@@ -396,7 +396,7 @@ test("original CREATE repair Child proceeds from signed FAIL through Gateway enr
      task_id:taskId,epoch:admitted.epoch,session_id:grantedRoot.session_id,
      root_credential_id:grantedRoot.root_credential_id,
      authority_digest:grantedRoot.authority_digest,
-     agent_id:"backend",agent_did:"did:thesis:backend",
+     agent_id:"backend",agent_did:"did:example:backend",
      permissions:[create],credential_id:"child-r3843-create",
      gateway_execution_authorized:false};
    }

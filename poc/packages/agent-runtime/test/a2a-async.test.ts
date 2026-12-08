@@ -19,7 +19,7 @@ const request=(url:string)=>({
     approved_file_permissions:[{operation:"read_file" as const,path:"apps/backend/src/users/user.service.ts"}],
     approved_run_tests:false},
   delegation_evidence:{credential:EVIDENCE,credential_id:"urn:test:backend",
-    presenter_id:"did:thesis:backend"}
+    presenter_id:"did:example:backend"}
 });
 const clientFor=async(url:string)=>new ClientFactory(ClientFactoryOptions.createFrom(
   ClientFactoryOptions.default,{preferredTransports:["HTTP+JSON"]}

@@ -74,7 +74,7 @@ test("signed VP handler never falls back to Adapter HTTP when native socket exis
   nativeSocketPath:signed.path,
   evidence:{
    credential:"private.opaque.child",credential_id:"urn:child:42",
-   presenter_id:"did:thesis:backend"
+   presenter_id:"did:example:backend"
   }
  });
  const request={
@@ -97,7 +97,7 @@ test("signed VP handler never falls back to Adapter HTTP when native socket exis
   adapterToken:"PRIVATE_BACKEND_TOKEN",
   nativeSocketPath:denied.path,
   evidence:{credential:"private.opaque.child",credential_id:"urn:child:42",
-   presenter_id:"did:thesis:backend"}
+   presenter_id:"did:example:backend"}
  });
  await assert.rejects(failing.createPresentation({...request,request_id:"native-task-2"}),
   (error:unknown)=>{
@@ -115,7 +115,7 @@ test("canonical signed VP handler rejects missing native socket before HTTP",()=
   assert.throws(()=>new DelegationEvidenceHandler({
    adapterToken:"PRIVATE_BACKEND_TOKEN",
    evidence:{credential:"private.opaque.child",credential_id:"urn:child:42",
-    presenter_id:"did:thesis:backend"}
+    presenter_id:"did:example:backend"}
   }),/Canonical signed Task VP requires native Rust signer socket/u);
  }finally{
   if(oldFlag===undefined)delete process.env.APPROVED_RUNNER_NATIVE_MCP;
@@ -134,7 +134,7 @@ test("native approved Task VP works without any Adapter HTTP URL",async t=>{
    adapterToken:"R239_PRIVATE_BACKEND",
    nativeSocketPath:native.path,
    evidence:{credential:"opaque.private.child",credential_id:"urn:r239:child",
-    presenter_id:"did:thesis:backend"}
+    presenter_id:"did:example:backend"}
   });
   const result=await signed.createPresentation({
    request_id:"r239-req",audience:"cloud-access-gateway",
@@ -149,7 +149,7 @@ test("native approved Task VP works without any Adapter HTTP URL",async t=>{
   assert.throws(()=>new DelegationEvidenceHandler({
    adapterToken:"R239_PRIVATE_BACKEND",
    evidence:{credential:"opaque.private.child",credential_id:"urn:r239:child",
-    presenter_id:"did:thesis:backend"}
+    presenter_id:"did:example:backend"}
   }),/base URL|native Rust signer socket/u);
  }finally{
   if(old===undefined)delete process.env.APPROVED_RUNNER_NATIVE_MCP;
@@ -166,7 +166,7 @@ test("actual Agent VP signs via owner-private MCP subprocess using same native R
   nativeSocketPath:rust.path,
   nativePresentationTransport:"mcp-stdio",
   evidence:{credential:"private.existing.child",
-   credential_id:"urn:child:r3814",presenter_id:"did:thesis:backend"}
+   credential_id:"urn:child:r3814",presenter_id:"did:example:backend"}
  });
  const challenge={
   request_id:"r3814-gateway-prepare",
@@ -197,7 +197,7 @@ test("private Agent MCP signing never retries after native failure",async t=>{
   nativeSocketPath:rust.path,
   nativePresentationTransport:"mcp-stdio",
   evidence:{credential:"opaque",credential_id:"urn:child:r3814",
-   presenter_id:"did:thesis:backend"}
+   presenter_id:"did:example:backend"}
  });
  await assert.rejects(handler.createPresentation({
   request_id:"r3814-failed",
@@ -217,7 +217,7 @@ test("non-native signed Agent may not choose private MCP signer",()=>{
   adapterToken:"PRIVATE",
   nativePresentationTransport:"mcp-stdio",
   evidence:{credential:"opaque",credential_id:"some-child",
-   presenter_id:"did:thesis:backend"}
+   presenter_id:"did:example:backend"}
  }),/Private MCP native presenter requires trusted Rust socket/u);
 });
 
@@ -235,7 +235,7 @@ test("aborted original A2A Task cannot obtain a native MCP VP after Rust request
   nativePresentationTransport:"mcp-stdio",
   signal:abort.signal,
   evidence:{credential:"opaque-native-child",
-   credential_id:"urn:r3820:child",presenter_id:"did:thesis:backend"}
+   credential_id:"urn:r3820:child",presenter_id:"did:example:backend"}
  });
  const prepared={
   request_id:"r3820-real-task-cancel",

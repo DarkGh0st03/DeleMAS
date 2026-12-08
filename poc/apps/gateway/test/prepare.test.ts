@@ -120,7 +120,7 @@ test("owner-authenticated operational Prepare inherits its exact Gitea HEAD",()=
  const trustedOwner={preflightCanonicalRequest:()=>({
   status:"gateway_permission_preflight_only",
   authority_digest:"b".repeat(64),runtime_task_id:task.task_id,
-  required_permission:permission,agent_did:"did:thesis:backend",
+  required_permission:permission,agent_did:"did:example:backend",
   plan_task_id:"r360-backend",gateway_execution_authorized:false,
   pinned_revision:sha
  })};
@@ -172,7 +172,7 @@ test("additional specialist cannot prepare outside a native Owner read-only bind
     assert.deepEqual(raw,task);
     return {status:"gateway_permission_preflight_only",
      authority_digest:"b".repeat(64),runtime_task_id:task.task_id,
-     required_permission:expected,agent_did:"did:thesis:reviewer-agent",
+     required_permission:expected,agent_did:"did:example:reviewer-agent",
      plan_task_id:"reviewer-task",gateway_execution_authorized:false,
      pinned_revision:"c".repeat(40)};
    }

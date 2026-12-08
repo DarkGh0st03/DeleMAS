@@ -41,7 +41,7 @@ const roles=Object.freeze([...canonicalRoles,"reviewer"]);
 const repo={authority:"gitea.local",owner:"thesis",repository:"sample-app"};
 const branch="feature/sample-change",path="README.md",sha="a".repeat(40);
 const taskId="r459-selected-reviewer",runtimeTaskId="dispatch_"+"R".repeat(22);
-const did="did:thesis:owner-pinned-reviewer",childId="urn:r459:scripted-read-child";
+const did="did:example:owner-pinned-reviewer",childId="urn:r459:scripted-read-child";
 const grant={resource:canonicalFileUri(repo,branch,path),operation:"read_file"};
 const additionalRolePins={reviewer:{did,name:"Owner Read-Only Reviewer",
  skillId:"source-review",capabilities:["read_file"]}};
@@ -101,7 +101,7 @@ test("scripted Planner selects pinned fourth-role real A2A; only fixture-backed 
  const root={session_id:"r459-offline",repository:repo,branch,
   authority_digest:"e".repeat(64),root_credential_id:"r459-fixture-root",
   base_revision:sha,requirement_sha256:"f".repeat(64),
-  engineer_did:"did:thesis:engineer",
+  engineer_did:"did:example:engineer",
   root_expires_at:new Date(Date.now()+180000).toISOString(),
   expires_at:new Date(Date.now()+180000).toISOString(),
   root_permissions:[grant]};

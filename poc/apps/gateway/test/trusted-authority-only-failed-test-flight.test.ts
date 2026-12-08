@@ -14,7 +14,7 @@ const root={
 };
 const row={
  status:"task_registered_preflight_only",task_id:"test-r340",epoch:3,
- agent_id:"test",agent_did:"did:thesis:test",
+ agent_id:"test",agent_did:"did:example:test",
  session_id:root.session_id,authority_digest:root.authority_digest,
  root_credential_id:root.root_credential_id,permissions:[grant]
 };

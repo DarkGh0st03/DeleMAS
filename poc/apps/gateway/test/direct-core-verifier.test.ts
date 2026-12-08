@@ -14,13 +14,13 @@ import type {
 } from "../src/types.ts";
 
 const ids={
-  orchestrator:"did:thesis:orchestrator",
-  backend:"did:thesis:backend",
-  frontend:"did:thesis:frontend",
-  test:"did:thesis:test",
-  docs:"did:thesis:docs",
-  data:"did:thesis:data",
-  devops:"did:thesis:devops"
+  orchestrator:"did:example:orchestrator",
+  backend:"did:example:backend",
+  frontend:"did:example:frontend",
+  test:"did:example:test",
+  docs:"did:example:docs",
+  data:"did:example:data",
+  devops:"did:example:devops"
 } as const;
 const read:Permission={
   resource:"gitea://gitea.local/thesis/repository/branches/main/files/app.ts",
@@ -109,9 +109,9 @@ test("trusted depth policy is derived from the identity roster and sent on every
 
 test("additional specialists receive depth 1; Engineer and Gateway are never listed",()=>{
   const core=new DirectCoreRustVerifier(fakeBinding(()=>result([read])),
-    {...ids,reviewer:"did:thesis:reviewer"});
+    {...ids,reviewer:"did:example:reviewer"});
   const exact=core.depthPolicy.exact_depth_by_presenter;
-  assert.equal(exact["did:thesis:reviewer"],1);
+  assert.equal(exact["did:example:reviewer"],1);
   assert.equal(exact[ids.orchestrator],0);
   assert.equal(Object.keys(exact).length,8);
   assert.ok(!Object.values(exact).some(depth=>depth>1));
@@ -265,7 +265,7 @@ test("native scope-result corroboration requires explicit trusted opt-in",async(
 });
 
 test("native Core accepts extra specialist only with explicit matching DID and Rust VP response",async()=>{
- const reviewer="did:thesis:reviewer-agent";
+ const reviewer="did:example:reviewer-agent";
  const identities={...ids,reviewer};
  const traces:Record<string,unknown>[]=[];
  const core=new DirectCoreRustVerifier(fakeBinding((context,proof)=>{
@@ -289,8 +289,8 @@ test("native Core accepts extra specialist only with explicit matching DID and R
  for(const invalid of [
   {...identities,reviewer:ids.backend},
   {...identities,reviewer:"did:"},
-  {...identities,engineer:"did:thesis:engineer"},
-  {...identities,"reviewer/../backend":"did:thesis:forged"}
+  {...identities,engineer:"did:example:engineer"},
+  {...identities,"reviewer/../backend":"did:example:forged"}
  ]){
   assert.throws(()=>new DirectCoreRustVerifier(fakeBinding(()=>
    result([read],reviewer)),invalid));
@@ -310,7 +310,7 @@ test("Gateway Rust signer roster mirrors bounded Engineer deployment variables",
   ADAPTER_ID_DOCS:ids.docs,
   ADAPTER_ID_DATA:ids.data,
   ADAPTER_ID_DEVOPS:ids.devops,
-  ADAPTER_ID_REVIEWER:"did:thesis:reviewer-agent",
+  ADAPTER_ID_REVIEWER:"did:example:reviewer-agent",
   ADAPTER_ADDITIONAL_SPECIALISTS:"reviewer"
  };
  const trusted=trustedCoreRustIdentitiesFromEnvironment(environment);
@@ -327,7 +327,7 @@ test("Gateway Rust signer roster mirrors bounded Engineer deployment variables",
   {ADAPTER_ADDITIONAL_SPECIALISTS:"reviewer,"},
   {ADAPTER_ID_REVIEWER:ids.backend},
   {ADAPTER_ID_REVIEWER:undefined},
-  {ADAPTER_ID_REVIEWER:" did:thesis:reviewer-agent "}
+  {ADAPTER_ID_REVIEWER:" did:example:reviewer-agent "}
  ]){
   assert.throws(()=>trustedCoreRustIdentitiesFromEnvironment(
    {...environment,...changes}),/Rust Core|trusted Rust Core|DIDs must be distinct/u);

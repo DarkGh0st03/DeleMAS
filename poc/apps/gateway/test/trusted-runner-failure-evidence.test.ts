@@ -18,7 +18,7 @@ const binding={
  session_id:"r336-session",authority_digest:"b".repeat(64),
  root_credential_id:"root-r336",task_id:"test-r336",
  runtime_task_id:"dispatch_"+"X".repeat(22),epoch:3,
- agent_did:"did:thesis:test",credential_id:"child-r336",
+ agent_did:"did:example:test",credential_id:"child-r336",
  request_id:"request-r336",request_fingerprint:"c".repeat(64)
 };
 const intent={

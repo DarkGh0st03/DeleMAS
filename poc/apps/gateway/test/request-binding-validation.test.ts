@@ -51,8 +51,8 @@ class ChallengeCheckingVerifier implements VerifierPort {
     if (this.reject || request.signed_vp !== vpFor(request.challenge))
       throw new VerificationRejectedError("VP challenge does not match the authorization context challenge");
     return {
-      presenter_id: "did:thesis:backend-agent", credential_id: "urn:credential:backend",
-      issuer_id: "did:thesis:orchestrator", permissions: [request.required_permission],
+      presenter_id: "did:example:backend-agent", credential_id: "urn:credential:backend",
+      issuer_id: "did:example:orchestrator", permissions: [request.required_permission],
       hierarchy_depth: 1, expiration: "1800000120000000000000"
     };
   }

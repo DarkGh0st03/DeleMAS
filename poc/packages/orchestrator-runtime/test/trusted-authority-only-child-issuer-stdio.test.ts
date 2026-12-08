@@ -40,7 +40,7 @@ function fixture(transport:"stdio"|"in-process"|"native-stdio"="stdio",
    status:"task_registered_preflight_only",
    session_id:root.session_id,task_id:taskId,epoch:1,
    agent_id:extra?.role??"backend",
-   agent_did:extra?.did??"did:thesis:backend-agent",
+   agent_did:extra?.did??"did:example:backend-agent",
    permissions:[permitted],
    root_credential_id:root.root_credential_id,
    authority_digest:root.authority_digest,
@@ -175,7 +175,7 @@ test("rejects native MCP opt-in when port lacks service capability",()=>{
 test("fourth native Child requires explicit Rust role enrollment and exactly one read grant",async()=>{
  const key="ADAPTER_ADDITIONAL_SPECIALISTS",identityKey="ADAPTER_ID_REVIEWER";
  const oldRoles=process.env[key],oldDid=process.env[identityKey];
- const did="did:thesis:reviewer-agent";
+ const did="did:example:reviewer-agent";
  const read={resource:uri,operation:"read_file" as const};
  const specialist={role:"reviewer",did,permission:read};
  try{
@@ -192,7 +192,7 @@ test("fourth native Child requires explicit Rust role enrollment and exactly one
   for(const bad of [
    {role:"reviewer",did,permission:{...read,operation:"update_file" as const}},
    {role:"other",did,permission:read},
-   {role:"reviewer",did:"did:thesis:forged",permission:read}
+   {role:"reviewer",did:"did:example:forged",permission:read}
   ]){
    const rejected=fixture("in-process",false,bad);
    await assert.rejects(

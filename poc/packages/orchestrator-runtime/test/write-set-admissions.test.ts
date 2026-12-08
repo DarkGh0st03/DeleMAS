@@ -78,7 +78,7 @@ test("W1 binding: batch ID, order, presenter and exact VP scope; failures are te
    if(fault==="digest"){assert.throws(()=>bind(records[0],vp,"0".repeat(64)),/no matching/u);continue;}
    if(fault==="batch")assert.throws(()=>bind(records[0],vp,ws.write_set_digest,"wbatch_other"),/another Gateway batch/u);
    if(fault==="order")assert.throws(()=>bind(records[1],vp),/out of order/u);
-   if(fault==="presenter")assert.throws(()=>bind(records[0],{...vp,presenter_id:"did:thesis:frontend"}),/enrolled Child/u);
+   if(fault==="presenter")assert.throws(()=>bind(records[0],{...vp,presenter_id:"did:example:frontend"}),/enrolled Child/u);
    if(fault==="partial_vp")assert.throws(()=>bind(records[0],{...vp,permissions:writesOf(mixed).slice(0,2)}),
     /exactly the signed writes/u);
    assert.equal(h.gate.writeSetPhase("task-ws"),"failed");

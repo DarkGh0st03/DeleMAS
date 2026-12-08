@@ -67,7 +67,7 @@ const hash="a".repeat(40);
 const root="gitea://gitea.local/thesis/sample-app";
 const branch="feature/sample-change";
 const file=root+"/branches/feature%2Fsample-change/files/apps/backend/user.ts";
-const did="did:thesis:engineer",keyId="trusted-engineer-1";
+const did="did:example:engineer",keyId="trusted-engineer-1";
 const pairs=[
  {resource:root,operation:"create_branch"},
  {resource:file,operation:"read_file"},
@@ -322,11 +322,11 @@ test("private Engineer cancellation confirms Gateway retirement and native revoc
 // Verified signed authority, real Engineer root session and pinned cards.
 // These tests only register trusted epoch candidates: no Gateway execution.
 const registry={
- backend:{did:"did:thesis:backend",card_ref:"trusted:backend",
+ backend:{did:"did:example:backend",card_ref:"trusted:backend",
   capabilities:["read_file","update_file"]},
- frontend:{did:"did:thesis:frontend",card_ref:"trusted:frontend",
+ frontend:{did:"did:example:frontend",card_ref:"trusted:frontend",
   capabilities:["read_file","update_file"]},
- test:{did:"did:thesis:test",card_ref:"trusted:test",
+ test:{did:"did:example:test",card_ref:"trusted:test",
   capabilities:["read_file"]}
 };
 function nextTask(agent_id="backend",epoch=1,task_id="task-backend"):AuthorityOnlyTaskProposal{
@@ -364,11 +364,11 @@ test("two different signed-scope Tasks/agents are bound without a new Engineer s
   assert.equal(activated.execution_authorized,false);
   const first=await coordinator.registerTask(nextTask());
   assert.equal(first.status,"task_registered_preflight_only");
-  assert.equal(first.agent_did,"did:thesis:backend");
+  assert.equal(first.agent_did,"did:example:backend");
   assert.equal(first.gateway_registered,false);
   const second=await coordinator.registerTask(nextTask(
    "frontend",2,"task-frontend"));
-  assert.equal(second.agent_did,"did:thesis:frontend");
+  assert.equal(second.agent_did,"did:example:frontend");
   assert.deepEqual(second.depends_on,["task-backend"]);
   assert.equal(second.authority_digest,first.authority_digest);
   assert.equal(second.root_credential_id,first.root_credential_id);
@@ -615,7 +615,7 @@ test("authority-only Prepare + verified VP + OPA allow still DENIES all provider
    challenge:()=>"challenge-r288",authorityOnlyAdmissions:gate});
   const record=store.get(prepared.request_id);
   assert.equal(record?.authority_only_plan_task_id,"task-backend");
-  assert.equal(record?.authority_only_agent_did,"did:thesis:backend");
+  assert.equal(record?.authority_only_agent_did,"did:example:backend");
   assert.match(record?.authority_only_digest??"",/^[0-9a-f]{64}$/u);
   assert.equal(record?.approved_plan_digest,undefined);
   assert.equal(record?.consumed,false);
@@ -623,8 +623,8 @@ test("authority-only Prepare + verified VP + OPA allow still DENIES all provider
   const verifier={
    async verify(input:{required_permission:{resource:string;operation:string}}){
     vpCalls++;
-    return {presenter_id:"did:thesis:backend",credential_id:"child-verified-r288",
-     issuer_id:"did:thesis:orchestrator",
+    return {presenter_id:"did:example:backend",credential_id:"child-verified-r288",
+     issuer_id:"did:example:orchestrator",
      permissions:[input.required_permission],hierarchy_depth:1,
      expiration:"1800000120000000000000"};
    }
@@ -690,8 +690,8 @@ test("missing trusted authority-only execute guard cannot fall back to legacy pr
    challenge:()=>"challenge-r288",authorityOnlyAdmissions:gate
   });
   const verifier={async verify(input:{required_permission:{resource:string;operation:string}}){
-   return {presenter_id:"did:thesis:backend",credential_id:"child-test",
-    issuer_id:"did:thesis:orchestrator",hierarchy_depth:1,
+   return {presenter_id:"did:example:backend",credential_id:"child-test",
+    issuer_id:"did:example:orchestrator",hierarchy_depth:1,
     permissions:[input.required_permission],expiration:"1800000000000000000000"};
   }};
   let opaCalls=0;
@@ -749,8 +749,8 @@ test("VP rejection and independent OPA denial both stop before provider",async()
   await assert.rejects(executeAuthorization({
    request_id:second.request_id,signed_vp:"signed-opa-denied"
   },{store,audit,verifier:{async verify(input:{required_permission:{resource:string;operation:string}}){
-    return {presenter_id:"did:thesis:backend",credential_id:"verified-child",
-     issuer_id:"did:thesis:orchestrator",
+    return {presenter_id:"did:example:backend",credential_id:"verified-child",
+     issuer_id:"did:example:orchestrator",
      hierarchy_depth:1,permissions:[input.required_permission],
      expiration:"1800000000000000000000"};
    }} as never,policy:{async evaluate(){
@@ -793,8 +793,8 @@ test("authority-only Gateway requires native-verified operational root provenanc
   const record=store.get(prepared.request_id);
   assert.ok(record);
   const nativeVerified={
-   presenter_id:"did:thesis:backend",credential_id:"urn:authority:child",
-   issuer_id:"did:thesis:orchestrator",
+   presenter_id:"did:example:backend",credential_id:"urn:authority:child",
+   issuer_id:"did:example:orchestrator",
    root_credential_id:operational.credential_id,
    permissions:[{resource:file,operation:"read_file"}],
    hierarchy_depth:1,expiration:"1800000120000000000000"
@@ -819,9 +819,9 @@ function nativeChildPort(calls:ExactTrustedChildIssuance[],
  return {kind:"rust-native",async issueChild(request){
   calls.push(structuredClone(request));
   if(override)return override(request) as never;
-  return {id:request.credential_id,issuer:"did:thesis:orchestrator",
+  return {id:request.credential_id,issuer:"did:example:orchestrator",
    validFrom:request.valid_from,credentialStatus:request.credential_status,
-   credentialSubject:{sub:"did:thesis:"+request.delegatee,
+   credentialSubject:{sub:"did:example:"+request.delegatee,
     per:structuredClone(request.permissions)}} as never;
  }};
 }
@@ -846,7 +846,7 @@ test("owner-private native Child issuance uses ONLY Coordinator Task scope and l
   assert.equal(receipt.gateway_execution_authorized,false);
   assert.equal(receipt.root_credential_id,operational.credential_id);
   assert.equal(receipt.epoch,1);
-  assert.equal(receipt.agent_did,"did:thesis:backend");
+  assert.equal(receipt.agent_did,"did:example:backend");
   assert.equal(calls.length,1);
   assert.equal(calls[0]?.parent_credential_id,operational.credential_id);
   assert.equal(calls[0]?.delegatee,"backend");
@@ -909,9 +909,9 @@ test("uncertain native issuance never retries after response mismatch or reconst
   await coordinator.registerTask(nextTask());
   const calls:ExactTrustedChildIssuance[]=[];
   const failPort=nativeChildPort(calls,request=>({
-   id:request.credential_id,issuer:"did:thesis:orchestrator",
+   id:request.credential_id,issuer:"did:example:orchestrator",
    validFrom:request.valid_from,credentialStatus:request.credential_status,
-   credentialSubject:{sub:"did:thesis:frontend",per:request.permissions}
+   credentialSubject:{sub:"did:example:frontend",per:request.permissions}
   }));
   const child=new TrustedAuthorityOnlyChildIssuer({
    coordinator,nativeCryptoPort:failPort,journal:childJournal,
@@ -975,8 +975,8 @@ test("independently enrolls native Child for exact trusted Gateway Task but stil
   const record=store.get(prepared.request_id);
   assert.ok(record);
   const verified={
-   presenter_id:"did:thesis:backend",
-   credential_id:issued.credential_id,issuer_id:"did:thesis:orchestrator",
+   presenter_id:"did:example:backend",
+   credential_id:issued.credential_id,issuer_id:"did:example:orchestrator",
    root_credential_id:operational.credential_id,
    permissions:[{resource:file,operation:"read_file"}],
    hierarchy_depth:1,expiration:"1800000120000000000000"
@@ -984,7 +984,7 @@ test("independently enrolls native Child for exact trusted Gateway Task but stil
   for(const other of [
    {...verified,credential_id:"urn:authority:other-task-child"},
    {...verified,root_credential_id:"urn:authority:foreign-root"},
-   {...verified,presenter_id:"did:thesis:frontend"}
+   {...verified,presenter_id:"did:example:frontend"}
   ]) assert.throws(()=>gate.assertVerifiedVpAndPolicyForExecution(
    record,other as never));
   assert.throws(()=>gate.assertVerifiedVpAndPolicyForExecution(record,
@@ -1058,7 +1058,7 @@ test("independently observed completion unblocks exact dependency preflight with
     assert.equal(expected.task_id,"task-backend");
     assert.equal(expected.runtime_task_id,"runtime-be-r293");
     assert.equal(expected.credential_id,issued.credential_id);
-    assert.equal(expected.agent_did,"did:thesis:backend");
+    assert.equal(expected.agent_did,"did:example:backend");
     assert.equal(expected.root_credential_id,operational.credential_id);
     assert.equal(expected.request_id,"request-r293");
     return {...expected,status:"owner_verified_provider_result" as const,
@@ -1264,8 +1264,8 @@ test("owner-only writer seals genuine GiteaExecutor read result and reader corro
   });
   const fakePolicy={allow:true,policy_version:"offline-opa-stub"};
   const verified={
-   presenter_id:"did:thesis:backend",credential_id:child.credential_id,
-   issuer_id:"did:thesis:orchestrator",
+   presenter_id:"did:example:backend",credential_id:child.credential_id,
+   issuer_id:"did:example:orchestrator",
    root_credential_id:operational.credential_id,
    permissions:[{resource:file,operation:"read_file"}],
    hierarchy_depth:1,expiration:"1800000120000000000000"
@@ -1353,9 +1353,9 @@ test("a configured publisher never bypasses authority-only terminal Gateway deni
   },{store,audit,executor,repository:repo,authorityOnlyAdmissions:gate,
     authorityOnlyReceiptWriter:publisher,nowMs:()=>nowMs,
     verifier:{async verify(){return {
-     presenter_id:"did:thesis:backend",credential_id:"urn:synthetic",
+     presenter_id:"did:example:backend",credential_id:"urn:synthetic",
      root_credential_id:operational.credential_id,
-     issuer_id:"did:thesis:orchestrator",
+     issuer_id:"did:example:orchestrator",
      permissions:[{resource:file,operation:"read_file"}],
      hierarchy_depth:1,expiration:"1800000120000000000000"
     };}},
@@ -1445,8 +1445,8 @@ test("opt-in Gateway read publishes evidence and denies replay",async()=>{
   });
   const fakePolicy={allow:true,policy_version:"offline-opa-stub"};
   const verified={
-   presenter_id:"did:thesis:backend",credential_id:child.credential_id,
-   issuer_id:"did:thesis:orchestrator",
+   presenter_id:"did:example:backend",credential_id:child.credential_id,
+   issuer_id:"did:example:orchestrator",
    root_credential_id:operational.credential_id,
    permissions:[{resource:file,operation:"read_file"}],
    hierarchy_depth:1,expiration:"1800000120000000000000"
@@ -1555,8 +1555,8 @@ test("accountability: durable audit record and HMAC receipt attribute the same r
   });
   const fakePolicy={allow:true,policy_version:"offline-opa-stub"};
   const verified={
-   presenter_id:"did:thesis:backend",credential_id:child.credential_id,
-   issuer_id:"did:thesis:orchestrator",
+   presenter_id:"did:example:backend",credential_id:child.credential_id,
+   issuer_id:"did:example:orchestrator",
    root_credential_id:operational.credential_id,
    permissions:[{resource:file,operation:"read_file"}],
    hierarchy_depth:1,expiration:"1800000120000000000000"
@@ -1592,7 +1592,7 @@ test("accountability: durable audit record and HMAC receipt attribute the same r
   assert.equal(executed.plan_task_id,receipt.task_id);
   assert.equal(executed.provider_revision,receipt.revision);
   assert.equal(executed.execution_outcome,"executed");
-  assert.equal(executed.issuer_id,"did:thesis:orchestrator");
+  assert.equal(executed.issuer_id,"did:example:orchestrator");
   // The replay is an unverified attempt related to the original verified read.
   const replay=records.find(r=>r.event==="authorization_rejected");
   assert.equal(replay.reason,"replay_detected");
@@ -1681,8 +1681,8 @@ test("opt-in read without durable flight never calls Gitea",async()=>{
   });
   const fakePolicy={allow:true,policy_version:"offline-opa-stub"};
   const verified={
-   presenter_id:"did:thesis:backend",credential_id:child.credential_id,
-   issuer_id:"did:thesis:orchestrator",
+   presenter_id:"did:example:backend",credential_id:child.credential_id,
+   issuer_id:"did:example:orchestrator",
    root_credential_id:operational.credential_id,
    permissions:[{resource:file,operation:"read_file"}],
    hierarchy_depth:1,expiration:"1800000120000000000000"
@@ -2166,7 +2166,7 @@ test("Orchestrator cannot receive a self-delegated Child",async()=>{
   const coordinator=new TrustedAuthorityOnlyExecutionCoordinator({
    sessionId,engineer:session,approvals,journal:taskJournal,
    trustedAgentRegistry:{...registry,orchestrator:{
-    did:"did:thesis:orchestrator",card_ref:"trusted:orchestrator",
+    did:"did:example:orchestrator",card_ref:"trusted:orchestrator",
     capabilities:["read_file","create_pull_request"]}},nowMs:()=>nowMs
   });
   await coordinator.activate();
@@ -2217,7 +2217,7 @@ test("even a signed Orchestrator PR grant cannot issue an Orchestrator Child",as
   await session.approveAndIssueOperationalRoot(operational);
   const coordinator=new TrustedAuthorityOnlyExecutionCoordinator({sessionId,engineer:session,
    approvals,journal:taskJournal,trustedAgentRegistry:{...registry,orchestrator:{
-    did:"did:thesis:orchestrator",card_ref:"trusted:orchestrator",
+    did:"did:example:orchestrator",card_ref:"trusted:orchestrator",
     capabilities:["create_pull_request"]}},nowMs:()=>nowMs});
   await coordinator.activate();
   await coordinator.registerTask({...nextTask(),agent_id:"orchestrator",permissions:[permission]});
@@ -2245,7 +2245,7 @@ for(const mode of ['pass','no-stage','foreign-root','child-depth','opa-denied','
    await session.startPlanning(preliminary);await session.approveAndIssueOperationalRoot(operational);
    const coordinator=new TrustedAuthorityOnlyExecutionCoordinator({sessionId,engineer:session,
     approvals,journal:taskJournal,trustedAgentRegistry:{...registry,orchestrator:{
-     did:'did:thesis:orchestrator',card_ref:'trusted:orchestrator',capabilities:['create_branch']}},
+     did:'did:example:orchestrator',card_ref:'trusted:orchestrator',capabilities:['create_branch']}},
     nowMs:()=>nowMs});
    await coordinator.activate();
    await coordinator.registerTask({...nextTask(),agent_id:'orchestrator',permissions:[pairs[0]!]});
@@ -2291,11 +2291,11 @@ for(const mode of ['pass','no-stage','foreign-root','child-depth','opa-denied','
    if(mode!=='no-stage')await executor.stage(record);
    const verifier=new DirectCoreRustVerifier({verify_verifiable_presentation_with_depth_policy:async()=>{
     if(mode==='vp-denied')throw new VerificationRejectedError('fixture denied');
-    return JSON.stringify({presenter_id:'did:thesis:orchestrator',issuer_id:did,
+    return JSON.stringify({presenter_id:'did:example:orchestrator',issuer_id:did,
      credential_id:mode==='foreign-root'?'urn:foreign:root':operational.credential_id,
      root_credential_id:operational.credential_id,permissions:[pairs[0]],
      hierarchy_depth:mode==='child-depth'?1:0,expiration:'1900000000000000000'});
-   }},Object.fromEntries(['orchestrator','backend','frontend','test'].map(r=>[r,'did:thesis:'+r])) as
+   }},Object.fromEntries(['orchestrator','backend','frontend','test'].map(r=>[r,'did:example:'+r])) as
     Record<'orchestrator'|'backend'|'frontend'|'test',string>);
    const policy=new OpaPolicyClient({baseUrl:'http://offline-opa.invalid',fetchFn:(async()=>
     Response.json({result:{allow:mode!=='opa-denied',policy_version:'offline-branch'}})) as typeof fetch});

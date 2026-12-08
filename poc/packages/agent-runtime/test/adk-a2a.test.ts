@@ -127,7 +127,7 @@ async function send(role: SpecializedAgentRole, model: BaseLlm, fetchFn: typeof 
       ...(generateContentConfig ? {generateContentConfig} : {})})
   });
   const orchestrator=new DeterministicA2AOrchestrator();
-  const evidence={credential:SECRET,credential_id:"urn:phase3:child:"+role,presenter_id:"did:thesis:"+role+"-agent"};
+  const evidence={credential:SECRET,credential_id:"urn:phase3:child:"+role,presenter_id:"did:example:"+role+"-agent"};
   try {
     const response=await orchestrator.sendProtectedTask({
       agent_base_url:server.baseUrl,
@@ -473,7 +473,7 @@ test("Phase 3 per-task model budget fails closed before a successful Artifact",a
       const response=await orchestrator.sendProtectedTask({
         agent_base_url:server.baseUrl,
         ...signedTask("bounded","backend"),
-        delegation_evidence:{credential:SECRET,credential_id:"urn:phase3:child:backend",presenter_id:"did:thesis:backend-agent"}
+        delegation_evidence:{credential:SECRET,credential_id:"urn:phase3:child:backend",presenter_id:"did:example:backend-agent"}
       });
       completed=response.task.status?.state===TaskState.TASK_STATE_COMPLETED;
     }catch{}
@@ -495,7 +495,7 @@ test("A single terminal write completes within a one-turn model budget",async()=
     const response=await new DeterministicA2AOrchestrator().sendProtectedTask({
       agent_base_url:server.baseUrl,
       ...signedTask("bounded-terminal","backend"),
-      delegation_evidence:{credential:SECRET,credential_id:"urn:phase3:child:backend",presenter_id:"did:thesis:backend-agent"}
+      delegation_evidence:{credential:SECRET,credential_id:"urn:phase3:child:backend",presenter_id:"did:example:backend-agent"}
     });
     assert.equal(response.task.status?.state,TaskState.TASK_STATE_COMPLETED);
     assert.equal(model.requests.length,1);

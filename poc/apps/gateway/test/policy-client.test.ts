@@ -24,9 +24,9 @@ const input: PolicyInput = {
     repository: "sample-app"
   },
   verified_delegation: {
-    presenter_id: "did:thesis:backend-agent",
+    presenter_id: "did:example:backend-agent",
     credential_id: "urn:credential:backend",
-    issuer_id: "did:thesis:orchestrator",
+    issuer_id: "did:example:orchestrator",
     hierarchy_depth: 1
   }
 };

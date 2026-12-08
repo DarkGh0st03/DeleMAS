@@ -36,9 +36,9 @@ make_input(tool, resource, arguments) := {
 		"repository": "sample-app",
 	},
 	"verified_delegation": {
-		"presenter_id": "did:thesis:backend-agent",
+		"presenter_id": "did:example:backend-agent",
 		"credential_id": "urn:credential:backend",
-		"issuer_id": "did:thesis:orchestrator",
+		"issuer_id": "did:example:orchestrator",
 		"hierarchy_depth": 1,
 	},
 }
@@ -333,7 +333,7 @@ test_additional_specialist_signed_source_read_allowed if {
  reviewer := object.union(base,{
   "agent_role":"reviewer",
   "verified_delegation":object.union(base.verified_delegation,{
-   "presenter_id":"did:thesis:reviewer-agent"
+   "presenter_id":"did:example:reviewer-agent"
   })
  })
  allow with input as reviewer with data.thesis.console_repositories as default_repos
@@ -360,7 +360,7 @@ test_additional_specialist_cannot_list_directory if {
  reviewer := object.union(base,{
   "agent_role":"reviewer",
   "verified_delegation":object.union(base.verified_delegation,{
-   "presenter_id":"did:thesis:reviewer-agent"
+   "presenter_id":"did:example:reviewer-agent"
   })
  })
  not allow with input as reviewer with data.thesis.console_repositories as default_repos

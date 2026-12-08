@@ -60,8 +60,8 @@ function fixture(){
   const executor=new GiteaExecutor(client);
   const verifier:VerifierPort={
     async verify(req){return {
-      presenter_id:"did:thesis:orchestrator",
-      credential_id:"urn:root:planning",issuer_id:"did:thesis:engineer",
+      presenter_id:"did:example:orchestrator",
+      credential_id:"urn:root:planning",issuer_id:"did:example:engineer",
       permissions:[req.required_permission],hierarchy_depth:1,
       expiration:"999999999999999999"
     };}
@@ -205,7 +205,7 @@ test("session end during VP/OPA checks denies before provider I/O",async()=>{
     request_id:p.request_id,signed_vp:"signed"
   },{store:f.store,audit:f.audit,planningRevisions:f.revisions,repository:repo,
     verifier:{async verify(req){return {
-      presenter_id:"did:thesis:orchestrator",credential_id:"vc",
+      presenter_id:"did:example:orchestrator",credential_id:"vc",
       issuer_id:"engineer",permissions:[req.required_permission],hierarchy_depth:1,
       expiration:"9999999999"};}},
     policy:{async evaluate(){started();return gate;}},
@@ -232,20 +232,20 @@ test("native ancestor proof covers only original pinned read-only Planning, neve
       assert.equal(scope.required_permission.operation,"read_file");
       return JSON.stringify({
         presenter_id:scope.presenter_id,
-        credential_id:"urn:root:planning",issuer_id:"did:thesis:engineer",
+        credential_id:"urn:root:planning",issuer_id:"did:example:engineer",
         permissions:[parent],hierarchy_depth:0,
         expiration:"999999999999999999999"
       });
     }
   };
   const identities={
-    orchestrator:"did:thesis:orchestrator",
-    backend:"did:thesis:backend",
-    frontend:"did:thesis:frontend",
-    test:"did:thesis:test",
-    docs:"did:thesis:docs",
-    data:"did:thesis:data",
-    devops:"did:thesis:devops"
+    orchestrator:"did:example:orchestrator",
+    backend:"did:example:backend",
+    frontend:"did:example:frontend",
+    test:"did:example:test",
+    docs:"did:example:docs",
+    data:"did:example:data",
+    devops:"did:example:devops"
   };
   const scoped=new DirectCoreRustVerifier(native,identities,{
     allowGiteaScopeCoverage:true
@@ -287,7 +287,7 @@ test("native ancestor proof covers only original pinned read-only Planning, neve
       const v=JSON.parse(context) as {presenter_id:string};
       return JSON.stringify({
         presenter_id:v.presenter_id,
-        credential_id:"urn:root:planning",issuer_id:"did:thesis:engineer",
+        credential_id:"urn:root:planning",issuer_id:"did:example:engineer",
         permissions:[{...parent,resource:parent.resource.replace(
           "/branches/main/","/branches/feature%2Fother/")}],
         hierarchy_depth:0,expiration:"999999999999999999999"

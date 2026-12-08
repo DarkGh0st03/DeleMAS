@@ -180,8 +180,8 @@ test("canonical scope stays narrow and main reading still requires verifier and 
       verifierCalls++;
       assert.deepEqual(input.required_permission,prepared.required_permission);
       return {
-        presenter_id:"did:thesis:orchestrator",credential_id:"urn:vc",
-        issuer_id:"did:thesis:engineer",permissions:[input.required_permission],
+        presenter_id:"did:example:orchestrator",credential_id:"urn:vc",
+        issuer_id:"did:example:engineer",permissions:[input.required_permission],
         hierarchy_depth:0,expiration:"99999999999999999999"
       };
     }

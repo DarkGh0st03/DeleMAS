@@ -57,7 +57,7 @@ const SHAS={
 const configs=Object.fromEntries(roles.map((role,i)=>{
  const taskId="r328-"+role;
  const runtimeTaskId="dispatch_"+(i+1).toString().repeat(22);
- const did="did:thesis:"+role+"-agent";
+ const did="did:example:"+role+"-agent";
  const credentialId="urn:r328:child:"+role;
  const permission=role==="test"
   ?{resource:canonicalBranchUri(repo,branch),operation:"run_tests"}
@@ -79,7 +79,7 @@ const root={
  session_id:"r328-session",repository:repo,branch,
  authority_digest:"e".repeat(64),root_credential_id:"r328-root",
  base_revision:"a".repeat(40),requirement_sha256:"f".repeat(64),
- engineer_did:"did:thesis:engineer",
+ engineer_did:"did:example:engineer",
  root_expires_at:new Date(Date.now()+180_000).toISOString(),
  expires_at:new Date(Date.now()+180_000).toISOString(),
  root_permissions:roles.map(r=>configs[r].permission)
@@ -269,7 +269,7 @@ test("Backend -> Frontend -> Test: independent ADK/A2A agents, per-role binding 
     const c=configs[role],ch=nativeChild(role);
     return {"@context":["https://www.w3.org/ns/credentials/v2"],
      type:["VerifiableCredential","DelegationCredential"],
-     id:c.credentialId,issuer:"did:thesis:rust",
+     id:c.credentialId,issuer:"did:example:rust",
      credentialSubject:{sub:c.did,per:[c.permission]},
      credentialStatus:{type:"BitstringStatusListEntry",
       statusPurpose:"revocation",

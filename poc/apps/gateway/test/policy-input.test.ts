@@ -10,9 +10,9 @@ const repository = {
 };
 
 const verified: VerifiedDelegation = {
-  presenter_id: "did:thesis:backend-agent",
+  presenter_id: "did:example:backend-agent",
   credential_id: "urn:credential:backend",
-  issuer_id: "did:thesis:orchestrator",
+  issuer_id: "did:example:orchestrator",
   permissions: [
     {
       resource:

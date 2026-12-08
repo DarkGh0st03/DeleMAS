@@ -47,7 +47,7 @@ const permission={resource:canonicalFileUri(repo,branch,path),
 const runtimeTaskId="dispatch_"+"Z".repeat(22);
 const taskId="r327-backend";
 const childId="urn:r327:backend:child";
-const did="did:thesis:backend-agent";
+const did="did:example:backend-agent";
 const sha="f".repeat(40),secret="R327_PRIVATE_SIGNER_SECRET";
 const vp="R327_PRIVATE_VP_NOT_MODEL_DATA";
 const requestId="r327-prepared-01";
@@ -56,7 +56,7 @@ const root={
  session_id:"session-r327",repository:repo,branch,
  authority_digest:"e".repeat(64),root_credential_id:"r327-root",
  base_revision:"a".repeat(40),requirement_sha256:"b".repeat(64),
- engineer_did:"did:thesis:engineer",
+ engineer_did:"did:example:engineer",
  root_expires_at:new Date(Date.now()+120_000).toISOString(),
  expires_at:new Date(Date.now()+120_000).toISOString(),
  root_permissions:[permission]
@@ -83,7 +83,7 @@ const child={
 const signed={
  "@context":["https://www.w3.org/ns/credentials/v2"],
  type:["VerifiableCredential","DelegationCredential"],
- id:childId,issuer:"did:thesis:rust",validFrom:new Date().toISOString(),
+ id:childId,issuer:"did:example:rust",validFrom:new Date().toISOString(),
  credentialStatus:{
   type:"BitstringStatusListEntry",statusPurpose:"revocation",
   statusListIndex:child.status_list_index,

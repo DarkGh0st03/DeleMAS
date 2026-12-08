@@ -24,7 +24,7 @@ const expected={
  session_id:"r303-session",authority_digest:"b".repeat(64),
  root_credential_id:"urn:r303:root",task_id:"task-r303",
  runtime_task_id:"runtime-r303",epoch:1,
- agent_did:"did:thesis:test",credential_id:"urn:r303:child",
+ agent_did:"did:example:test",credential_id:"urn:r303:child",
  request_id:request.request_id,request_fingerprint:"c".repeat(64)
 };
 const intent={

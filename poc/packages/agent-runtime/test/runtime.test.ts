@@ -74,7 +74,7 @@ test("A2A flow performs discovery -> Message -> Task -> Artifact without leaking
       delegation_evidence: {
         credential,
         credential_id: "urn:thesis:dc:phase7-backend",
-        presenter_id: "did:thesis:backend-agent"
+        presenter_id: "did:example:backend-agent"
       }
     });
 
@@ -130,7 +130,7 @@ test("orchestrator rejects an Agent Card without delegated-authorization support
           delegation_evidence: {
             credential: "{}",
             credential_id: "urn:thesis:dc:incompatible",
-            presenter_id: "did:thesis:frontend-agent"
+            presenter_id: "did:example:frontend-agent"
           }
         }),
       IncompatibleAgentError

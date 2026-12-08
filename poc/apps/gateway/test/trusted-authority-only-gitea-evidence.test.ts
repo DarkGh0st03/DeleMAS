@@ -30,7 +30,7 @@ const expected={
  session_id:"r294-session",authority_digest:"1".repeat(64),
  root_credential_id:"urn:r294:root",task_id:"task-backend",
  runtime_task_id:"runtime-backend",epoch:1,
- agent_did:"did:thesis:backend",credential_id:"urn:r294:child",
+ agent_did:"did:example:backend",credential_id:"urn:r294:child",
  request_id:"request-r294",request_fingerprint:"2".repeat(64)
 };
 const key=Buffer.alloc(32,45);
@@ -133,7 +133,7 @@ function originalReadRecord():PreparedRequestRecord{
 }
 const verifiedRead:VerifiedDelegation={
  presenter_id:expected.agent_did,credential_id:expected.credential_id,
- issuer_id:"did:thesis:engineer",root_credential_id:expected.root_credential_id,
+ issuer_id:"did:example:engineer",root_credential_id:expected.root_credential_id,
  permissions:[{operation:"read_file",resource:
   "gitea://gitea.local/thesis/sample-app/branches/feature%2Fsample-change/files/apps/backend/user.ts"}],
  hierarchy_depth:1,expiration:"999999999999"

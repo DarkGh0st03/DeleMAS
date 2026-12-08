@@ -38,7 +38,7 @@ class TrustedAuthorityOnlyGatewayAdmissions extends TrustedAuthorityOnlyGatewayA
 const runtime="dispatch_"+"M".repeat(22),task="r3598-backend";
 const branch="feature/sample-change",path="apps/backend/src/users/account.ts";
 const sha="a".repeat(40),role="backend" as const;
-const childId="urn:r3598:child",presenter="did:thesis:backend-agent";
+const childId="urn:r3598:child",presenter="did:example:backend-agent";
 
 async function fixture(){
  const dir=await mkdtemp(join(tmpdir(),"r359-mixed-ipc-"));

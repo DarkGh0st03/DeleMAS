@@ -17,7 +17,7 @@ import {RUST_OPERATIONS} from "../../gateway/src/operation-catalog.ts";
 // The review host opens this loopback API after the backend has signed the
 // Planner's permission proposal. The console logs in with the Engineer
 // password and submits the selected permission IDs; the server signs them.
-const DID="did:thesis:software-engineer",PASSWORD="a-local-operator-test-password";
+const DID="did:example:software-engineer",PASSWORD="a-local-operator-test-password";
 const KEYID="engineer-test-key";
 const snapshot={session_id:"engineer-review",
   repository:{authority:"gitea.local",owner:"thesis",repository:"demo-app"},

@@ -67,9 +67,9 @@ class SuccessVerifier implements VerifierPort {
   async verify(request: VerificationRequest): Promise<VerifiedDelegation> {
     this.calls.push(request);
     return {
-      presenter_id: "did:thesis:backend-agent",
+      presenter_id: "did:example:backend-agent",
       credential_id: "urn:credential:backend",
-      issuer_id: "did:thesis:orchestrator",
+      issuer_id: "did:example:orchestrator",
       permissions: [request.required_permission],
       hierarchy_depth: 1,
       expiration: "1800000120000000000000"

@@ -29,14 +29,14 @@ class TrustedAuthorityOnlyGatewayAdmissions extends TrustedAuthorityOnlyGatewayA
 const repo={authority:"gitea.local",owner:"thesis",repository:"sample-app"};
 const branch="feature/sample-change",file="apps/backend/src/users/account.ts";
 const taskId="r325-backend",runtimeTaskId="dispatch_"+"G".repeat(22);
-const id="urn:r325:native:child",did="did:thesis:backend-agent";
+const id="urn:r325:native:child",did="did:example:backend-agent";
 const effect={resource:canonicalFileUri(repo,branch,file),
  operation:"update_file" as const};
 const root={
  session_id:"r325-root-session",repository:repo,branch,
  authority_digest:"a".repeat(64),root_credential_id:"native-root-r325",
  base_revision:"b".repeat(40),requirement_sha256:"c".repeat(64),
- engineer_did:"did:thesis:engineer",
+ engineer_did:"did:example:engineer",
  root_expires_at:new Date(Date.now()+60000).toISOString(),
  expires_at:new Date(Date.now()+60000).toISOString(),
  root_permissions:[effect]
@@ -61,7 +61,7 @@ const child={
 };
 const signed={
  "@context":["https://www.w3.org/2018/credentials/v1"],
- type:["VerifiableCredential"],id,issuer:"did:thesis:rust",
+ type:["VerifiableCredential"],id,issuer:"did:example:rust",
  validFrom:new Date(Date.now()-1000).toISOString(),
  credentialStatus:{
   type:"BitstringStatusListEntry",statusPurpose:"revocation",
@@ -183,9 +183,9 @@ function fixture(patch?:{
   },
   ...(patch?.extraRole&&patch.verifiedExtra!==false?{verifiedAgentProfiles:{
    backend:{did,capabilities:["read_file","update_file"]},
-   frontend:{did:"did:thesis:frontend-agent",capabilities:["read_file","update_file"]},
-   test:{did:"did:thesis:test-agent",capabilities:["read_file","run_tests"]},
-   reviewer:{did:"did:thesis:reviewer-agent",capabilities:["read_file"]}
+   frontend:{did:"did:example:frontend-agent",capabilities:["read_file","update_file"]},
+   test:{did:"did:example:test-agent",capabilities:["read_file","run_tests"]},
+   reviewer:{did:"did:example:reviewer-agent",capabilities:["read_file"]}
   }}:{})
  } as never);
  return {owner,gateway,calls,get takes(){return takes;},get roots(){return roots;}};
@@ -217,7 +217,7 @@ test("signed Task/Child/Gateway mismatch fails before remote binding",async()=>{
  for(const patch of [
   {row:{...row,authority_digest:"f".repeat(64)}},
   {child:{...child,credential_id:"urn:other:child"}},
-  {receipt:{...receipt,agent_did:"did:thesis:forged"}},
+  {receipt:{...receipt,agent_did:"did:example:forged"}},
   {row:{...row,permissions:[{
     resource:canonicalBranchUri(repo,branch)+"/files/../bad",
     operation:"update_file" as const}]}},
@@ -257,13 +257,13 @@ test("untrusted A2A status, extra artifact or bad branch is never Gateway comple
 test("only Test role may dispatch branch-pinned run_tests",async()=>{
  const branchPermission={resource:canonicalBranchUri(repo,branch),
   operation:"run_tests" as const};
- const testRow={...row,agent_id:"test",agent_did:"did:thesis:test-agent",
+ const testRow={...row,agent_id:"test",agent_did:"did:example:test-agent",
   permissions:[branchPermission]};
  const f=fixture({row:testRow as never,child:{
-  ...child,agent_id:"test",agent_did:"did:thesis:test-agent",
+  ...child,agent_id:"test",agent_did:"did:example:test-agent",
   permissions:[branchPermission]
  } as never,receipt:{
-  ...receipt,agent_id:"test",agent_did:"did:thesis:test-agent"
+  ...receipt,agent_id:"test",agent_did:"did:example:test-agent"
  } as never});
  // Fake transport fixture only expects Backend; this verifies that a
  // Test report cannot be fabricated without correctly pinned Test Child.
@@ -311,7 +311,7 @@ test("rejected A2A report never reaches independent Gateway observer",async()=>{
 test("Test FAIL report never reaches independent Gateway success observer",async()=>{
  const branchPermission={resource:canonicalBranchUri(repo,branch),
   operation:"run_tests" as const};
- const testDid="did:thesis:test-agent";
+ const testDid="did:example:test-agent";
  const testRow={...row,agent_id:"test",agent_did:testDid,
   permissions:[branchPermission]};
  const testChild={...child,agent_id:"test",agent_did:testDid,
@@ -522,7 +522,7 @@ function nativeCreateFixture(role:"backend"|"test"="backend",projectTestSource=f
  const createPath=projectTestSource?"tests/backend/account.test.ts":file;
  const create={...effect,resource:canonicalFileUri(repo,branch,createPath),
   operation:"create_file" as const};
- const agentDid=role==="backend"?did:"did:thesis:test-agent";
+ const agentDid=role==="backend"?did:"did:example:test-agent";
  const nativeRow={...row,agent_id:role,agent_did:agentDid,permissions:[create]};
  const nativeChild={...child,agent_id:role,agent_did:agentDid,permissions:[create]};
  const nativeSigned={...signed,credentialSubject:{sub:agentDid,per:[create]}};
@@ -616,7 +616,7 @@ test("Test CREATE is a signed test-source mutation, never a Runner PASS",async()
 });
 
 test("Owner-dispatched fourth read-only specialist binds one Child and reports without self-attesting",async()=>{
- const reviewerDid="did:thesis:reviewer-agent";
+ const reviewerDid="did:example:reviewer-agent";
  const read={resource:canonicalFileUri(repo,branch,file),
   operation:"read_file" as const};
  const reviewerRow={...row,agent_id:"reviewer",agent_did:reviewerDid,
@@ -654,7 +654,7 @@ test("Owner-dispatched fourth read-only specialist binds one Child and reports w
  assert.deepEqual(f.calls,["private_bind","a2a_send","gateway_independent_observer"]);
  // A forged or stale role cannot borrow the reviewer URL, Child or grant.
  for(const mutation of [
-  {row:{...reviewerRow,agent_did:"did:thesis:forged"}},
+  {row:{...reviewerRow,agent_did:"did:example:forged"}},
   {row:{...reviewerRow,permissions:[{...read,operation:"run_tests" as const}]}},
   {response:{...response,task:{...response.task,artifacts:[{parts:[{
    content:{$case:"data",value:{...reviewerArtifact,role:"backend"}}

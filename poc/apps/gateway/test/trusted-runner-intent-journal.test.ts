@@ -15,7 +15,7 @@ const intent={
  task_id:"task-test",
  runtime_task_id:"runtime-test",
  epoch:1,
- agent_did:"did:thesis:test",
+ agent_did:"did:example:test",
  credential_id:"urn:r303:child:test",
  request_id:"request-r303",
  request_fingerprint:"c".repeat(64),

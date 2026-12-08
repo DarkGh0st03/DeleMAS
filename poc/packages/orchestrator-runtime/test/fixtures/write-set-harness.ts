@@ -65,7 +65,7 @@ export const A="apps/backend/a.ts",B="apps/backend/b.ts",N1="apps/backend/n1.ts"
  N2="apps/backend/n2.ts",T="tests/backend/a.test.ts";
 export const p=(operation:string,path:string)=>({resource:F+path,operation});
 export const initialFiles={[A]:"export const a=1;\n",[B]:"export const b=1;\n"};
-const did="did:thesis:engineer",keyId="trusted-engineer-1";
+const did="did:example:engineer",keyId="trusted-engineer-1";
 const allPairs=[{resource:root,operation:"create_branch"},
  p("read_file",A),p("read_file",B),p("update_file",A),p("update_file",B),
  p("create_file",N1),p("create_file",N2),p("create_file",T)];
@@ -78,9 +78,9 @@ const params=(id:string,index:string,ttl=1800):RootParameters=>({credential_id:i
   statusListCredential:"https://status.example/revocation",statusListIndex:index}});
 const requirementHash=createHash("sha256").update(requirement,"utf8").digest("hex");
 export const registry={
- backend:{did:"did:thesis:backend",card_ref:"trusted:backend",capabilities:["read_file","update_file","create_file"]},
- frontend:{did:"did:thesis:frontend",card_ref:"trusted:frontend",capabilities:["read_file","update_file"]},
- test:{did:"did:thesis:test",card_ref:"trusted:test",capabilities:["read_file","update_file","create_file"]}
+ backend:{did:"did:example:backend",card_ref:"trusted:backend",capabilities:["read_file","update_file","create_file"]},
+ frontend:{did:"did:example:frontend",card_ref:"trusted:frontend",capabilities:["read_file","update_file"]},
+ test:{did:"did:example:test",card_ref:"trusted:test",capabilities:["read_file","update_file","create_file"]}
 };
 class Issuer implements EngineerCredentialPort{
  async issueScopedOrchestratorRoot(input:RootParameters&{permissions:readonly DelegatedPermission[]}){
@@ -90,8 +90,8 @@ class Issuer implements EngineerCredentialPort{
  async revokeRoot(){}
 }
 const childPort:TrustedChildCryptographyPort={kind:"rust-native",async issueChild(request){
- return {id:request.credential_id,issuer:"did:thesis:orchestrator",validFrom:request.valid_from,
-  credentialStatus:request.credential_status,credentialSubject:{sub:"did:thesis:"+request.delegatee,
+ return {id:request.credential_id,issuer:"did:example:orchestrator",validFrom:request.valid_from,
+  credentialStatus:request.credential_status,credentialSubject:{sub:"did:example:"+request.delegatee,
    per:structuredClone(request.permissions)}} as never;
 }};
 
@@ -107,7 +107,7 @@ export function verifierFixture(agent:string){
    if(v.revoked||(v.revokeAfter!==undefined&&v.calls>v.revokeAfter))
     throw new VerificationRejectedError("Child revoked on-chain");
    return {presenter_id:registry[agent as keyof typeof registry].did,credential_id:"urn:w:child",
-    issuer_id:"did:thesis:orchestrator",permissions:r.required_permissions,hierarchy_depth:1,
+    issuer_id:"did:example:orchestrator",permissions:r.required_permissions,hierarchy_depth:1,
     expiration:"0",root_credential_id:"urn:w:operational"};
   }});
  return v;
@@ -218,7 +218,7 @@ export async function setup(opts:{permissions:{resource:string;operation:string}
   executeAuthorization({request_id,signed_vp},execDeps as never);
  const verified=(perms:{resource:string;operation:string}[])=>({
   presenter_id:registry[agent as keyof typeof registry].did,credential_id:"urn:w:child",
-  issuer_id:"did:thesis:orchestrator",permissions:perms,hierarchy_depth:1,
+  issuer_id:"did:example:orchestrator",permissions:perms,hierarchy_depth:1,
   expiration:"0",root_credential_id:"urn:w:operational"});
  const close=()=>rm(directory,{recursive:true,force:true});
  return {RT,gate,preflight,publisher,wsObserver,executor,verifier,store,audit,writeBatches,fake,hash,clock,

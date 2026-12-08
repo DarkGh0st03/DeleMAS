@@ -16,7 +16,7 @@ const intent={
  session_id:"r335-session",authority_digest:"a".repeat(64),
  root_credential_id:"root-r335",task_id:"test-task-r335",
  runtime_task_id:"dispatch_"+"Q".repeat(22),epoch:3,
- agent_did:"did:thesis:test",credential_id:"child-r335",
+ agent_did:"did:example:test",credential_id:"child-r335",
  request_id:"request-r335",request_fingerprint:"b".repeat(64),
  repository:"thesis/sample-app",
  branch:"feature/sample-change",

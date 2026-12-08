@@ -26,7 +26,7 @@ test("forged role/task bearer cannot trigger crypto signing",async()=>{
  let signingCalls=0;
  reg.begin("signed-1",{invoke:async()=>{throw Error("Gateway should not run");}},
   undefined,{evidenceHandler:{
-   credentialId:"urn:trusted:backend",presenterId:"did:thesis:backend",
+   credentialId:"urn:trusted:backend",presenterId:"did:example:backend",
    async createPresentation(){signingCalls++;return "private.jwt";}
   }});
  const prepared={
@@ -61,7 +61,7 @@ test("cancelled Task cannot retain authority to retrieve a VP",async()=>{
  });
  reg.begin("cancellable",{invoke:async()=>({})},controller.signal,{
   evidenceHandler:{credentialId:"urn:dc:backend",
-   presenterId:"did:thesis:backend",async createPresentation(){return "private.jwt";}}
+   presenterId:"did:example:backend",async createPresentation(){return "private.jwt";}}
  });
  const token="Bearer "+reg.bearerFor("cancellable");
  controller.abort();
@@ -78,7 +78,7 @@ test("crypto challenge concurrency budget permits 12 sequential proofs but never
  let signatures=0;
  reg.begin("bounded-crypto",{invoke:async()=>({})},undefined,{
    evidenceHandler:{
-     credentialId:"urn:scoped:backend",presenterId:"did:thesis:backend",
+     credentialId:"urn:scoped:backend",presenterId:"did:example:backend",
      async createPresentation(input){
        signatures++;
        return "test-signed-vp-"+input.request_id;
@@ -142,7 +142,7 @@ test("native owner 20-minute Gateway challenge is signed exactly once (no token 
  let actualSigns=0;
  const evidenceHandler={
   credentialId:"urn:trusted:r329:child",
-  presenterId:"did:thesis:backend",
+  presenterId:"did:example:backend",
   async createPresentation(input:{request_id:string}){
    assert.equal(input.request_id,requestId);
    actualSigns++;

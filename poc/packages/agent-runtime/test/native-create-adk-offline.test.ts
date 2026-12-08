@@ -25,7 +25,7 @@ const BRANCH="feature/sample-change";
 const PATH="apps/backend/src/users/sample-change-created.ts";
 const CONTENT="export const accountSuspended = true;\n";
 const CHILD="urn:r3841:child:backend";
-const DID="did:thesis:backend-agent";
+const DID="did:example:backend-agent";
 const REQUEST="r3841-backend-create-prepare";
 const RESOURCE="gitea://gitea.local/thesis/sample-app/branches/feature%2Fsample-change/files/"+PATH;
 const COMMIT="a".repeat(40),BLOB="b".repeat(40);

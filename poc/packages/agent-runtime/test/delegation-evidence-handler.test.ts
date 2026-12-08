@@ -18,7 +18,7 @@ const prepared = {
 const evidence = {
   credential: "child-credential-payload",
   credential_id: "urn:test:backend",
-  presenter_id: "did:thesis:backend-agent"
+  presenter_id: "did:example:backend-agent"
 };
 
 test("the signer receives only the exact presentation request, never the credential", async () => {

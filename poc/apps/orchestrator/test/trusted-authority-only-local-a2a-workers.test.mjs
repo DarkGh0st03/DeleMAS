@@ -90,7 +90,7 @@ test("Canonical local A2A bootstrap starts fourth native read-only Worker with p
  }),/Invalid private local A2A worker configuration/u);
  await assert.rejects(startTrustedAuthorityOnlyLocalA2AWorkers({
   ...options,trustedAgentRegistry:{...registry,reviewer:{
-   ...registry.reviewer,did:"did:thesis:forged"
+   ...registry.reviewer,did:"did:example:forged"
   }}
  }),/Invalid private local A2A worker configuration/u);
  handle=await startTrustedAuthorityOnlyLocalA2AWorkers(options);

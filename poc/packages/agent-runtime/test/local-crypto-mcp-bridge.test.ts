@@ -29,7 +29,7 @@ const prepared=(request_id:string)=>({request_id,
 test("in-process MCP produces one private signed VP; no shared MCP or HTTP worker",async()=>{
  const r=registry();let signed=0;
  r.begin("task-local",{invoke:async()=>{throw Error("No Gateway calls");}},undefined,{
-  evidenceHandler:{credentialId:"urn:dc:task",presenterId:"did:thesis:backend",
+  evidenceHandler:{credentialId:"urn:dc:task",presenterId:"did:example:backend",
    async createPresentation(value){signed++;assert.equal(value.challenge,"trusted-nonce");
     return "private.signed.vp";}
   }
@@ -46,7 +46,7 @@ test("in-process MCP produces one private signed VP; no shared MCP or HTTP worke
 test("cancellation prevents signing and hides private Rust failure detail",async()=>{
  const r=registry(),abort=new AbortController();let called=0;
  r.begin("cancel",{invoke:async()=>({})},abort.signal,{
-  evidenceHandler:{credentialId:"urn:dc",presenterId:"did:thesis:backend",
+  evidenceHandler:{credentialId:"urn:dc",presenterId:"did:example:backend",
    async createPresentation(){called++;return "private.vp";}
   }
  });
@@ -56,7 +56,7 @@ test("cancellation prevents signing and hides private Rust failure detail",async
  assert.equal(called,0);
  const f=registry();
  f.begin("fail",{invoke:async()=>({})},undefined,{
-  evidenceHandler:{credentialId:"urn:dc",presenterId:"did:thesis:backend",
+  evidenceHandler:{credentialId:"urn:dc",presenterId:"did:example:backend",
    async createPresentation(){throw Error("PRIVATE_SIGNING_MATERIAL");}
   }
  });
@@ -135,7 +135,7 @@ test("three original Task registries route Gateway challenge through private MCP
    nativeSocketPath:rust.socketPath,
    nativePresentationTransport:"mcp-stdio",
    evidence:{credential:"opaque-signed-child",credential_id:child,
-    presenter_id:"did:thesis:"+role},
+    presenter_id:"did:example:"+role},
    fetchFn:(async()=>{
     http++;throw Error("Forbidden HTTP fallback");
    }) as typeof fetch
@@ -176,7 +176,7 @@ test("private Rust denial cannot leak native secrets or trigger HTTP retry",asyn
   adapterToken:"PRIVATE_BACKEND",nativeSocketPath:rust.socketPath,
   nativePresentationTransport:"mcp-stdio",
   evidence:{credential:"opaque-child",credential_id:"urn:r3815:backend",
-   presenter_id:"did:thesis:backend"},
+   presenter_id:"did:example:backend"},
   fetchFn:(async()=>{throw Error("HTTP fallback forbidden");}) as typeof fetch
  });
  r.begin(task,{invoke:async()=>{throw Error("Forbidden effect");}},

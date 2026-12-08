@@ -55,7 +55,7 @@ test("real A2A transport retains a prebound Gateway ID privately, distinct from 
      },
      delegation_evidence:{
        credential:"PRIVATE_TEST_DELEGATION_CREDENTIAL",
-       credential_id:"urn:trusted:test-backend",presenter_id:"did:thesis:backend"
+       credential_id:"urn:trusted:test-backend",presenter_id:"did:example:backend"
      }
    };
    const response=await client.sendProtectedTask(request);
@@ -113,7 +113,7 @@ test("real A2A transport preserves signed Test no-Runner hint across separate Ta
       agent_base_url:server.baseUrl,
       delegation_evidence:{
         credential:"PRIVATE_SIGNED_TEST_CREDENTIAL",
-        credential_id:"urn:trusted:test",presenter_id:"did:thesis:test"
+        credential_id:"urn:trusted:test",presenter_id:"did:example:test"
       }
     };
     const prep=await client.sendProtectedTask({

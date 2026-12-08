@@ -45,8 +45,8 @@ class Verifier implements VerifierPort {
     this.calls.push(input);
     if (this.reject) throw new VerificationRejectedError("bad VP");
     return {
-      presenter_id: "did:thesis:orchestrator", credential_id: "urn:credential:planning",
-      issuer_id: "did:thesis:engineer", permissions: input.required_permissions,
+      presenter_id: "did:example:orchestrator", credential_id: "urn:credential:planning",
+      issuer_id: "did:example:engineer", permissions: input.required_permissions,
       hierarchy_depth: 0, expiration: "9999999999999999999999"
     };
   }
@@ -189,9 +189,9 @@ test("accountability: composite reads carry the verified attribution; provider f
   const executed = events.find(e => e.event === "composite_read_executed")!;
   for (const e of [verified, executed]) {
     assert.equal(e.attribution, "verified");
-    assert.equal(e.presenter_id, "did:thesis:orchestrator");
+    assert.equal(e.presenter_id, "did:example:orchestrator");
     assert.equal(e.credential_id, "urn:credential:planning");
-    assert.equal(e.issuer_id, "did:thesis:engineer");
+    assert.equal(e.issuer_id, "did:example:engineer");
   }
   assert.equal(executed.execution_outcome, "executed");
   // Replay: an unverified attempt related to the original verified presentation.
@@ -199,7 +199,7 @@ test("accountability: composite reads carry the verified attribution; provider f
   const replay = events.at(-1)!;
   assert.equal(replay.event, "authorization_rejected");
   assert.equal(replay.attribution, "unverified");
-  assert.equal((replay.original as Record<string, unknown>).presenter_id, "did:thesis:orchestrator");
+  assert.equal((replay.original as Record<string, unknown>).presenter_id, "did:example:orchestrator");
   // Provider failure after authorization: allowed, failed, never a denial.
   const failing = deps({ executor: { provider: "gitea", async execute() { throw Error("Gitea down"); } } });
   const p2 = await prepareReadCompositeAuthorization(reads, failing);
@@ -248,7 +248,7 @@ test("accountability: the durable trail names every read operation and resource 
     assert.ok((verified.seq as number) < (executed.seq as number));
     for (const r of [verified, executed]) {
       assert.deepEqual(r.operations, expected);
-      assert.equal(r.presenter_id, "did:thesis:orchestrator");
+      assert.equal(r.presenter_id, "did:example:orchestrator");
       assert.equal(r.credential_id, "urn:credential:planning");
       assert.equal(r.request_id, prepared.request_id);
     }

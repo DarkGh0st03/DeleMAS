@@ -19,7 +19,7 @@ const path="apps/backend/src/users/account.ts";
 const pins={
  runtimeTaskId:runtime,planTaskId:"r322-backend-task",
  role:"backend" as const,childCredentialId:"urn:r322:child:backend",
- presenterId:"did:thesis:backend-agent",branch:"feature/sample-change",
+ presenterId:"did:example:backend-agent",branch:"feature/sample-change",
  operation:"update_file" as const,path
 };
 const task=():AgentTaskContext=>({
@@ -74,7 +74,7 @@ test("Original Rust signer DID is a separate immutable Child presenter pin befor
   // A forged Child with the correct role, HMAC, branch, runtime Task and
   // credential ID cannot replace the original signed presenter identity.
   await assert.rejects(x.client.bindTask({
-   ...pins,presenterId:"did:thesis:foreign-signer"
+   ...pins,presenterId:"did:example:foreign-signer"
   }),/Authenticated private effect operation denied/u);
   assert.deepEqual(x.calls,[]);
   // Failed prebind must not burn the original legitimate Task.
@@ -373,7 +373,7 @@ test("Test CREATE exact source binds through private HMAC and stages once",async
  const testPath="tests/backend/authorized-new.test.ts";
  const testPins={...pins,role:"test" as const,path:testPath,
   operation:"create_file" as const,
-  presenterId:"did:thesis:test-agent",
+  presenterId:"did:example:test-agent",
   childCredentialId:"urn:r390:test-child"};
  try{
   const calls:string[]=[];
@@ -448,7 +448,7 @@ test("provisioned invoice role can bind and stage only on its own private HMAC c
   const file="apps/invoice.ts",request="r437-invoice-read";
   const invoice={...pins,role:"invoice",planTaskId:"r437-invoice-task",
    childCredentialId:"urn:r437:child:invoice",
-   presenterId:"did:thesis:invoice-agent",
+   presenterId:"did:example:invoice-agent",
    operation:"read_file" as const,path:file};
   ownerRegistry.bindTask(runtime,{async stage(id:string){effects.push(id);}},"invoice");
   await assert.rejects(client.bindTask({...invoice,role:"backend"}),
@@ -482,7 +482,7 @@ test("extra roles are rejected by an unpinned legacy agent socket",async()=>{
  const x=await fixtures();
  try{
   const invoice={...pins,role:"invoice",planTaskId:"r437-extra",
-   childCredentialId:"urn:r437:invoice",presenterId:"did:thesis:invoice"};
+   childCredentialId:"urn:r437:invoice",presenterId:"did:example:invoice"};
   await assert.rejects(x.client.bindTask(invoice),
    /malformed owner Task pins/u);
   // The old fixed-role host remains usable; a rejected invoice must

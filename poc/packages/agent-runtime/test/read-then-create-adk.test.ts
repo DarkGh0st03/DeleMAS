@@ -18,7 +18,7 @@ import type {AgentTaskContext} from "../src/contracts.ts";
 const RUNTIME="dispatch_"+"C".repeat(22),PLAN="t-create-page-test",BRANCH="feature/s-search";
 const PAGE="apps/frontend/src/pages/UserListPage.tsx",API="apps/frontend/src/api/users-api.ts";
 const NEW="tests/frontend/UserListPage.test.tsx";
-const CHILD="urn:read-create:test",DID="did:thesis:test-agent";
+const CHILD="urn:read-create:test",DID="did:example:test-agent";
 const SHA="d".repeat(40),COMMIT="e".repeat(40),BLOB="f".repeat(40);
 const SOURCE:Record<string,string>={[PAGE]:"export function UserListPage(){}\n",[API]:"export function listUsers(){}\n"};
 const CONTENT="import {UserListPage} from '../../apps/frontend/src/pages/UserListPage';\n";

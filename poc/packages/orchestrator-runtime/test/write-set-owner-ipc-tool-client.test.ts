@@ -51,18 +51,18 @@ async function chain(opts:{permissions?:{resource:string;operation:string}[]}={}
  const binder=await connectTrustedEffectAgentBindingClient({projectTestSourceProfile:SAMPLE_TEST_SOURCES,
   socketPath:bindSocket,secretFile:bindSecret});
  await binder.bindTask({runtimeTaskId:RT,planTaskId:"task-ws",role,childCredentialId:"urn:w:child",
-  presenterId:"did:thesis:backend",branch,operation:"read_then_write_set"});
+  presenterId:"did:example:backend",branch,operation:"read_then_write_set"});
  const writes=(opts.permissions??[p("create_file",N1),p("create_file",N2)]).map(x=>({
   path:x.resource.slice(x.resource.indexOf("/files/")+7),operation:x.operation as "create_file"}));
  const reads=writes.filter(w=>w.operation==="update_file").map(w=>({path:w.path,operation:"read_file" as const}));
  const context:AgentTaskContext={task_id:"a2a-w3",context_id:"ctx-w3",role,trusted_gateway_task_id:RT,
   subtask:{subtask_id:"task-ws",branch,instruction:"Create the files",relevant_paths:writes.map(w=>w.path),
    approved_file_permissions:[...reads,...writes],approved_run_tests:false},
-  delegation_evidence:{credential:"OFFLINE",credential_id:"urn:w:child",presenter_id:"did:thesis:backend"}};
+  delegation_evidence:{credential:"OFFLINE",credential_id:"urn:w:child",presenter_id:"did:example:backend"}};
  const effectStager=agentRegistry.selectFor(context);
  const signed:unknown[]=[];
  const evidenceHandler=new DelegationEvidenceHandler({adapterToken:"OFFLINE",
-  evidence:{credential:"OFFLINE_CHILD",credential_id:"urn:w:child",presenter_id:"did:thesis:backend"},
+  evidence:{credential:"OFFLINE_CHILD",credential_id:"urn:w:child",presenter_id:"did:example:backend"},
   presentationSigner:async request=>{signed.push(request);return "OFFLINE_WRITE_VP";}});
  const routes:string[]=[];
  const client=new GatewayControlledToolClient({gatewayBaseUrl:"http://gateway.fixture.invalid",

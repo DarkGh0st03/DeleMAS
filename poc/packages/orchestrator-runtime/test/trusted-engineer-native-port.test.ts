@@ -52,9 +52,9 @@ test("native Engineer root and revocation share one private local Rust port",asy
    return {ok:true,result:{
     "@context":["https://www.w3.org/ns/credentials/v2"],
     type:["VerifiableCredential","DelegationCredential"],
-    id:request.body.credential_id,issuer:"did:thesis:engineer",
+    id:request.body.credential_id,issuer:"did:example:engineer",
     validFrom:request.body.valid_from,
-    credentialSubject:{sub:"did:thesis:orchestrator",
+    credentialSubject:{sub:"did:example:orchestrator",
       per:request.body.permissions}
    }};
   }
@@ -79,7 +79,7 @@ test("native Engineer root and revocation share one private local Rust port",asy
 
 test("trust boundary rejects a root with unauthorized amplified permissions",async t=>{
  const f=await fixture(t,r=>({ok:true,result:{
-  id:r.body.credential_id,issuer:"did:thesis:engineer",
+  id:r.body.credential_id,issuer:"did:example:engineer",
   credentialSubject:{per:[...r.body.permissions,
    {resource:"gitea://untrusted",operation:"merge_pull_request"}]}
  }}));
@@ -108,7 +108,7 @@ test("native denial masks Rust details and NEVER falls back to HTTP",async t=>{
 
 test("canonical owner selects native Unix port when explicitly configured",async t=>{
  const f=await fixture(t,r=>({ok:true,result:{
-  id:r.body.credential_id,issuer:"did:thesis:engineer",
+  id:r.body.credential_id,issuer:"did:example:engineer",
   credentialSubject:{per:r.body.permissions}
  }}));
  const original=process.env.ADAPTER_ENGINEER_NATIVE_SOCKET;

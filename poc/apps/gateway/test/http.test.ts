@@ -33,9 +33,9 @@ const config = {
 class Verifier implements VerifierPort {
   async verify(request: VerificationRequest) {
     return {
-      presenter_id: "did:thesis:backend-agent",
+      presenter_id: "did:example:backend-agent",
       credential_id: "urn:credential:backend",
-      issuer_id: "did:thesis:orchestrator",
+      issuer_id: "did:example:orchestrator",
       permissions: [request.required_permission],
       hierarchy_depth: 1,
       expiration: "999999999999999999999"

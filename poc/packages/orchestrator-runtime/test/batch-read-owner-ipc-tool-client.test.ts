@@ -39,7 +39,7 @@ const runtime="dispatch_"+"B".repeat(22),task="r-batch-backend";
 const branch="feature/sample-change",path="apps/backend/src/users/account.ts";
 const context2="apps/backend/src/users/types.ts";
 const sha="a".repeat(40),role="backend" as const;
-const childId="urn:r3598:child",presenter="did:thesis:backend-agent";
+const childId="urn:r3598:child",presenter="did:example:backend-agent";
 
 async function fixture(opts:{badPath?:boolean;denyExecuteRead?:number;failAttestRead?:number}={}){
  const dir=await mkdtemp(join(tmpdir(),"r-batch-ipc-"));

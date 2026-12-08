@@ -16,7 +16,7 @@ import type {AgentTaskContext} from "../src/contracts.ts";
 
 const RUNTIME="dispatch_"+"N".repeat(22),PLAN="no-change-routes",BRANCH="feature/s-search";
 const EDIT="apps/backend/src/users/user.routes.ts",DEP="apps/backend/src/users/user.controller.ts";
-const CHILD="urn:no-change:backend",PRESENTER="did:thesis:backend-agent";
+const CHILD="urn:no-change:backend",PRESENTER="did:example:backend-agent";
 const SHA="c".repeat(40);
 const SOURCE:Record<string,string>={[EDIT]:"router.get(\"/\", controller.listUsers);\n",
  [DEP]:"export function listUsers(request) { /* reads request.query */ }\n"};
@@ -111,7 +111,7 @@ test("Test agent: signed reads and no write end as an owner-fenced 'no change ne
  let next=0;
  const registry=new TrustedEffectStagingTaskRegistry({projectTestSourceProfile:SAMPLE_TEST_SOURCES});
  registry.bindTask({runtimeTaskId:RUNTIME,planTaskId:PLAN,role:"test",branch:BRANCH,
-  operation:"read_then_update",path:TEST,childCredentialId:CHILD,presenterId:"did:thesis:test-agent",
+  operation:"read_then_update",path:TEST,childCredentialId:CHILD,presenterId:"did:example:test-agent",
   effectStager:{stagedTool:"read_then_update",plannedReads:2,
    async stage(id:string){owner.push("stage:"+id);},
    async attest(id:string,tool:"read_file"|"update_file"){owner.push("attest:"+tool+":"+id);},
@@ -139,7 +139,7 @@ test("Test agent: signed reads and no write end as an owner-fenced 'no change ne
   subtask:{...context().subtask,instruction:"Repair the failing route test",relevant_paths:[SRC,TEST],
    approved_file_permissions:[{path:SRC,operation:"read_file"},{path:TEST,operation:"read_file"},
     {path:TEST,operation:"update_file"}]},
-  delegation_evidence:{credential:"PRIVATE_CHILD",credential_id:CHILD,presenter_id:"did:thesis:test-agent"}}),
+  delegation_evidence:{credential:"PRIVATE_CHILD",credential_id:CHILD,presenter_id:"did:example:test-agent"}}),
   /ended after read without producing an update/u);
  assert.deepEqual(owner,["stage:req-1","attest:read_file:req-1",
   "stage:req-2","attest:read_file:req-2","no_change:req-2"]);

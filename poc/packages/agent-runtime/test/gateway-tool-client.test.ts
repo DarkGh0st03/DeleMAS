@@ -12,7 +12,7 @@ function evidenceHandler(): DelegationEvidenceHandler {
     evidence: {
       credential: "phase8a-child-credential-payload",
       credential_id: "urn:phase8a:backend",
-      presenter_id: "did:thesis:backend-agent"
+      presenter_id: "did:example:backend-agent"
     },
     presentationSigner: fakeSigner("phase8a-signed-vp")
   });

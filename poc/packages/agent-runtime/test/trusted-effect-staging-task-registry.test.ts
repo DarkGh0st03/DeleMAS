@@ -14,7 +14,7 @@ const pins=()=>{
  return {calls,binding:{
   runtimeTaskId:runtime,planTaskId:"r320-backend",role,
   childCredentialId:"urn:r320:child:backend",
-  presenterId:"did:thesis:backend-agent",
+  presenterId:"did:example:backend-agent",
   branch,operation:"update_file" as const,path,
   effectStager:{async stage(requestId:string){
    calls.push(requestId);return {provider_write_authorized:false};
@@ -32,7 +32,7 @@ const context=():AgentTaskContext=>({
  },
  delegation_evidence:{credential:"PRIVATE_CHILD_PAYLOAD",
   credential_id:"urn:r320:child:backend",
-  presenter_id:"did:thesis:backend-agent"}
+  presenter_id:"did:example:backend-agent"}
 });
 test("one owner-pinned Task selects the exact private stager once",async()=>{
  const f=pins(),registry=new TrustedEffectStagingTaskRegistry({projectTestSourceProfile:SAMPLE_TEST_SOURCES});
@@ -54,7 +54,7 @@ test("a wrong or unbound A2A Task never gets owner effect access",async()=>{
   {subtask:{...context().subtask,
     approved_file_permissions:[{path:"apps/backend/other.ts",operation:"update_file"}]}},
   {delegation_evidence:{...context().delegation_evidence,credential_id:"foreign-child"}},
-  {delegation_evidence:{...context().delegation_evidence,presenter_id:"did:thesis:other-agent"}}
+  {delegation_evidence:{...context().delegation_evidence,presenter_id:"did:example:other-agent"}}
  ]){
   const f=pins(),registry=new TrustedEffectStagingTaskRegistry({projectTestSourceProfile:SAMPLE_TEST_SOURCES});
   registry.bindTask(f.binding);
@@ -76,7 +76,7 @@ test("parallel owner prebindings never exchange Child or staging ports",async()=
  const second={...pins().binding,
   runtimeTaskId:"dispatch_"+"B".repeat(22),
   planTaskId:"r320-frontend",role:"frontend" as const,
-  presenterId:"did:thesis:frontend-agent",
+  presenterId:"did:example:frontend-agent",
   childCredentialId:"urn:r320:child:frontend",
   path:"apps/frontend/src/account.ts"};
  const called:string[]=[];second.effectStager={async stage(id:string){
@@ -105,7 +105,7 @@ test("runner binding requires exact Test role, grant and no file path",async()=>
  const f=pins(),registry=new TrustedEffectStagingTaskRegistry({projectTestSourceProfile:SAMPLE_TEST_SOURCES});
  const testPins={...f.binding,runtimeTaskId:"dispatch_"+"T".repeat(22),
   planTaskId:"r320-test",role:"test" as const,
-  childCredentialId:"urn:r320:child:test",presenterId:"did:thesis:test-agent",
+  childCredentialId:"urn:r320:child:test",presenterId:"did:example:test-agent",
   operation:"run_tests" as const,path:undefined};
  registry.bindTask(testPins);
  const ctx={...context(),role:"test" as const,trusted_gateway_task_id:testPins.runtimeTaskId,
@@ -278,7 +278,7 @@ test("signed Test CREATE binding rejects application paths, acceptance and Runne
  const f=pins(),source="tests/backend/account.test.ts";
  const binder={...f.binding,role:"test" as const,path:source,
   operation:"create_file" as const,
-  presenterId:"did:thesis:test-agent",
+  presenterId:"did:example:test-agent",
   childCredentialId:"urn:r389:test-child",
   effectStager:{stagedTool:"create_file" as const,async stage(id:string){
    f.calls.push(id);return {provider_write_authorized:false};
@@ -311,7 +311,7 @@ test("signed Test CREATE binding rejects application paths, acceptance and Runne
 test("owner-private registry selects an extra specialist only on exact signed Task hints",async()=>{
  const registry=new TrustedEffectStagingTaskRegistry({projectTestSourceProfile:SAMPLE_TEST_SOURCES}),f=pins(),source="apps/invoice.ts";
  const ownerPins={...f.binding,role:"invoice",planTaskId:"r437-invoice",
-  childCredentialId:"urn:r437:child:invoice",presenterId:"did:thesis:invoice-agent",
+  childCredentialId:"urn:r437:child:invoice",presenterId:"did:example:invoice-agent",
   path:source};
  registry.bindTask(ownerPins);
  const ctx={...context(),role:"invoice",
@@ -340,7 +340,7 @@ test("extra specialist cannot impersonate Test or Orchestrator or skip exact Chi
   operation:"run_tests",path:undefined}),
   /run_tests must be an exact Test Task/u);
  const ownerPins={...f.binding,role:"invoice",planTaskId:"r437-invoice-foreign",
-  presenterId:"did:thesis:invoice-agent"};
+  presenterId:"did:example:invoice-agent"};
  registry.bindTask(ownerPins);
  const wrong={...context(),role:"invoice",
   subtask:{...context().subtask,subtask_id:ownerPins.planTaskId},

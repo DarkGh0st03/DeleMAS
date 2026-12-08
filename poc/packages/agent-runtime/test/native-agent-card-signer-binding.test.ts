@@ -51,7 +51,7 @@ test("foreign or malformed native signer DID cannot impersonate a trusted card",
  nativeEnvironment(t);
  assert.throws(()=>cardDid("backend",did(3)),
   /Trusted native A2A Agent Card signer DID mismatch/u);
- assert.throws(()=>cardDid("backend","did:thesis:backend-agent"),
+ assert.throws(()=>cardDid("backend","did:example:backend-agent"),
   /Trusted native A2A Agent Card signer DID mismatch/u);
  assert.throws(()=>cardDid("backend","did:ethr:wrong DID"),
   /Trusted native A2A Agent Card signer DID mismatch/u);

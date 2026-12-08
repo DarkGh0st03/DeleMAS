@@ -47,7 +47,7 @@ const root={
  session_id:"r333-session",repository,branch,
  authority_digest:"a".repeat(64),root_credential_id:"r333-root",
  base_revision:"b".repeat(40),requirement_sha256:"c".repeat(64),
- engineer_did:"did:thesis:engineer",
+ engineer_did:"did:example:engineer",
  expires_at:new Date(Date.now()+180000).toISOString(),
  root_expires_at:new Date(Date.now()+180000).toISOString(),
  root_permissions:[permission]
@@ -55,7 +55,7 @@ const root={
 const row={
  status:"task_registered_preflight_only" as const,
  session_id:root.session_id,task_id:taskId,epoch:1,agent_id:"backend",
- agent_did:"did:thesis:backend-agent",card_ref:"trusted:backend",
+ agent_did:"did:example:backend-agent",card_ref:"trusted:backend",
  depends_on:[],permissions:[permission],
  root_credential_id:root.root_credential_id,
  authority_digest:root.authority_digest,
@@ -95,7 +95,7 @@ const task=()=>({
 async function setup(extra=false){
  const activeRoles=extra?[...roles,"reviewer"] as const:roles;
  const readOnly=extra?{...permission,operation:"read_file" as const}:permission;
- const reviewerDid="did:thesis:reviewer-agent";
+ const reviewerDid="did:example:reviewer-agent";
  const rootFor=extra?{...root,root_permissions:[readOnly]}:root;
  const rowFor=extra?{...row,agent_id:"reviewer",agent_did:reviewerDid,
   permissions:[readOnly]}:row;
@@ -270,7 +270,7 @@ test("Owner-provisioned fourth read-only specialist has a distinct signed HMAC r
       {path:file,operation:"read_file" as const}
      ]},
      delegation_evidence:{...original.delegation_evidence,
-      presenter_id:"did:thesis:reviewer-agent"}
+      presenter_id:"did:example:reviewer-agent"}
     };
     const selected=f.registries.reviewer.selectFor(context as never);
     assert.deepEqual(await selected.stage(requestId),
@@ -319,7 +319,7 @@ test("additional read specialist receives actual SDK A2A Task only after its pri
  let owner:Awaited<ReturnType<typeof startTrustedAuthorityOnlySdkA2AOwner>>|undefined;
  let privateStages=0,served=0,attempted=0;
  const requestId="req_reviewer_read_r453";
- const reviewerDid="did:thesis:reviewer-agent";
+ const reviewerDid="did:example:reviewer-agent";
  const sourceSha="d".repeat(40);
  try{
   await f.startBind();

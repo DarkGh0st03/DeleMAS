@@ -81,7 +81,7 @@ async function chain(mode:GatewayMode={}){
  const binder=await connectTrustedEffectAgentBindingClient({projectTestSourceProfile:SAMPLE_TEST_SOURCES,
   socketPath:bindSocket,secretFile:bindSecret});
  await binder.bindTask({runtimeTaskId:RT,planTaskId:"task-ws",role,childCredentialId:"urn:w:child",
-  presenterId:"did:thesis:backend",branch,operation:"read_then_write_set"});
+  presenterId:"did:example:backend",branch,operation:"read_then_write_set"});
  if(mode.deny)(h.verifier as unknown as {revoked:boolean}).revoked=true;
  const routes:string[]=[],signed:unknown[]=[];
  const fetchFn=(async(input:unknown,init?:RequestInit)=>{
@@ -121,7 +121,7 @@ const context=():AgentTaskContext=>({task_id:"a2a-wf",context_id:"ctx-wf",role,t
  subtask:{subtask_id:"task-ws",branch,instruction:"Create the two approved files",relevant_paths:[N1,N2],
   approved_file_permissions:[{path:N1,operation:"create_file"},{path:N2,operation:"create_file"}],
   approved_run_tests:false},
- delegation_evidence:{credential:"OFFLINE_CHILD",credential_id:"urn:w:child",presenter_id:"did:thesis:backend"}});
+ delegation_evidence:{credential:"OFFLINE_CHILD",credential_id:"urn:w:child",presenter_id:"did:example:backend"}});
 
 type Ev=Record<string,unknown>&{event:string};
 /** Runs the REAL handler once and captures the structured telemetry it writes. */

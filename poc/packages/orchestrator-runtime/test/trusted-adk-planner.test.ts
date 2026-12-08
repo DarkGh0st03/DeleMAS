@@ -14,9 +14,9 @@ const SNAPSHOT={
   files:[FILE]
 };
 const AGENTS={
-  backend:{did:"did:thesis:backend",card_ref:"trusted:backend"},
-  frontend:{did:"did:thesis:frontend",card_ref:"trusted:frontend"},
-  test:{did:"did:thesis:test",card_ref:"trusted:test"}
+  backend:{did:"did:example:backend",card_ref:"trusted:backend"},
+  frontend:{did:"did:example:frontend",card_ref:"trusted:frontend"},
+  test:{did:"did:example:test",card_ref:"trusted:test"}
 };
 const cfg={
   snapshot:SNAPSHOT,requirement:"Sort invoices in descending due-date order",
@@ -669,7 +669,7 @@ test("Planner really uses a host-only published approved-plan Agent Card Functio
 });
 
 test("live ADK Planning reads a host-pinned extra specialist Card",async()=>{
- const docs={did:"did:thesis:docs",card_ref:"trusted:docs",
+ const docs={did:"did:example:docs",card_ref:"trusted:docs",
   capabilities:["read_file"] as const,
   card:{name:"Documentation specialist",description:"Inspect authorized source",
    skills:[{id:"docs-review",name:"Review docs",description:"Inspect approved source"}]}

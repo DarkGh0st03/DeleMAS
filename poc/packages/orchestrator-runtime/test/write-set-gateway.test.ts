@@ -232,7 +232,7 @@ test("W2 evidence is bound to the common commit, write-set digest and batch",asy
   const item=(await h.intentJournal.read("w-session","task-ws")).items[0]!;
   const expected={session_id:"w-session",authority_digest:h.store.get(item.request_id)!.authority_only_digest!,
    root_credential_id:"urn:w:operational",task_id:"task-ws",runtime_task_id:"runtime-ws",epoch:1,
-   credential_id:"urn:w:child",agent_did:"did:thesis:backend",request_id:item.request_id,
+   credential_id:"urn:w:child",agent_did:"did:example:backend",request_id:item.request_id,
    request_fingerprint:item.request_fingerprint};
   const pubOk={write_set_digest:p.write_set_digest,batch_id:batch.batch_id,commit_sha:p.commit_sha,previous_head_sha:h.hash};
   await h.wsObserver.observe({expected,publication:pubOk,item});
@@ -395,7 +395,7 @@ test("accountability: write-set items and the publication are attributed; grante
    assert.equal(e.attribution,"verified");
    assert.equal(e.credential_id,"urn:w:child");
    assert.equal(e.root_credential_id,"urn:w:operational");
-   assert.equal(e.issuer_id,"did:thesis:orchestrator");
+   assert.equal(e.issuer_id,"did:example:orchestrator");
    assert.equal(e.write_batch_id,batch.batch_id);
    assert.equal(e.plan_task_id,"task-ws");
   }

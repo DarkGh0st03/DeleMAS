@@ -41,7 +41,7 @@ class Scripted extends BaseLlm {
  }
  connect():never {throw Error('No live inference');}
 }
-function planner(model:Scripted,extra={}){return new TrustedAdkReadOnlyPlanner({...cfg,planId:'internal-planning-session',model,agents:{backend:{did:'did:thesis:backend',card_ref:'trusted:backend'},frontend:{did:'did:thesis:frontend',card_ref:'trusted:frontend'},test:{did:'did:thesis:test',card_ref:'trusted:test'}},readPort:{async invoke(){return {provider:'gitea',performed:true,tool:'read_file',branch:'main',path:snapshot.files[0],revision:snapshot.base_revision,content:'export const suspended=false;'};}},...extra});}
+function planner(model:Scripted,extra={}){return new TrustedAdkReadOnlyPlanner({...cfg,planId:'internal-planning-session',model,agents:{backend:{did:'did:example:backend',card_ref:'trusted:backend'},frontend:{did:'did:example:frontend',card_ref:'trusted:frontend'},test:{did:'did:example:test',card_ref:'trusted:test'}},readPort:{async invoke(){return {provider:'gitea',performed:true,tool:'read_file',branch:'main',path:snapshot.files[0],revision:snapshot.base_revision,content:'export const suspended=false;'};}},...extra});}
 test('actual ADK read-only runner emits permission-only proposal with verified source',async()=>{
  const model=new Scripted(),p=planner(model),r=await p.proposeAuthority();
  assert.equal(r.status,'unapproved_authority_proposal');

@@ -135,7 +135,7 @@ test("verified Agent Card capability subset stays scoped to the declared role",a
   if(role==="backend")card.capabilities.extensions[0]!.params.taskCapabilities=["read_file"];
   return Response.json(card);
  }});
- assert.deepEqual(profiles.backend,{did:"did:thesis:backend-agent",capabilities:["read_file"]});
+ assert.deepEqual(profiles.backend,{did:"did:example:backend-agent",capabilities:["read_file"]});
  assert.equal(profiles.frontend.capabilities.includes("run_tests"),false);
  assert.equal(profiles.test.capabilities.includes("run_tests"),true);
  assert.equal(Object.isFrozen(profiles.backend.capabilities),true);
@@ -240,7 +240,7 @@ test("provisioned additional role requires its exact DID, Card skill and capabil
   backend:"http://127.0.0.1:61021",frontend:"http://127.0.0.1:61022",
   test:"http://127.0.0.1:61023",invoice:"http://127.0.0.1:61024"
  };
- const pin={did:"did:thesis:invoice-agent",name:"Invoice Engineering Specialist",
+ const pin={did:"did:example:invoice-agent",name:"Invoice Engineering Specialist",
   skillId:"invoice-engineering",capabilities:["read_file","update_file"]};
  const pins={invoice:pin};
  let fetchCount=0;
@@ -272,7 +272,7 @@ test("provisioned additional role requires its exact DID, Card skill and capabil
  assert.equal(Object.isFrozen(verified.invoice.capabilities),true);
  // A forged additional role cannot reuse an already trusted signer DID.
  await assert.rejects(assertTrustedApprovedA2AStartup({
-  endpoints,additionalRolePins:{invoice:{...pin,did:"did:thesis:backend-agent"}},
+  endpoints,additionalRolePins:{invoice:{...pin,did:"did:example:backend-agent"}},
   fetchFn:async raw=>{
    const entry=Object.entries(endpoints).find(([,url])=>
     String(raw)===url+"/.well-known/agent-card.json");
@@ -282,7 +282,7 @@ test("provisioned additional role requires its exact DID, Card skill and capabil
     role==="invoice"?"backend":role as typeof ROLES[number],base);
    if(role==="invoice"){
     card.name=pin.name;card.skills[0]!.id=pin.skillId;
-    card.capabilities.extensions![0]!.params!.agentDid="did:thesis:backend-agent";
+    card.capabilities.extensions![0]!.params!.agentDid="did:example:backend-agent";
     card.capabilities.extensions![0]!.params!.taskCapabilities=["read_file"];
    }
    return Response.json(card);
@@ -290,7 +290,7 @@ test("provisioned additional role requires its exact DID, Card skill and capabil
  }),/pinned localhost role-card verification denied/u);
  for(const mutate of [
   (card:ReturnType<typeof createSpecializedAgentCard>)=>{
-   card.capabilities.extensions![0]!.params!.agentDid="did:thesis:attacker";
+   card.capabilities.extensions![0]!.params!.agentDid="did:example:attacker";
   },
   (card:ReturnType<typeof createSpecializedAgentCard>)=>{
    card.capabilities.extensions![0]!.params!.taskCapabilities=["read_file","run_tests"];
@@ -315,7 +315,7 @@ test("reject extra-role spoofing, missing or overprivileged trusted pins before 
   backend:"http://127.0.0.1:61021",frontend:"http://127.0.0.1:61022",
   test:"http://127.0.0.1:61023",invoice:"http://127.0.0.1:61024"
  };
- const good={did:"did:thesis:invoice-agent",name:"Invoice Specialist",
+ const good={did:"did:example:invoice-agent",name:"Invoice Specialist",
   skillId:"invoice-engineering",capabilities:["read_file","update_file"]};
  let gets=0;
  const forbidden=async()=>{gets++;throw Error("no HTTP expected");};
@@ -339,7 +339,7 @@ test("reject extra-role spoofing, missing or overprivileged trusted pins before 
 
 test("Owner-provisioned fourth synthetic A2A HTTP server publishes only its pinned read Card",async()=>{
  await withRealRoles(async({endpoints})=>{
-  const pin={did:"did:thesis:reviewer-agent",name:"Read-Only Reviewer",
+  const pin={did:"did:example:reviewer-agent",name:"Read-Only Reviewer",
    skillId:"source-review",capabilities:["read_file"]};
   const port=Number(new URL(endpoints.backend).port)+4;
   const reviewer=await startSpecializedAgentServer({
@@ -360,7 +360,7 @@ test("Owner-provisioned fourth synthetic A2A HTTP server publishes only its pinn
    // An Agent Card alone is not registration; the owner pin must match.
    await assert.rejects(assertTrustedApprovedA2AStartup({
     endpoints:{...endpoints,reviewer:reviewer.baseUrl},
-    additionalRolePins:{reviewer:{...pin,did:"did:thesis:forged"}}
+    additionalRolePins:{reviewer:{...pin,did:"did:example:forged"}}
    }),/pinned localhost role-card verification denied/u);
    await assert.rejects(assertTrustedApprovedA2AStartup({
     endpoints:{...endpoints,reviewer:reviewer.baseUrl},
