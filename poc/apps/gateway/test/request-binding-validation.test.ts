@@ -1,5 +1,5 @@
 /**
- * Request binding and replay validation (docs/SECURITY_PROPERTY_VALIDATION.md).
+ * Request binding and replay regressions (docs/VALIDATION.md, section 2).
  *
  * The holder signature covers holder, audience, challenge, disclosed
  * permissions and credential (Rust: delegation_verifier.rs rejects a wrong
