@@ -1,5 +1,9 @@
 use crate::delegation::accumulator::accumulator_utils::AccumulatorUtils;
 use ark_ec::pairing::Pairing;
+use ark_ec::{AffineRepr, CurveGroup};
+use ark_ff::{UniformRand, Zero};
+use ark_std::rand::{CryptoRng, RngCore};
+use zeroize::Zeroize;
 use std::collections::HashSet;
 use std::hash::Hash;
 use vb_accumulator::persistence::{State, UniversalAccumulatorState};
@@ -54,7 +58,10 @@ pub struct AccumulatorManager<'sk, E: Pairing> {
 }
 
 impl<'keypair, E: Pairing> AccumulatorManager<'keypair, E> {
-    /// Creates a new AccumulatorManager over the pairing E.
+    /// Creates a new AccumulatorManager over the pairing E, initialized with
+    /// the public generator P (the library's standard initialization, valid
+    /// for a positive accumulator). Delegation Credentials use
+    /// `new_randomized` instead.
     ///
     /// # Arguments
     /// * `secret_key` - Private key used to manage the accumulator.
@@ -73,6 +80,44 @@ impl<'keypair, E: Pairing> AccumulatorManager<'keypair, E> {
             accumulator,
             state,
         }
+    }
+
+    /// Creates a manager whose accumulator starts from a fresh, secret random
+    /// value V0 = r*P, with r sampled uniformly from the non-zero scalars.
+    ///
+    /// The final value is V = prod(y_i + alpha) * r * P. r and V0 are never
+    /// returned or stored; r is zeroized before this function returns. Used
+    /// for every Delegation Credential: with an issuer-authenticated V it
+    /// hides the undisclosed elements and their number from verifiers
+    /// (docs/DELEGATION_CREDENTIAL_MECHANISM.md §7.5), while membership
+    /// soundness relies on q-SDH with respect to the random generator r*P.
+    pub fn new_randomized<R: RngCore + CryptoRng>(
+        secret_key: &'keypair SecretKey<E::ScalarField>,
+        params: &'keypair SetupParams<E>,
+        rng: &mut R,
+    ) -> Result<AccumulatorManager<'keypair, E>, String> {
+        if params.P.is_zero() {
+            return Err(String::from("Accumulator generator is the identity element"));
+        }
+        let mut r = E::ScalarField::rand(rng);
+        while r.is_zero() {
+            r = E::ScalarField::rand(rng);
+        }
+        let initial = (params.P * r).into_affine();
+        r.zeroize();
+        if initial.is_zero() {
+            return Err(String::from("Randomized accumulator initial value is the identity"));
+        }
+        Ok(AccumulatorManager {
+            secret_key,
+            accumulator: PositiveAccumulator::<E::G1Affine>::from_accumulated(initial),
+            state: InMemoryState::new(),
+        })
+    }
+
+    /// Whether the current accumulator value is the identity element.
+    pub fn value_is_identity(&self) -> bool {
+        self.accumulator.value().is_zero()
     }
 
     /// Returns a serialized copy of the internal accumulator state.

@@ -74,6 +74,8 @@ use delegation::delegation::trust::model::identity_status::IdentityStatus;
 use delegation::delegation::trust::resolver::evm_trust_resolver::EvmTrustResolver;
 use delegation::delegation::trust::resolver::trust_resolver_trait::TrustResolverRef;
 use delegation::delegation::verification::delegation_verifier::DelegationVerifier;
+use delegation::delegation::verification::crypto_timings::{CryptoTimings, CryptoTimingsRef};
+use delegation::delegation::trust::material::verification_scoped_keys::VerificationScopedKeyProvider;
 use delegation::delegation::verification::depth_policy::DelegationDepthPolicy;
 use delegation::delegation::verification::verifier_trait::Verifier;
 
@@ -269,20 +271,38 @@ impl StatusListCredentialProvider for TimedFiles {
     }
 }
 
+/// Issuer key resolution (`BENCH_KEYS`): `scoped` (default, as in
+/// `verify_real`: a verification-scoped provider reuses a key resolved
+/// earlier in the same verification) or `fresh` (every lookup resolves).
+fn scoped_keys() -> bool {
+    std::env::var("BENCH_KEYS").map(|v| v != "fresh").unwrap_or(true)
+}
+
+struct Built {
+    verifier: DelegationVerifier<Curve>,
+    scoped: Option<Rc<VerificationScopedKeyProvider>>,
+    crypto: CryptoTimingsRef,
+}
+
 /// Mirror of `verify_real`: build every reader for THIS verification.
-fn build_verifier(e: &Env, m: &Rc<Meter>, rpc: &str) -> Result<DelegationVerifier<Curve>, String> {
+fn build_verifier(e: &Env, m: &Rc<Meter>, rpc: &str) -> Result<Built, String> {
     let files = Rc::new(TimedFiles { m: m.clone(), inner: FilePublicArtifactStore::<Curve>::open_read_only(&e.artifacts)? });
     let reader = timed(&m.chain_calls, &m.chain_ns, || {
         EvmRegistryReader::connect(rpc, &e.did_registry, &e.enterprise, &e.issuer_registry, CHAIN_ID)
     })?;
     let chain = Rc::new(TimedChain { m: m.clone(), inner: Rc::new(reader) });
-    let keys: VerificationKeyProviderRef = Rc::new(TimedKeys {
+    let resolving: VerificationKeyProviderRef = Rc::new(TimedKeys {
         m: m.clone(),
         // Same trusted selection as the Gateway: BENCH_DID_RESOLVER_SOCKET/TOKEN
         // select the persistent resolver service; neither keeps the script.
         inner: DidEthrVerificationKeyProvider::new(&e.resolver, rpc, &e.did_registry, CHAIN_ID)
             .with_resolver_service_from_env("BENCH")?,
     });
+    let scoped = scoped_keys().then(|| Rc::new(VerificationScopedKeyProvider::new(resolving.clone())));
+    let keys: VerificationKeyProviderRef = match &scoped {
+        Some(s) => s.clone(),
+        None => resolving,
+    };
     let trust_chain: Rc<dyn TrustChainReader> = chain.clone();
     let acc: AccumulatorMaterialProviderRef<Curve> = files.clone();
     let trust: TrustResolverRef<Curve> = Rc::new(EvmTrustResolver::new(trust_chain, acc, keys.clone()));
@@ -291,7 +311,11 @@ fn build_verifier(e: &Env, m: &Rc<Meter>, rpc: &str) -> Result<DelegationVerifie
     let status_chain: Rc<dyn StatusListAnchorReader> = chain;
     let status: StatusListResolverRef = Rc::new(EvmAnchoredStatusListResolver::new(authenticated, status_chain));
     // Mandatory PoC-shaped depth policy, as in verify_real.
-    Ok(DelegationVerifier::<Curve>::new(trust, status)?.with_depth_policy(poc_depth_policy()?))
+    let crypto: CryptoTimingsRef = Rc::new(std::cell::RefCell::new(CryptoTimings::default()));
+    let verifier = DelegationVerifier::<Curve>::new(trust, status)?
+        .with_depth_policy(poc_depth_policy()?)
+        .with_crypto_timings(crypto.clone());
+    Ok(Built { verifier, scoped, crypto })
 }
 
 /// PoC-shaped depth policy (Orchestrator 0, specialist 1, max 1, unlisted denied).
@@ -503,6 +527,10 @@ struct Obs {
     did_ns: u128,
     file_calls: u64,
     file_ns: u128,
+    keys_reused: u64,
+    commitment_ns: u128,
+    issuer_signature_ns: u128,
+    witnesses_ns: u128,
     rpc: RpcStats,
     ok: bool,
     error: String,
@@ -510,13 +538,22 @@ struct Obs {
 
 fn verify_one(w: &World, presenter: &str, required: Vec<Permission>, challenge: &str, vp: String, rpc: &str, o: &mut Obs) -> Result<(), String> {
     let m = Rc::new(Meter::default());
+    let mut crypto = CryptoTimings::default();
+    let mut reused = 0;
     let t = Instant::now();
     let result = (|| {
         let ctx = AuthorizationContext::new_multiple(presenter.into(), AUDIENCE.into(), challenge.into(), required)?;
-        let verifier = build_verifier(&w.env, &m, rpc)?;
-        verifier.verify_verifiable_presentation(ctx, vp)
+        let built = build_verifier(&w.env, &m, rpc)?;
+        let r = built.verifier.verify_verifiable_presentation(ctx, vp);
+        crypto = *built.crypto.borrow();
+        reused = built.scoped.as_ref().map(|s| s.reused()).unwrap_or(0);
+        r
     })();
     o.verify_ns += t.elapsed().as_nanos();
+    o.keys_reused += reused;
+    o.commitment_ns += crypto.commitment_reconstruction.ns;
+    o.issuer_signature_ns += crypto.issuer_signature.ns;
+    o.witnesses_ns += crypto.accumulator_witnesses.ns;
     o.chain_calls += m.chain_calls.get();
     o.chain_ns += m.chain_ns.get();
     o.did_calls += m.did_calls.get();
@@ -577,7 +614,7 @@ fn main() -> Result<(), String> {
     let configs = [Config::Root, Config::Child, Config::ChildDirScope];
 
     let mut pos = File::create(out.join("positive.csv")).map_err(|e| e.to_string())?;
-    writeln!(pos, "config,mode,k,rep,path,n_vps,gen_us,verify_us,total_us,vp_bytes,chain_calls,chain_ms,did_resolutions,did_ms,file_reads,file_ms,rpc_requests,rpc_calls,rpc_eth_call,rpc_eth_getLogs,rpc_eth_chainId,rpc_other,rpc_upstream_ms,ok,error").unwrap();
+    writeln!(pos, "config,mode,k,rep,path,n_vps,gen_us,verify_us,total_us,vp_bytes,chain_calls,chain_ms,did_resolutions,did_ms,file_reads,file_ms,rpc_requests,rpc_calls,rpc_eth_call,rpc_eth_getLogs,rpc_eth_chainId,rpc_other,rpc_upstream_ms,ok,error,key_mode,keys_reused,c_commitment_us,c_issuer_signature_us,c_witnesses_us").unwrap();
     let rpc_proxy = w.env.rpc.clone();
     let rpc_direct = w.env.rpc_direct.clone();
     let mut rng = Rng(seed);
@@ -593,12 +630,14 @@ fn main() -> Result<(), String> {
 
     let write = |pos: &mut File, c: Config, multi: bool, k: usize, rep: usize, path: &str, o: &Obs| {
         let r = &o.rpc;
-        writeln!(pos, "{},{},{},{},{},{},{:.1},{:.1},{:.1},{},{},{:.3},{},{:.3},{},{:.3},{},{},{},{},{},{},{:.3},{},{}",
+        writeln!(pos, "{},{},{},{},{},{},{:.1},{:.1},{:.1},{},{},{:.3},{},{:.3},{},{:.3},{},{},{},{},{},{},{:.3},{},{},{},{},{:.1},{:.1},{:.1}",
             c.name(), if multi { "multi" } else { "single" }, k, rep, path, o.n_vps,
             o.gen_ns as f64 / 1e3, o.verify_ns as f64 / 1e3, (o.gen_ns + o.verify_ns) as f64 / 1e3, o.vp_bytes,
             o.chain_calls, o.chain_ns as f64 / 1e6, o.did_calls, o.did_ns as f64 / 1e6, o.file_calls, o.file_ns as f64 / 1e6,
             r.requests, r.calls, r.eth_call, r.eth_get_logs, r.eth_chain_id, r.other, r.upstream_ms,
-            o.ok, o.error.replace([',', '\n', '"'], " ").chars().take(160).collect::<String>()).unwrap();
+            o.ok, o.error.replace([',', '\n', '"'], " ").chars().take(160).collect::<String>(),
+            if scoped_keys() { "scoped" } else { "fresh" }, o.keys_reused,
+            o.commitment_ns as f64 / 1e3, o.issuer_signature_ns as f64 / 1e3, o.witnesses_ns as f64 / 1e3).unwrap();
     };
 
     // Main LATENCY campaign: direct to Anvil (no proxy in the path), all 3 configs
@@ -658,6 +697,7 @@ fn main() -> Result<(), String> {
     let meta = json!({"phase": "1b", "ks": ks, "reps": reps, "warmup": warmup, "proxy_reps": proxy_reps, "latency_path": "direct", "count_path": "proxy",
         "negative_reps": neg_reps, "negative_k": k, "seed": seed, "n_permissions_in_credential": n_permissions(), "did_resolver": if std::env::var("BENCH_DID_RESOLVER_SOCKET").is_ok() { "persistent" } else { "process" },
         "verifier": "rebuilt per verification like services/delemas-core-node verify_real",
+        "key_mode": if scoped_keys() { "scoped" } else { "fresh" },
         "elapsed_s": started.elapsed().as_secs_f64()});
     std::fs::write(out.join("run-meta.json"), serde_json::to_string_pretty(&meta).unwrap()).map_err(|e| e.to_string())?;
     let _ = &w.orchestrator;

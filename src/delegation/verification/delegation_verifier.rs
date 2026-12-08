@@ -1,27 +1,43 @@
-use crate::delegation::accumulator::accumulator_utils::AccumulatorUtils;
+use crate::delegation::accumulator::accumulator_utils::{
+    metadata_element, permission_element, MAX_PERMISSIONS_PER_CREDENTIAL,
+};
 use crate::delegation::accumulator::accumulator_verifier::AccumulatorVerifier;
 use crate::delegation::authorization::authorization_context::AuthorizationContext;
 use crate::delegation::authorization::permission::Permission;
 use crate::delegation::authorization::verified_delegation::VerifiedDelegation;
 use crate::delegation::credentials::delegation::delegation_credential::DelegationCredential;
 use crate::delegation::credentials::delegation::delegation_evidence_trait::DelegationEvidence;
+use crate::delegation::credentials::delegation::issuer_commitment::{
+    evidence_commitment, parent_digest, verify_commitment, ParentDigest,
+};
 use crate::delegation::credentials::generic::verifiable_presentation::VerifiablePresentation;
 use crate::delegation::status::model::bitstring_status_list_entry::BitstringStatusListEntry;
 use crate::delegation::status::model::status_purpose::StatusPurpose;
 use crate::delegation::status::resolver::status_list_resolver_trait::StatusListResolverRef;
 use crate::delegation::trust::resolver::trust_resolver_trait::TrustResolverRef;
+use crate::delegation::verification::crypto_timings::{CryptoComponent, CryptoTimingsRef};
 use crate::delegation::verification::depth_policy::DelegationDepthPolicy;
 use crate::delegation::verification::timing::verify_timings;
 use crate::delegation::verification::verifier_trait::Verifier;
 use ark_ec::pairing::Pairing;
 use std::str::FromStr;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use vb_accumulator::prelude::PositiveAccumulator;
+
+/// One piece of delegation evidence prepared for verification: its
+/// canonical issuer-commitment message and parsed accumulator value.
+struct PreparedEvidence<E: Pairing> {
+    commitment: Vec<u8>,
+    value: PositiveAccumulator<E::G1Affine>,
+}
 
 pub struct DelegationVerifier<E: Pairing> {
     trust_resolver: TrustResolverRef<E>,
     status_list_resolver: StatusListResolverRef,
     /// Trusted verifier configuration; unrestricted unless configured.
     depth_policy: DelegationDepthPolicy,
+    /// Optional measurement sink (no effect on the result).
+    crypto_timings: Option<CryptoTimingsRef>,
 }
 
 impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
@@ -44,6 +60,7 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
             trust_resolver,
             status_list_resolver,
             depth_policy: DelegationDepthPolicy::unrestricted(),
+            crypto_timings: None,
         })
     }
 
@@ -133,15 +150,42 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
         // from the credential), evaluated on the PRESENTED chain length
         // before the chain is verified: a violation can only reject. The
         // request is accepted only if every presented ancestor then passes the
-        // checks below, so an accepted depth is that of a fully verified chain
-        // to a trust anchor (not necessarily the issuance chain: credentials
-        // carry no cryptographic parent reference).
+        // checks below; because every issuer signature binds the digest of
+        // its parent's signed commitment, the accepted chain is the issuance
+        // chain of the presented credential, and the accepted depth is its
+        // issuance depth.
         self.depth_policy.check(presenter_id, hierarchy.len())?;
+
+        // Issuer commitments, root first: each entry's message binds the
+        // digest of its parent's message, so the presented ancestors must be
+        // exactly the credentials each issuer delegated from. Values are
+        // parsed strictly (canonical, non-identity) once and reused below.
+        let t_prepare = Instant::now();
+        let mut prepared: Vec<PreparedEvidence<E>> = Vec::with_capacity(hierarchy.len());
+        let mut parent: Option<ParentDigest> = None;
+        for entry in hierarchy {
+            let (commitment, value) = evidence_commitment::<E, _>(
+                entry.id(),
+                entry.credential_id(),
+                entry,
+                parent.as_ref(),
+            )?;
+            parent = Some(parent_digest(&commitment));
+            prepared.push(PreparedEvidence { commitment, value });
+        }
+        let (leaf_commitment, leaf_value) =
+            evidence_commitment::<E, _>(vp.issuer(), vp.id(), dc, parent.as_ref())?;
+        let leaf = PreparedEvidence {
+            commitment: leaf_commitment,
+            value: leaf_value,
+        };
+        self.record(|t| &mut t.commitment_reconstruction, t_prepare);
+
         let mut previous: &String;
         let mut current: &String = vp.issuer();
         // !!! It's in reverse order !!!
         let mut descendant_permissions = &permissions;
-        for delegator in hierarchy.iter().rev() {
+        for (delegator, evidence) in hierarchy.iter().zip(prepared).rev() {
             let ancestor_permissions = delegator.permissions_for_verification(&permissions);
             if ancestor_permissions.len() != descendant_permissions.len()
                 || !ancestor_permissions
@@ -162,6 +206,7 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
             // Verify the delegation credential
             self.verify_delegation(
                 delegator,
+                evidence,
                 delegator.id(),
                 delegator.credential_id(),
                 delegator.credential_status(),
@@ -176,6 +221,7 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
         })?;
         self.verify_delegation(
             dc,
+            leaf,
             vp.issuer(),
             vp.id(),
             credential_status,
@@ -234,10 +280,27 @@ impl<E: Pairing> DelegationVerifier<E> {
         &self.depth_policy
     }
 
+    /// Attach a measurement sink for the cryptographic checks (optional; it
+    /// never changes the verification result).
+    pub fn with_crypto_timings(mut self, sink: CryptoTimingsRef) -> Self {
+        self.crypto_timings = Some(sink);
+        self
+    }
+
+    fn record(&self, pick: fn(&mut crate::delegation::verification::crypto_timings::CryptoTimings) -> &mut CryptoComponent, start: Instant) {
+        if let Some(sink) = &self.crypto_timings {
+            let mut t = sink.borrow_mut();
+            let c = pick(&mut t);
+            c.calls += 1;
+            c.ns += start.elapsed().as_nanos();
+        }
+    }
+
     /// Private function useful to verify an DelegationCredential.
     fn verify_delegation<D: DelegationEvidence>(
         &self,
         delegation: &D,
+        evidence: PreparedEvidence<E>,
         issuer: &String,
         credential_id: &String,
         credential_status: &BitstringStatusListEntry,
@@ -246,6 +309,11 @@ impl<E: Pairing> DelegationVerifier<E> {
     ) -> Result<(), String> {
         // First, verify that timing constraints are indeed respected
         verify_timings(now_ns, delegation.iat(), delegation.exp())?;
+        if permissions.len() > MAX_PERMISSIONS_PER_CREDENTIAL {
+            return Err(format!(
+                "Delegation evidence discloses more than {MAX_PERMISSIONS_PER_CREDENTIAL} permissions"
+            ));
+        }
 
         // Resolve the exact historical accumulator public-material version bound into
         // this delegation at issuance time.
@@ -253,31 +321,39 @@ impl<E: Pairing> DelegationVerifier<E> {
             .trust_resolver
             .get_accumulator_data_at_version(issuer, delegation.issuer_material_version())?;
 
-        // Clone the accumulator value and all the witnesses from the delegation credential
-        let accumulator_value = delegation.accumulator_value();
+        // Issuer authentication of the accumulator commitment, with the
+        // issuer's current DID assertion key (identity must be active). Checked
+        // before any pairing: a forged or unsigned value is rejected cheaply.
+        let t_key = Instant::now();
+        let issuer_key = self.trust_resolver.get_verification_key(issuer)?;
+        self.record(|t| &mut t.issuer_key_lookup, t_key);
+        let t_sig = Instant::now();
+        verify_commitment(&issuer_key, &evidence.commitment, delegation.issuer_signature())?;
+        self.record(|t| &mut t.issuer_signature, t_sig);
+
         let metadata_witness = delegation.metadata_witness();
-        let metadata = AccumulatorUtils::<E>::map_metadata_to_string(vec![
-            credential_id.clone(),
-            delegation.delegatee_id().clone(),
-            delegation.iat().clone(),
-            delegation.exp().clone(),
-            delegation.issuer_material_version().to_string(),
-            credential_status.canonical_value(),
-        ]);
+        let metadata = metadata_element(
+            credential_id,
+            delegation.delegatee_id(),
+            delegation.iat(),
+            delegation.exp(),
+            delegation.issuer_material_version(),
+            &credential_status.canonical_value(),
+        );
         let permission_witnesses = delegation.permission_witnesses();
         let permission_values = permissions
             .iter()
-            .map(Permission::canonical_value)
+            .map(|p| permission_element(&p.canonical_value()))
             .collect::<Vec<String>>();
 
-        // Verify both metadata and permission witnesses
-        let delegator_av = AccumulatorVerifier::new(
-            accumulator_value.clone(),
-            entry.public_key,
-            entry.setup_params,
-        )?;
+        // Verify both metadata and permission witnesses against the
+        // authenticated value (identity elements are rejected).
+        let t_acc = Instant::now();
+        let delegator_av =
+            AccumulatorVerifier::from_value(evidence.value, entry.public_key, entry.setup_params)?;
         delegator_av.verify_accumulator_witness(metadata_witness, &metadata)?;
         delegator_av.verify_accumulator_witnesses(permission_witnesses, &permission_values)?;
+        self.record(|t| &mut t.accumulator_witnesses, t_acc);
 
         // Resolve status only after the status reference has been authenticated by the
         // accumulator metadata witness.
@@ -562,6 +638,11 @@ mod tests {
         public_material.insert_verification_key(
             holder_id.clone(),
             source_registry.get_verification_key(&holder_id)?,
+        )?;
+        // The issuer's key authenticates its accumulator commitment.
+        public_material.insert_verification_key(
+            root_id.clone(),
+            source_registry.get_verification_key(&root_id)?,
         )?;
         let accumulator_material: AccumulatorMaterialProviderRef<Curve> = public_material.clone();
         let verification_keys: VerificationKeyProviderRef = public_material;
@@ -2034,4 +2115,7 @@ mod tests {
         assert!(child[0].verify_single(policy).is_err());
         Ok(())
     }
+
+    mod issuer_commitment_security;
+    mod disclosure_validation;
 }

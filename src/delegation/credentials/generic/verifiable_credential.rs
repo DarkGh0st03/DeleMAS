@@ -168,6 +168,7 @@ mod tests {
     "credentialSubject": {
         "sub": "https://vc.example/delegators/d1",
         "av": "av_d1",
+        "ias": "sig_d1",
         "iat": "0000000001",
         "exp": "1000000000",
         "imv": 1,
@@ -188,6 +189,7 @@ mod tests {
     "credentialSubject": {
         "sub": "https://vc.example/delegators/d2",
         "av": "av_d2",
+        "ias": "sig_d2",
         "iat": "0000000002",
         "exp": "1000000000",
         "imv": 1,
@@ -209,6 +211,7 @@ mod tests {
                 "exp": "1000000000",
                 "imv": 1,
                 "av": "av_d1",
+                "ias": "sig_d1",
                 "mw": "w_metadata_d1",
                 "pw": [ "w0d1", "w1d1" ]
             }
@@ -226,6 +229,7 @@ mod tests {
     "credentialSubject": {
         "sub": "https://vc.example/delegators/d3",
         "av": "av_d3",
+        "ias": "sig_d3",
         "iat": "0000000003",
         "exp": "1000000000",
         "imv": 1,
@@ -247,6 +251,7 @@ mod tests {
                 "exp": "1000000000",
                 "imv": 1,
                 "av": "av_d1",
+                "ias": "sig_d1",
                 "mw": "w_metadata_d1",
                 "pw": [ "w0d1", "w1d1" ]
             },
@@ -264,6 +269,7 @@ mod tests {
                 "exp": "1000000000",
                 "imv": 1,
                 "av": "av_d2",
+                "ias": "sig_d2",
                 "mw": "w_metadata_d2",
                 "pw": [ "w0d2", "w1d2" ]
             }
@@ -281,6 +287,7 @@ mod tests {
     "credentialSubject": {
         "sub": "https://vc.example/delegators/d4",
         "av": "av_d4",
+        "ias": "sig_d4",
         "iat": "0000000004",
         "exp": "1000000000",
         "imv": 1,
@@ -302,6 +309,7 @@ mod tests {
                 "exp": "1000000000",
                 "imv": 1,
                 "av": "av_d1",
+                "ias": "sig_d1",
                 "mw": "w_metadata_d1",
                 "pw": [ "w0d1" ]
             },
@@ -319,6 +327,7 @@ mod tests {
                 "exp": "1000000000",
                 "imv": 1,
                 "av": "av_d2",
+                "ias": "sig_d2",
                 "mw": "w_metadata_d2",
                 "pw": [ "w0d2" ]
             },
@@ -336,6 +345,7 @@ mod tests {
                 "exp": "1000000000",
                 "imv": 1,
                 "av": "av_d3",
+                "ias": "sig_d3",
                 "mw": "w_metadata_d3",
                 "pw": [ "w0d3" ]
             }

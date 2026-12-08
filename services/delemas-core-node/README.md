@@ -58,7 +58,11 @@ Rust trust and status resolvers, and checks:
 1. Signed VP against the current DID assertion key;
 2. Presenter/audience/challenge and required permission(s);
    and the delegation depth against the trusted depth policy;
-3. Delegation witnesses and EVM-trusted issuer identity/accumulator data;
+3. For every credential of the chain: the issuer's signature over its
+   accumulator commitment (recursive parent binding), the delegation
+   witnesses, and EVM-trusted issuer identity/accumulator data; the issuer
+   key resolved in this verification is reused for that issuer's Status
+   List (no cache across verifications);
 4. Signed Status List JWT and its **current** EVM commitment.
 
 Failed, missing, expired or stale data cause denial. The Gateway retains

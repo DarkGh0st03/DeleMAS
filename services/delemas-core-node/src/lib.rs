@@ -19,6 +19,8 @@ use delegation::delegation::trust::evm::trust_chain_reader::TrustChainReader;
 use delegation::delegation::trust::material::accumulator_material_provider::AccumulatorMaterialProviderRef;
 use delegation::delegation::trust::material::did_ethr_verification_key_provider::DidEthrVerificationKeyProvider;
 use delegation::delegation::trust::material::verification_key_provider::VerificationKeyProviderRef;
+use delegation::delegation::trust::material::verification_scoped_keys::VerificationScopedKeyProvider;
+use delegation::delegation::verification::crypto_timings::CryptoTimings;
 use delegation::delegation::trust::resolver::evm_trust_resolver::EvmTrustResolver;
 use delegation::delegation::trust::resolver::trust_resolver_trait::TrustResolverRef;
 use delegation::delegation::verification::delegation_verifier::DelegationVerifier;
@@ -192,10 +194,16 @@ fn verify_inner(
         Some(t) => Rc::new(timing::TimedMaterial(public_artifacts.clone(), t.clone())),
         None => public_artifacts.clone(),
     };
-    let keys: VerificationKeyProviderRef = match timings {
+    let resolving_keys: VerificationKeyProviderRef = match timings {
         Some(t) => Rc::new(timing::TimedKeys(did_keys.clone(), t.clone())),
         None => did_keys.clone(),
     };
+    // Verification-scoped key reuse: created here, dropped when this
+    // verification returns (every reader is built per verification). The
+    // issuer key that authenticates an accumulator commitment is reused for
+    // that issuer's Status List JWT within the same verification.
+    let scoped_keys = Rc::new(VerificationScopedKeyProvider::new(resolving_keys));
+    let keys: VerificationKeyProviderRef = scoped_keys.clone();
     let trust: TrustResolverRef<Bn254> = Rc::new(EvmTrustResolver::new(
         trust_chain,
         accumulator,
@@ -218,8 +226,19 @@ fn verify_inner(
         status_chain,
     ));
 
-    let verifier = DelegationVerifier::<Bn254>::new(trust, status)?.with_depth_policy(depth_policy);
-    let verified = verifier.verify_verifiable_presentation(context, signed_vp.to_owned())?;
+    let crypto = timings.map(|_| Rc::new(RefCell::new(CryptoTimings::default())));
+    let mut verifier =
+        DelegationVerifier::<Bn254>::new(trust, status)?.with_depth_policy(depth_policy);
+    if let Some(sink) = &crypto {
+        verifier = verifier.with_crypto_timings(sink.clone());
+    }
+    let result = verifier.verify_verifiable_presentation(context, signed_vp.to_owned());
+    if let (Some(t), Some(sink)) = (timings, &crypto) {
+        let mut all = t.borrow_mut();
+        all.crypto = *sink.borrow();
+        all.keys_reused = scoped_keys.reused();
+    }
+    let verified = result?;
 
     // Return expiration in decimal string form to preserve the u128 value
     // across the JavaScript Number precision boundary.

@@ -13,6 +13,11 @@
 //!   status_list_fetch     StatusListCredentialProvider source (artifact files)
 //!   status_anchor         StatusListAnchorReader (EVM status anchors)
 //! setup_us is reading the configuration and opening the readers (per call).
+//! `crypto` reports CPU checks inside the library (commitment reconstruction,
+//! issuer signatures, accumulator witnesses) and `issuer_key_lookup`, which is
+//! NESTED: it contains did_resolution/trust_registry calls already counted
+//! above and must not be added to them. `keys_reused` counts key lookups
+//! served by the verification-scoped provider (no new resolution).
 //! The rest of the verification (parsing, JWT/EdDSA signatures, accumulator
 //! pairings, attenuation, status-bit lookup) is reported as `residual`.
 use ark_bn254::Bn254;
@@ -43,6 +48,8 @@ pub struct Component {
 
 #[derive(Default)]
 pub struct Timings {
+    pub crypto: delegation::delegation::verification::crypto_timings::CryptoTimings,
+    pub keys_reused: u64,
     pub did_resolution: Component,
     pub trust_registry: Component,
     pub accumulator_material: Component,
@@ -114,12 +121,17 @@ impl StatusListCredentialProvider for TimedStatusSource {
 /// One JSON line; `ok` is the verification outcome, times in microseconds.
 pub fn emit(t: &Timings, total_ns: u128, setup_ns: u128, permissions: usize, ok: bool) {
     let c = |x: &Component| format!("{{\"calls\":{},\"us\":{:.1}}}", x.calls, x.ns as f64 / 1000.0);
+    let k = |x: &delegation::delegation::verification::crypto_timings::CryptoComponent| {
+        format!("{{\"calls\":{},\"us\":{:.1}}}", x.calls, x.ns as f64 / 1000.0)
+    };
     let io = t.did_resolution.ns + t.trust_registry.ns + t.accumulator_material.ns
         + t.status_list_fetch.ns + t.status_anchor.ns;
     eprintln!(
-        "{{\"event\":\"vc_verification_timing\",\"ok\":{},\"permissions\":{},\"total_us\":{:.1},\"setup_us\":{:.1},\"did_resolution\":{},\"trust_registry\":{},\"accumulator_material\":{},\"status_list_fetch\":{},\"status_anchor\":{},\"residual_us\":{:.1}}}",
+        "{{\"event\":\"vc_verification_timing\",\"ok\":{},\"permissions\":{},\"total_us\":{:.1},\"setup_us\":{:.1},\"did_resolution\":{},\"trust_registry\":{},\"accumulator_material\":{},\"status_list_fetch\":{},\"status_anchor\":{},\"residual_us\":{:.1},\"keys_reused\":{},\"crypto\":{{\"commitment_reconstruction\":{},\"issuer_signature\":{},\"accumulator_witnesses\":{},\"issuer_key_lookup_nested\":{}}}}}",
         ok, permissions, total_ns as f64 / 1000.0, setup_ns as f64 / 1000.0, c(&t.did_resolution), c(&t.trust_registry),
         c(&t.accumulator_material), c(&t.status_list_fetch), c(&t.status_anchor),
-        total_ns.saturating_sub(io + setup_ns) as f64 / 1000.0
+        total_ns.saturating_sub(io + setup_ns) as f64 / 1000.0,
+        t.keys_reused, k(&t.crypto.commitment_reconstruction), k(&t.crypto.issuer_signature),
+        k(&t.crypto.accumulator_witnesses), k(&t.crypto.issuer_key_lookup)
     );
 }

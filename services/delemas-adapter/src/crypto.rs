@@ -432,6 +432,7 @@ impl CryptoRuntime {
                 ("credential_generation_ms", t_status, std::time::Instant::now()),
             ],
         );
+        record_issuance_timing("issue_root", issuer.last_issuance_timings(), &credential);
 
         self.credentials
             .insert(request.credential_id, credential.clone());
@@ -503,6 +504,7 @@ impl CryptoRuntime {
             request.permissions,
             Some(parent),
         )?;
+        record_issuance_timing("issue_child", issuer.last_issuance_timings(), &credential);
 
         self.credentials
             .insert(request.credential_id, credential.clone());
@@ -2340,6 +2342,127 @@ mod tests {
             "differs from the depth 0 required",
         );
     }
+
+    // ---- Revocation of Child and Root as seen by specialist presentations ----
+
+    fn issue_backend_child(
+        runtime: &mut CryptoRuntime,
+        registry: &CallerRegistry,
+        id: &str,
+        index: u64,
+    ) {
+        let orchestrator = registry.record_for_role(CallerRole::Orchestrator).unwrap();
+        runtime
+            .issue_child(
+                orchestrator,
+                registry,
+                IssueChildRequest {
+                    parent_credential_id: String::from("urn:credential:root"),
+                    credential_id: String::from(id),
+                    delegatee: CallerRole::Backend,
+                    valid_from: String::from("2026-10-05T00:00:00Z"),
+                    validity_seconds: 1800,
+                    credential_status: status(index),
+                    permissions: vec![permission(Operation::ReadFile)],
+                },
+            )
+            .unwrap();
+    }
+
+    fn revoke(
+        runtime: &mut CryptoRuntime,
+        registry: &CallerRegistry,
+        by: CallerRole,
+        id: &str,
+    ) -> Result<(), String> {
+        let caller = registry.record_for_role(by).unwrap();
+        runtime
+            .update_credential_status(
+                caller,
+                UpdateCredentialStatusRequest {
+                    credential_id: String::from(id),
+                    status_set: true,
+                },
+            )
+            .map(|_| ())
+    }
+
+    #[test]
+    fn child_and_root_revocation_invalidate_previously_valid_specialist_presentations() {
+        let registry = callers();
+        let mut runtime = CryptoRuntime::new(&registry).unwrap();
+        issue_root(&mut runtime, &registry);
+        issue_backend_child(&mut runtime, &registry, "urn:credential:child-a", 611);
+        issue_backend_child(&mut runtime, &registry, "urn:credential:child-b", 612);
+
+        // Both Children verify before any revocation, on both paths.
+        for id in ["urn:credential:child-a", "urn:credential:child-b"] {
+            let (single, multiple) =
+                present_and_verify(&runtime, &registry, CallerRole::Backend, id);
+            assert_eq!(single.unwrap().hierarchy_depth(), 1);
+            assert_eq!(multiple.unwrap().hierarchy_depth(), 1);
+        }
+
+        // Only the issuer may revoke a Child: neither the Engineer nor the holder.
+        assert!(revoke(
+            &mut runtime,
+            &registry,
+            CallerRole::Engineer,
+            "urn:credential:child-a"
+        )
+        .is_err());
+        assert!(revoke(
+            &mut runtime,
+            &registry,
+            CallerRole::Backend,
+            "urn:credential:child-a"
+        )
+        .is_err());
+
+        // The Orchestrator revokes one Child: that Child is rejected, its
+        // sibling is unaffected.
+        revoke(
+            &mut runtime,
+            &registry,
+            CallerRole::Orchestrator,
+            "urn:credential:child-a",
+        )
+        .unwrap();
+        assert_both_rejected(
+            present_and_verify(
+                &runtime,
+                &registry,
+                CallerRole::Backend,
+                "urn:credential:child-a",
+            ),
+            "revoked",
+        );
+        let (single, multiple) = present_and_verify(
+            &runtime,
+            &registry,
+            CallerRole::Backend,
+            "urn:credential:child-b",
+        );
+        assert!(single.is_ok() && multiple.is_ok());
+
+        // The Engineer revokes the Root: every Child under it is rejected.
+        revoke(
+            &mut runtime,
+            &registry,
+            CallerRole::Engineer,
+            "urn:credential:root",
+        )
+        .unwrap();
+        assert_both_rejected(
+            present_and_verify(
+                &runtime,
+                &registry,
+                CallerRole::Backend,
+                "urn:credential:child-b",
+            ),
+            "revoked",
+        );
+    }
 }
 
 /// Opt-in diagnostic timing (DELEMAS_AUTH_TIMING=1): one JSON line on stderr.
@@ -2352,6 +2475,37 @@ fn record_phase_timing(op: &str, phases: &[(&str, std::time::Instant, std::time:
         value[*name] = serde_json::json!(b.duration_since(*a).as_secs_f64() * 1000.0);
     }
     eprintln!("{value}");
+}
+
+/// Opt-in (DELEMAS_AUTH_TIMING=1): phases of the issuance inside the core
+/// library and the serialized credential size. Durations, counts and sizes
+/// only; never the credential, its value or any scalar.
+fn record_issuance_timing(
+    op: &str,
+    timings: Option<delegation::delegation::issuance::delegation_issuer::IssuanceTimings>,
+    credential: &VerifiableCredential<DelegationCredential>,
+) {
+    if std::env::var("DELEMAS_AUTH_TIMING").as_deref() != Ok("1") {
+        return;
+    }
+    let Some(t) = timings else { return };
+    let ms = |ns: u128| ns as f64 / 1_000_000.0;
+    let bytes = serde_json::to_vec(credential).map(|v| v.len()).unwrap_or(0);
+    eprintln!(
+        "{}",
+        serde_json::json!({
+            "event": "credential_op_timing",
+            "op": format!("{op}_phases"),
+            "randomization_ms": ms(t.randomization_ns),
+            "accumulation_ms": ms(t.accumulation_ns),
+            "witness_generation_ms": ms(t.witness_generation_ns),
+            "parent_binding_ms": ms(t.parent_binding_ns),
+            "commitment_signing_ms": ms(t.commitment_signing_ns),
+            "accumulated_elements": t.accumulated_elements,
+            "hierarchy_depth": credential.credential().hierarchy().len(),
+            "credential_bytes": bytes,
+        })
+    );
 }
 
 fn timed_status_update<T>(update: impl FnOnce() -> Result<T, String>) -> Result<T, String> {

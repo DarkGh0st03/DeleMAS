@@ -1,5 +1,6 @@
 use crate::delegation::accumulator::accumulator_utils::AccumulatorUtils;
 use ark_ec::pairing::Pairing;
+use ark_ec::AffineRepr;
 #[cfg(feature = "parallel_verification")]
 use std::thread;
 #[cfg(feature = "parallel_verification")]
@@ -32,7 +33,26 @@ impl<E: Pairing> AccumulatorVerifier<E> {
     ) -> Result<Self, String> {
         let accumulator_value: PositiveAccumulator<E::G1Affine> =
             AccumulatorUtils::<E>::deserialize(&accumulator_value)?;
+        Self::from_value(accumulator_value, public_key, params)
+    }
 
+    /// Creates a verifier from an already parsed accumulator value. Rejects
+    /// degenerate inputs: the identity element as accumulator value, as
+    /// accumulator public key or as either generator (points are validated as
+    /// curve and subgroup elements when deserialized).
+    pub fn from_value(
+        accumulator_value: PositiveAccumulator<E::G1Affine>,
+        public_key: PublicKey<E>,
+        params: SetupParams<E>,
+    ) -> Result<Self, String> {
+        if accumulator_value.value().is_zero() {
+            return Err(String::from("Accumulator value is the identity element"));
+        }
+        if public_key.0.is_zero() || params.P.is_zero() || params.P_tilde.is_zero() {
+            return Err(String::from(
+                "Accumulator public material contains the identity element",
+            ));
+        }
         Ok(AccumulatorVerifier {
             accumulator_value,
             public_key,
@@ -50,8 +70,10 @@ impl<E: Pairing> AccumulatorVerifier<E> {
     ) -> Result<(), String> {
         let witness_value: MembershipWitness<E::G1Affine> =
             AccumulatorUtils::<E>::deserialize(&witness)?;
-        let element_value: E::ScalarField =
-            AccumulatorUtils::<E>::convert_string_to_scalar(&element);
+        if witness_value.0.is_zero() {
+            return Err(format!("Witness for element {element} is the identity element"));
+        }
+        let element_value: E::ScalarField = AccumulatorUtils::<E>::element_scalar(element);
 
         match accumulator_value.verify_membership(
             &element_value,
@@ -195,7 +217,7 @@ mod tests {
 
         let scalars = elements
             .iter()
-            .map(AccumulatorUtils::<Bn254>::convert_string_to_scalar)
+            .map(|e| AccumulatorUtils::<Bn254>::element_scalar(e))
             .collect::<Vec<_>>();
 
         manager.add_elements(scalars.clone())?;

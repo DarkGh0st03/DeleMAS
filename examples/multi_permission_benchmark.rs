@@ -18,7 +18,10 @@
 //!
 //! Usage:
 //!   cargo run --release --example multi_permission_benchmark -- \
-//!     --out <dir> [--reps 30] [--warmup 3] [--neg-reps 10] [--ks 1,2,5,10,15,32,64,128]
+//!     --out <dir> [--reps 30] [--warmup 3] [--neg-reps 10] [--issuance-reps 30] [--ks 1,2,5,10,15,32,64,128]
+//!
+//! `MPB_KEYS=scoped` (default, the Gateway's verification-scoped issuer key
+//! reuse) or `MPB_KEYS=fresh` (every key lookup resolves again).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -67,6 +70,8 @@ use delegation::delegation::trust::material::accumulator_material_provider::{
 use delegation::delegation::trust::material::verification_key_provider::{
     VerificationKeyProvider, VerificationKeyProviderRef,
 };
+use delegation::delegation::trust::material::verification_scoped_keys::VerificationScopedKeyProvider;
+use delegation::delegation::verification::crypto_timings::{CryptoTimings, CryptoTimingsRef};
 use delegation::delegation::trust::model::identity_status::IdentityStatus;
 use delegation::delegation::trust::resolver::evm_trust_resolver::EvmTrustResolver;
 use delegation::delegation::trust::resolver::trust_resolver_trait::TrustResolverRef;
@@ -307,7 +312,7 @@ struct Fixture {
     presenter: String,
     vc: VerifiableCredential<DelegationCredential>,
     permissions: Vec<Permission>,
-    verifier: DelegationVerifier<Curve>,
+    material: Rc<CountingMaterial>,
     counters: Rc<Counters>,
     chain: Rc<CountingChain>,
     status_source: Rc<CountingStatusSource>,
@@ -470,28 +475,13 @@ fn build_fixture(config: Config) -> Result<Fixture, String> {
         }
     };
 
-    let trust_chain: Rc<dyn TrustChainReader> = chain.clone();
-    let acc: AccumulatorMaterialProviderRef<Curve> = material.clone();
-    let keys: VerificationKeyProviderRef = material.clone();
-    let trust: TrustResolverRef<Curve> =
-        Rc::new(EvmTrustResolver::<Curve>::new(trust_chain, acc, keys.clone()));
-    let source: StatusListCredentialProviderRef = status_source.clone();
-    let authenticated: StatusListCredentialProviderRef =
-        Rc::new(JwtAuthenticatedStatusListCredentialProvider::new(source, keys));
-    let status_chain: Rc<dyn StatusListAnchorReader> = chain.clone();
-    let status: StatusListResolverRef =
-        Rc::new(EvmAnchoredStatusListResolver::new(authenticated, status_chain));
-    // Same shape as the Gateway's mandatory PoC depth policy: the Orchestrator
-    // presents at depth 0, the specialist at depth 1, nobody else.
-    let verifier = DelegationVerifier::<Curve>::new(trust, status)?.with_depth_policy(poc_depth_policy()?);
-
     Ok(Fixture {
         config,
         holder,
         presenter,
         vc,
         permissions: files,
-        verifier,
+        material,
         counters,
         chain,
         status_source,
@@ -502,9 +492,74 @@ fn build_fixture(config: Config) -> Result<Fixture, String> {
     })
 }
 
+/// Issuer key resolution strategy of the verifier (`MPB_KEYS`):
+/// `scoped` (default, the Gateway's): one verification-scoped provider per
+/// verification, reusing a key resolved earlier in the same verification;
+/// `fresh`: every lookup resolves again (long-lived verifiers).
+fn scoped_keys() -> bool {
+    std::env::var("MPB_KEYS").map(|v| v != "fresh").unwrap_or(true)
+}
+
+/// Built per verification, like the Gateway's native binding; construction
+/// is outside the timed region.
+struct VerifierInstance {
+    verifier: DelegationVerifier<Curve>,
+    scoped: Option<Rc<VerificationScopedKeyProvider>>,
+    crypto: CryptoTimingsRef,
+}
+
+impl Fixture {
+    fn verifier(&self) -> Result<VerifierInstance, String> {
+        let base: VerificationKeyProviderRef = self.material.clone();
+        let scoped = scoped_keys().then(|| Rc::new(VerificationScopedKeyProvider::new(base.clone())));
+        let keys: VerificationKeyProviderRef = match &scoped {
+            Some(s) => s.clone(),
+            None => base,
+        };
+        let trust_chain: Rc<dyn TrustChainReader> = self.chain.clone();
+        let acc: AccumulatorMaterialProviderRef<Curve> = self.material.clone();
+        let trust: TrustResolverRef<Curve> =
+            Rc::new(EvmTrustResolver::<Curve>::new(trust_chain, acc, keys.clone()));
+        let source: StatusListCredentialProviderRef = self.status_source.clone();
+        let authenticated: StatusListCredentialProviderRef =
+            Rc::new(JwtAuthenticatedStatusListCredentialProvider::new(source, keys));
+        let status_chain: Rc<dyn StatusListAnchorReader> = self.chain.clone();
+        let status: StatusListResolverRef =
+            Rc::new(EvmAnchoredStatusListResolver::new(authenticated, status_chain));
+        let crypto: CryptoTimingsRef = Rc::new(RefCell::new(CryptoTimings::default()));
+        // Same shape as the Gateway's mandatory PoC depth policy: the
+        // Orchestrator presents at depth 0, the specialist at depth 1, nobody else.
+        let verifier = DelegationVerifier::<Curve>::new(trust, status)?
+            .with_depth_policy(poc_depth_policy()?)
+            .with_crypto_timings(crypto.clone());
+        Ok(VerifierInstance { verifier, scoped, crypto })
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Measurements
 // ---------------------------------------------------------------------------
+
+/// Cryptographic components of the verifications of one trial (µs, summed).
+#[derive(Default, Clone, Copy)]
+struct CryptoSums {
+    commitment_us: f64,
+    key_lookup_us: f64,
+    issuer_signature_us: f64,
+    witnesses_us: f64,
+    keys_reused: u64,
+}
+
+impl CryptoSums {
+    fn add(&mut self, t: &CryptoTimings, reused: u64) {
+        let us = |ns: u128| ns as f64 / 1000.0;
+        self.commitment_us += us(t.commitment_reconstruction.ns);
+        self.key_lookup_us += us(t.issuer_key_lookup.ns);
+        self.issuer_signature_us += us(t.issuer_signature.ns);
+        self.witnesses_us += us(t.accumulator_witnesses.ns);
+        self.keys_reused += reused;
+    }
+}
 
 struct Trial {
     presentation: Duration,
@@ -512,6 +567,7 @@ struct Trial {
     vp_bytes: usize,
     n_vps: usize,
     counts: CountSnapshot,
+    crypto: CryptoSums,
     ok: bool,
     depth_ok: bool,
 }
@@ -529,6 +585,20 @@ fn present(f: &Fixture, disclosed: Vec<Permission>, challenge: &str) -> Result<(
 }
 
 fn verify(f: &Fixture, required: Vec<Permission>, challenge: &str, vp: String) -> (Result<usize, String>, Duration, CountSnapshot) {
+    let (r, d, c, _) = verify_measured(f, required, challenge, vp);
+    (r, d, c)
+}
+
+fn verify_measured(
+    f: &Fixture,
+    required: Vec<Permission>,
+    challenge: &str,
+    vp: String,
+) -> (Result<usize, String>, Duration, CountSnapshot, CryptoSums) {
+    let instance = match f.verifier() {
+        Ok(i) => i,
+        Err(e) => return (Err(e), Duration::ZERO, CountSnapshot::default(), CryptoSums::default()),
+    };
     f.counters.reset();
     let t = Instant::now();
     let ctx = match AuthorizationContext::new_multiple(
@@ -539,14 +609,16 @@ fn verify(f: &Fixture, required: Vec<Permission>, challenge: &str, vp: String) -
     ) {
         Ok(ctx) => ctx,
         // Rejected before any cryptography (e.g. more than 128 requirements).
-        Err(e) => return (Err(format!("context: {e}")), t.elapsed(), f.counters.snapshot()),
+        Err(e) => return (Err(format!("context: {e}")), t.elapsed(), f.counters.snapshot(), CryptoSums::default()),
     };
     f.counters.reset();
     let t = Instant::now();
-    let result = f.verifier.verify_verifiable_presentation(ctx, vp);
+    let result = instance.verifier.verify_verifiable_presentation(ctx, vp);
     let elapsed = t.elapsed();
     let counts = f.counters.snapshot();
-    (result.map(|v| v.hierarchy_depth()), elapsed, counts)
+    let mut crypto = CryptoSums::default();
+    crypto.add(&instance.crypto.borrow(), instance.scoped.as_ref().map(|s| s.reused()).unwrap_or(0));
+    (result.map(|v| v.hierarchy_depth()), elapsed, counts, crypto)
 }
 
 fn expected_depth(c: Config) -> usize {
@@ -560,6 +632,7 @@ fn trial(f: &Fixture, multi: bool, k: usize, seq: &mut u64) -> Result<Trial, Str
         vp_bytes: 0,
         n_vps: 0,
         counts: CountSnapshot::default(),
+        crypto: CryptoSums::default(),
         ok: true,
         depth_ok: true,
     };
@@ -575,9 +648,14 @@ fn trial(f: &Fixture, multi: bool, k: usize, seq: &mut u64) -> Result<Trial, Str
         t.presentation += g;
         t.vp_bytes += vp.len();
         t.n_vps += 1;
-        let (r, v, c) = verify(f, batch, &challenge, vp);
+        let (r, v, c, crypto) = verify_measured(f, batch, &challenge, vp);
         t.verify += v;
         t.counts.add(&c);
+        t.crypto.commitment_us += crypto.commitment_us;
+        t.crypto.key_lookup_us += crypto.key_lookup_us;
+        t.crypto.issuer_signature_us += crypto.issuer_signature_us;
+        t.crypto.witnesses_us += crypto.witnesses_us;
+        t.crypto.keys_reused += crypto.keys_reused;
         match r {
             Ok(depth) => t.depth_ok &= depth == expected_depth(f.config),
             Err(_) => t.ok = false,
@@ -751,6 +829,37 @@ fn negatives(f: &Fixture, k: usize, seq: &mut u64) -> Result<Vec<Negative>, Stri
         let (r, v, _) = verify(f, base.clone(), &c, forged);
         out.push(Negative { case: "witness_swap", stage: "verify", rejected: r.is_err(), verify: v, error: r.err().unwrap_or_default() });
     }
+    // N9: unauthenticated evidence: the issuer signature over the
+    // accumulator commitment is removed (an unauthenticated credential).
+    {
+        let c = next_challenge();
+        let (vp, _) = present(f, base.clone(), &c)?;
+        let forged = forge(&vp, f.holder.holder_jwk(), |dc| {
+            if let Some(o) = dc.as_object_mut() {
+                o.remove("ias");
+            }
+        })?;
+        let (r, v, _) = verify(f, base.clone(), &c, forged);
+        out.push(Negative { case: "issuer_signature_removed", stage: "verify", rejected: r.is_err(), verify: v, error: r.err().unwrap_or_default() });
+    }
+    // N10: the credential carries another credential's issuer signature (the
+    // Root's in Child configs; a well-formed but wrong signature otherwise).
+    {
+        let c = next_challenge();
+        let (vp, _) = present(f, base.clone(), &c)?;
+        let forged = forge(&vp, f.holder.holder_jwk(), |dc| {
+            let other = dc
+                .get("hierarchy")
+                .and_then(|h| h.as_array())
+                .and_then(|h| h.first())
+                .and_then(|e| e.get("ias"))
+                .cloned()
+                .unwrap_or_else(|| serde_json::Value::String("A".repeat(86)));
+            dc["ias"] = other;
+        })?;
+        let (r, v, _) = verify(f, base.clone(), &c, forged);
+        out.push(Negative { case: "issuer_signature_of_other_credential", stage: "verify", rejected: r.is_err(), verify: v, error: r.err().unwrap_or_default() });
+    }
     // N8: batch over the core bound (129 requirements) is refused before crypto.
     if k == 128 {
         let c = next_challenge();
@@ -799,6 +908,78 @@ fn negatives(f: &Fixture, k: usize, seq: &mut u64) -> Result<Vec<Negative>, Stri
 }
 
 // ---------------------------------------------------------------------------
+// Issuance
+// ---------------------------------------------------------------------------
+
+/// Root and Child issuance with the credential's N permissions: total time,
+/// issuer-side phases (randomization, accumulation, witnesses, parent
+/// binding, commitment signing) and serialized credential size.
+fn issuance_bench(out: &PathBuf, reps: usize, warmup: usize) -> Result<(), String> {
+    let counters = Rc::new(Counters::default());
+    let chain = CountingChain {
+        counters: counters.clone(),
+        status: RefCell::new(HashMap::new()),
+        anchors: RefCell::new(HashMap::new()),
+        versions: RefCell::new(HashMap::new()),
+        material: RefCell::new(HashMap::new()),
+        status_lists: RefCell::new(HashMap::new()),
+    };
+    let material = CountingMaterial { counters, inner: InMemoryPublicMaterialStore::<Curve>::new() };
+    let engineer = issuer(ENGINEER, &material, &chain)?;
+    let orchestrator = issuer(ORCHESTRATOR, &material, &chain)?;
+    let files: Vec<Permission> = (0..n_permissions()).map(|i| file_permission(i, Operation::ReadFile)).collect();
+    let ctx = vec![String::from("https://www.w3.org/ns/credentials/v2")];
+    let mut csv = File::create(out.join("issuance.csv")).map_err(|e| e.to_string())?;
+    writeln!(csv, "n,kind,rep,issue_us,randomization_us,accumulation_us,witness_generation_us,parent_binding_us,commitment_signing_us,accumulated_elements,credential_bytes").unwrap();
+    for rep in 0..(warmup + reps) {
+        let t = Instant::now();
+        let root = engineer.issue_delegation_verifiable_credential(
+            ctx.clone(),
+            format!("urn:delegation:bench:issuance-root-{rep}"),
+            status_entry("1", STATUS_ENGINEER),
+            String::from("2026-01-01T00:00:00Z"),
+            ORCHESTRATOR.to_string(),
+            Duration::new(7200, 0),
+            files.clone(),
+            None,
+        )?;
+        let root_us = t.elapsed().as_secs_f64() * 1e6;
+        let root_phases = engineer.last_issuance_timings();
+        let root_bytes = serde_json::to_vec(&root).map_err(|e| e.to_string())?.len();
+        let t = Instant::now();
+        let child = orchestrator.issue_delegation_verifiable_credential(
+            ctx.clone(),
+            format!("urn:delegation:bench:issuance-child-{rep}"),
+            status_entry("2", STATUS_ORCHESTRATOR),
+            String::from("2026-01-01T00:00:00Z"),
+            BACKEND.to_string(),
+            Duration::new(1200, 0),
+            files.clone(),
+            Some(root),
+        )?;
+        let child_us = t.elapsed().as_secs_f64() * 1e6;
+        let child_phases = orchestrator.last_issuance_timings();
+        let child_bytes = serde_json::to_vec(&child).map_err(|e| e.to_string())?.len();
+        if rep < warmup {
+            continue;
+        }
+        for (kind, us, phases, bytes) in [("root", root_us, root_phases, root_bytes), ("child", child_us, child_phases, child_bytes)] {
+            let p = phases.ok_or("issuance timings missing")?;
+            let f = |ns: u128| ns as f64 / 1000.0;
+            writeln!(
+                csv,
+                "{},{},{},{:.1},{:.1},{:.1},{:.1},{:.1},{:.1},{},{}",
+                n_permissions(), kind, rep - warmup, us,
+                f(p.randomization_ns), f(p.accumulation_ns), f(p.witness_generation_ns),
+                f(p.parent_binding_ns), f(p.commitment_signing_ns), p.accumulated_elements, bytes
+            )
+            .unwrap();
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -830,9 +1011,11 @@ fn main() -> Result<(), String> {
         })
         .collect();
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let issuance_reps: usize = arg(&args, "--issuance-reps").map(|s| s.parse().unwrap()).unwrap_or(30);
+    issuance_bench(&out, issuance_reps, warmup)?;
 
     let mut pos = File::create(out.join("positive.csv")).map_err(|e| e.to_string())?;
-    writeln!(pos, "n,config,mode,k,rep,n_vps,gen_us,verify_us,total_us,vp_bytes,q_identity_status,q_trust_anchor,q_latest_material_version,q_material_anchor,q_accumulator_data,q_verification_key,q_status_anchor,q_status_list_fetch,q_chain_reads,q_total,ok,depth_ok").unwrap();
+    writeln!(pos, "n,config,mode,k,rep,n_vps,gen_us,verify_us,total_us,vp_bytes,q_identity_status,q_trust_anchor,q_latest_material_version,q_material_anchor,q_accumulator_data,q_verification_key,q_status_anchor,q_status_list_fetch,q_chain_reads,q_total,ok,depth_ok,key_mode,c_commitment_us,c_key_lookup_us,c_issuer_signature_us,c_witnesses_us,keys_reused").unwrap();
     let mut neg = File::create(out.join("negative.csv")).map_err(|e| e.to_string())?;
     writeln!(neg, "config,case,k,rep,stage,rejected,verify_us,error").unwrap();
 
@@ -863,7 +1046,7 @@ fn main() -> Result<(), String> {
                 let c = t.counts;
                 writeln!(
                     pos,
-                    "{},{},{},{},{},{},{:.1},{:.1},{:.1},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+                    "{},{},{},{},{},{},{:.1},{:.1},{:.1},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.1},{:.1},{:.1},{:.1},{}",
                     n_permissions(),
                     config.name(),
                     if multi { "multi" } else { "single" },
@@ -885,7 +1068,13 @@ fn main() -> Result<(), String> {
                     c.chain_reads(),
                     c.total(),
                     t.ok,
-                    t.depth_ok
+                    t.depth_ok,
+                    if scoped_keys() { "scoped" } else { "fresh" },
+                    t.crypto.commitment_us,
+                    t.crypto.key_lookup_us,
+                    t.crypto.issuer_signature_us,
+                    t.crypto.witnesses_us,
+                    t.crypto.keys_reused
                 )
                 .unwrap();
             }
@@ -910,6 +1099,8 @@ fn main() -> Result<(), String> {
         "reps": reps,
         "warmup": warmup,
         "negative_reps": neg_reps,
+        "issuance_reps": issuance_reps,
+        "key_mode": if scoped_keys() { "scoped" } else { "fresh" },
         "seed": seed,
         "configs": configs.iter().map(|c| c.name()).collect::<Vec<_>>(),
         "features": { "parallel_verification": cfg!(feature = "parallel_verification") },

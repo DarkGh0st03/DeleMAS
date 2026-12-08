@@ -5,10 +5,15 @@
 # proxy and runs examples/multi_permission_benchmark_evm. Uses Anvil's public
 # test mnemonic only; no secret is involved.
 set -euo pipefail
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+# BENCH_REPO selects another checkout to benchmark (e.g. a baseline worktree);
+# BENCH_RESOLVER=persistent starts a private resolver service (owner-only
+# socket, random token never printed) instead of one Node process per DID
+# resolution.
+REPO="${BENCH_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
 OUT="${1:?usage: run_evm.sh <out-dir> [benchmark args...]}"; shift
 WORK="$(mktemp -d)"
-trap 'docker rm -f bench-anvil >/dev/null 2>&1 || true; kill "${PROXY_PID:-0}" 2>/dev/null || true; rm -rf "$WORK"' EXIT
+# Only the helper processes this script started are signalled (never "kill 0").
+trap 'docker rm -f bench-anvil >/dev/null 2>&1 || true; for p in ${PROXY_PID:-} ${RESOLVER_PID:-}; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"' EXIT
 
 docker rm -f bench-anvil >/dev/null 2>&1 || true
 docker run -d --name bench-anvil --network host delemas-chain:local \
@@ -45,5 +50,16 @@ export ARTIFACT_DIR="$WORK/artifacts"
   echo "anvil_image=$(docker image inspect delemas-chain:local --format '{{.Id}}')"
   echo "anvil_version=$(docker run --rm --entrypoint anvil delemas-chain:local --version | head -1)"
   echo "node=$(node --version)"
+  echo "did_resolver=${BENCH_RESOLVER:-process}"
 } > "$OUT/chain.env"
-"$REPO/target/release/examples/multi_permission_benchmark_evm" --out "$OUT" "$@"
+if [ "${BENCH_RESOLVER:-process}" = persistent ]; then
+  BENCH_DID_RESOLVER_TOKEN="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  BENCH_DID_RESOLVER_SOCKET="$WORK/resolver.sock"
+  RPC_URL="$RPC_URL_DIRECT" REGISTRY_ADDRESS="$DID_REGISTRY_ADDRESS" CHAIN_ID=31337 \
+    DID_RESOLVER_SOCKET="$BENCH_DID_RESOLVER_SOCKET" DID_RESOLVER_TOKEN="$BENCH_DID_RESOLVER_TOKEN" \
+    node "$REPO/blockchain/did-client/resolver-service.mjs" >"$WORK/resolver.log" 2>&1 &
+  RESOLVER_PID=$!
+  for _ in $(seq 1 50); do [ -S "$BENCH_DID_RESOLVER_SOCKET" ] && break; sleep 0.2; done
+  export BENCH_DID_RESOLVER_SOCKET BENCH_DID_RESOLVER_TOKEN
+fi
+"${BENCH_BIN:-${CARGO_TARGET_DIR:-$REPO/target}/release/examples/multi_permission_benchmark_evm}" --out "$OUT" "$@"

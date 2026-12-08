@@ -26,10 +26,13 @@ pub struct DelegationCredential {
     permission_witnesses: Vec<String>,
     #[serde(rename = "hierarchy")]
     hierarchy: Vec<DelegationChainEntry>,
+    /// Issuer signature over the accumulator commitment (base64url).
+    #[serde(rename = "ias")]
+    issuer_signature: String,
 }
 
 impl DelegationCredential {
-    /// Creates a new instance of the Delegation Credential we have proposed in the paper
+    /// Creates a Delegation Credential (see docs/DELEGATION_CREDENTIAL_MECHANISM.md).
     ///
     /// # Arguments
     /// * `delegatee_id` - string containing the id of the delegatee.
@@ -40,6 +43,7 @@ impl DelegationCredential {
     /// * `metadata_witnesses` - string containing the serialized metadata witness.
     /// * `permission_witnesses` - vector of strings containing the permission witnesses.
     /// * `hierarchy` - vector of DelegationChainEntry containing previous delegators in the delegation chain.
+    /// * `issuer_signature` - issuer's Ed25519 signature over the accumulator commitment.
     ///
     /// # Returns
     /// A result containing the DelegationCredential instance or an error as a string in case of failure.
@@ -53,6 +57,7 @@ impl DelegationCredential {
         metadata_witness: String,
         permission_witnesses: Vec<String>,
         hierarchy: Vec<DelegationChainEntry>,
+        issuer_signature: String,
     ) -> Result<DelegationCredential, String> {
         Ok(DelegationCredential {
             delegatee_id,
@@ -64,8 +69,10 @@ impl DelegationCredential {
             metadata_witness,
             permission_witnesses,
             hierarchy,
+            issuer_signature,
         })
     }
+
 
     /// Getter function for the permissions variable.
     pub fn permissions(&self) -> &Vec<Permission> {
@@ -105,6 +112,9 @@ impl DelegationEvidence for DelegationCredential {
     /// Getter function for the permission_witnesses variable.
     fn permission_witnesses(&self) -> &Vec<String> {
         &self.permission_witnesses
+    }
+    fn issuer_signature(&self) -> &String {
+        &self.issuer_signature
     }
 }
 
@@ -263,6 +273,7 @@ mod tests {
     }
 
     pub const DC_D1: &str = r#"{
+        "ias": "sig_d1",
         "sub": "https://vc.example/delegators/d1",
         "av": "accumulator_value_d1",
         "iat": "0000000001",
@@ -275,6 +286,7 @@ mod tests {
     }"#;
 
     pub const DC_D2: &str = r#"{
+        "ias": "sig_d2",
         "sub": "https://vc.example/delegators/d2",
         "av": "accumulator_value_d2",
         "iat": "0000000002",
@@ -299,12 +311,14 @@ mod tests {
                 "imv": 1,
                 "av": "accumulator_value_d1",
                 "mw": "w_metadata_d1",
+                "ias": "sig_d1",
                 "pw": [ "w0d1", "w1d1" ]
             }
         ]
     }"#;
 
     pub const DC_D3: &str = r#"{
+        "ias": "sig_d3",
         "sub": "https://vc.example/delegators/d3",
         "av": "accumulator_value_d3",
         "iat": "0000000003",
@@ -329,6 +343,7 @@ mod tests {
                 "imv": 1,
                 "av": "accumulator_value_d1",
                 "mw": "w_metadata_d1",
+                "ias": "sig_d1",
                 "pw": [ "w0d1", "w1d1" ]
             },
             {
@@ -346,12 +361,14 @@ mod tests {
                 "imv": 1,
                 "av": "accumulator_value_d2",
                 "mw": "w_metadata_d2",
+                "ias": "sig_d2",
                 "pw": [ "w0d2", "w1d2" ]
             }
         ]
     }"#;
 
     pub const DC_D4: &str = r#"{
+        "ias": "sig_d4",
         "sub": "https://vc.example/delegators/d4",
         "av": "accumulator_value_d4",
         "iat": "0000000004",
@@ -376,6 +393,7 @@ mod tests {
                 "imv": 1,
                 "av": "accumulator_value_d1",
                 "mw": "w_metadata_d1",
+                "ias": "sig_d1",
                 "pw": [ "w0d1" ]
             },
             {
@@ -393,6 +411,7 @@ mod tests {
                 "imv": 1,
                 "av": "accumulator_value_d2",
                 "mw": "w_metadata_d2",
+                "ias": "sig_d2",
                 "pw": [ "w0d2" ]
             },
             {
@@ -410,6 +429,7 @@ mod tests {
                 "imv": 1,
                 "av": "accumulator_value_d3",
                 "mw": "w_metadata_d3",
+                "ias": "sig_d3",
                 "pw": [ "w0d3" ]
             }
         ]

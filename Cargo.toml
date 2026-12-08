@@ -25,6 +25,7 @@ ark-bn254 = "0.4.0"
 ark-std = { version = "0.4.0", features = ["getrandom"] }
 ark-ff = "0.4.2"
 ark-serialize = "0.4.2"
+zeroize = "1"
 vb_accumulator = { version = "0.29.0", default-features = false }
 
 ed25519-dalek = "3.0.0"

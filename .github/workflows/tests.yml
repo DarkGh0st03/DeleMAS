@@ -53,3 +53,37 @@ jobs:
       - uses: actions/checkout@v4
       - name: Rego format check and policy tests
         run: bash poc/scripts/opa-policy-test.sh
+
+  rust:
+    name: Rust crates and cryptographic security regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pinned Rust toolchain (same as the image)
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal
+          rustup default 1.99.0
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-1.99.0-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: rust-1.99.0-
+      - name: Core library (unit, depth policy, issuer commitment)
+        run: cargo test --locked --lib
+      - name: Cryptographic security regressions
+        run: cargo test --locked --lib -- issuer_commitment_security disclosure_validation accumulator_utils
+      - name: Benchmarks compile with the current credential format
+        run: cargo check --locked --examples
+      - name: Adapter
+        run: cargo test --locked --manifest-path services/delemas-adapter/Cargo.toml
+      - name: Native core-node binding
+        run: cargo test --locked --manifest-path services/delemas-core-node/Cargo.toml
+      - name: Native engineer-node binding
+        run: cargo test --locked --manifest-path services/delemas-engineer-node/Cargo.toml

@@ -1,10 +1,16 @@
 use crate::delegation::accumulator::accumulator_manager::AccumulatorManager;
 use crate::delegation::accumulator::accumulator_public_data::AccumulatorPublicData;
-use crate::delegation::accumulator::accumulator_utils::AccumulatorUtils;
+use crate::delegation::accumulator::accumulator_utils::{
+    metadata_element, permission_element, AccumulatorUtils, MAX_PERMISSIONS_PER_CREDENTIAL,
+};
 use crate::delegation::authorization::permission::Permission;
 use crate::delegation::credentials::delegation::delegation_chain_entry::DelegationChainEntry;
 use crate::delegation::credentials::delegation::delegation_credential::DelegationCredential;
 use crate::delegation::credentials::delegation::delegation_evidence_trait::DelegationEvidence;
+use crate::delegation::credentials::delegation::issuer_commitment::{
+    credential_parent_digest, parse_accumulator_value, sign_commitment,
+    signing_key_from_jwk, IssuerCommitment, ParentDigest,
+};
 use crate::delegation::credentials::generic::verifiable_credential::VerifiableCredential;
 use crate::delegation::credentials::generic::verifiable_presentation::VerifiablePresentation;
 use crate::delegation::issuance::issuer_trait::Issuer;
@@ -16,8 +22,9 @@ use ed25519_dalek::{SecretKey, SigningKey};
 use josekit::jwk::Jwk;
 use multibase::Base::Base64Url;
 use serde_json::Value;
+use std::cell::Cell;
 use std::str::FromStr;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use vb_accumulator::prelude::{Keypair, SetupParams};
 
 pub struct DelegationIssuer<E: Pairing> {
@@ -27,6 +34,22 @@ pub struct DelegationIssuer<E: Pairing> {
     accumulator_material_version: Option<u64>,
     verification_jwk: Jwk,
     signing_jwk: Jwk,
+    /// Ed25519 key that signs accumulator commitments (the same key the
+    /// issuer publishes as its DID assertion key). Never exported.
+    commitment_key: ed25519_dalek::SigningKey,
+    last_issuance_timings: Cell<Option<IssuanceTimings>>,
+}
+
+/// Measurement only: phase durations of the last issuance (nanoseconds).
+/// Contains no key, scalar, value or credential content.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct IssuanceTimings {
+    pub randomization_ns: u128,
+    pub accumulation_ns: u128,
+    pub witness_generation_ns: u128,
+    pub commitment_signing_ns: u128,
+    pub parent_binding_ns: u128,
+    pub accumulated_elements: usize,
 }
 
 impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
@@ -67,6 +90,8 @@ impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
             )
             .map_err(|err| format!("Failed to set parameter d for signing key [{err}]"))?;
 
+        let commitment_key = signing_key_from_jwk(&signing_jwk)?;
+
         Ok(DelegationIssuer {
             id,
             params,
@@ -74,6 +99,8 @@ impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
             accumulator_material_version: None,
             verification_jwk,
             signing_jwk,
+            commitment_key,
+            last_issuance_timings: Cell::new(None),
         })
     }
 
@@ -109,6 +136,17 @@ impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
 
         if permissions.is_empty() {
             return Err("Permissions array is empty".to_string());
+        }
+        // The accumulated set is a set (no repeated element) of bounded size:
+        // the bound is the q of the q-SDH assumption.
+        if permissions.len() > MAX_PERMISSIONS_PER_CREDENTIAL {
+            return Err(format!(
+                "A Delegation Credential carries at most {MAX_PERMISSIONS_PER_CREDENTIAL} permissions"
+            ));
+        }
+        let mut distinct = std::collections::HashSet::with_capacity(permissions.len());
+        if permissions.iter().any(|p| !distinct.insert(p.canonical_value())) {
+            return Err(String::from("Permissions contain a duplicate"));
         }
 
         let since_epoch: Duration = match SystemTime::now().duration_since(UNIX_EPOCH) {
@@ -166,17 +204,23 @@ impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
             }
         }
 
-        // Generate an AccumulatorManager to simplify the steps for accumulating claims
-        let mut am = AccumulatorManager::<E>::new(&self.acc_keypair.secret_key, &self.params);
+        // Fresh secret random initial value V0 = r*P for this credential
+        // (r is sampled from a CSPRNG seeded by the OS and never leaves the
+        // manager).
+        let t_start = Instant::now();
+        let mut rng: StdRng = StdRng::from_entropy();
+        let mut am = AccumulatorManager::<E>::new_randomized(
+            &self.acc_keypair.secret_key,
+            &self.params,
+            &mut rng,
+        )?;
+        let t_randomized = Instant::now();
 
-        // Convert each permission into a scalar
-        let mut permission_scalars: Vec<E::ScalarField> = vec![];
-        for permission in &permissions {
-            let canonical_permission = permission.canonical_value();
-            permission_scalars.push(AccumulatorUtils::<E>::convert_string_to_scalar(
-                &canonical_permission,
-            ));
-        }
+        // Permission elements (domain-separated canonical encodings).
+        let permission_scalars: Vec<E::ScalarField> = permissions
+            .iter()
+            .map(|p| AccumulatorUtils::<E>::element_scalar(&permission_element(&p.canonical_value())))
+            .collect();
 
         let accumulator_material_version = self.accumulator_material_version.ok_or_else(|| {
             format!(
@@ -185,32 +229,70 @@ impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
             )
         })?;
 
-        // Convert each metadata into a scalar
-
-        let metadata_vector: Vec<String> = vec![
-            credential_id.clone(),
-            delegatee_id.clone(),
-            iat.clone(),
-            exp.clone(),
-            accumulator_material_version.to_string(),
-            credential_status.canonical_value(),
-        ];
-        let metadata_string: String =
-            AccumulatorUtils::<E>::map_metadata_to_string(metadata_vector);
-        let metadata_element: E::ScalarField =
-            AccumulatorUtils::<E>::convert_string_to_scalar(&metadata_string);
+        // Metadata element: identifier, delegatee, validity, material
+        // version and status entry, in one length-prefixed encoding.
+        let metadata_scalar: E::ScalarField = AccumulatorUtils::<E>::element_scalar(&metadata_element(
+            &credential_id,
+            &delegatee_id,
+            &iat,
+            &exp,
+            accumulator_material_version,
+            &credential_status.canonical_value(),
+        ));
 
         // Accumulate every scalar
         am.add_elements(permission_scalars.clone())?;
-        am.add_element(metadata_element.clone())?;
+        am.add_element(metadata_scalar)?;
+        if am.value_is_identity() {
+            return Err(String::from("Accumulator value degenerated to the identity"));
+        }
 
         // Retrieve the accumulated value
         let accumulator_value = am.clone_accumulator()?;
+        let t_accumulated = Instant::now();
 
         // Compute each witness
-        let metadata_witness = am.compute_witness(metadata_element)?;
+        let metadata_witness = am.compute_witness(metadata_scalar)?;
         let permission_witnesses: Vec<String> =
             am.compute_witnesses(permission_scalars.as_slice())?;
+        let t_witnesses = Instant::now();
+
+        // Parent binding: the digest of the immediate parent's authenticated
+        // commitment (recomputed from the parent credential and its own
+        // hierarchy); None for a credential issued directly by a root.
+        let parent: Option<ParentDigest> = match &optional_issuer_vc {
+            None => None,
+            Some(parent_vc) => {
+                // Parses every value of the parent chain strictly; the
+                // parent's signatures are checked by verifiers, not here.
+                Some(credential_parent_digest::<E>(
+                    parent_vc.issuer(),
+                    parent_vc.id(),
+                    parent_vc.credential(),
+                )?)
+            }
+        };
+        let t_parent = Instant::now();
+
+        // Issuer authentication of the accumulator commitment.
+        let (_, value_bytes) = parse_accumulator_value::<E>(&accumulator_value)?;
+        let commitment = IssuerCommitment {
+            issuer_id: &issuer,
+            credential_id: &credential_id,
+            material_version: accumulator_material_version,
+            accumulator_value: &value_bytes,
+        }
+        .message(parent.as_ref())?;
+        let issuer_signature = sign_commitment(&self.commitment_key, &commitment);
+        let t_signed = Instant::now();
+        self.last_issuance_timings.set(Some(IssuanceTimings {
+            randomization_ns: t_randomized.duration_since(t_start).as_nanos(),
+            accumulation_ns: t_accumulated.duration_since(t_randomized).as_nanos(),
+            witness_generation_ns: t_witnesses.duration_since(t_accumulated).as_nanos(),
+            parent_binding_ns: t_parent.duration_since(t_witnesses).as_nanos(),
+            commitment_signing_ns: t_signed.duration_since(t_parent).as_nanos(),
+            accumulated_elements: permission_scalars.len() + 1,
+        }));
 
         match optional_issuer_vc {
             // If the issued credential is from the root delegator, we simply set the hierarchy to an
@@ -227,6 +309,7 @@ impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
                     metadata_witness,
                     permission_witnesses,
                     hierarchy,
+                    issuer_signature,
                 )?;
                 let vc = VerifiableCredential::new_with_status(
                     context,
@@ -314,6 +397,7 @@ impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
                     issuer_dc.accumulator_value().clone(),
                     issuer_dc.metadata_witness().clone(),
                     issuer_permission_witnesses.clone(),
+                    issuer_dc.issuer_signature().clone(),
                 );
                 issuer_delegator.bind_ancestor_permissions(
                     selected_parent_indices
@@ -333,6 +417,7 @@ impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
                     metadata_witness,
                     permission_witnesses,
                     issuer_hierarchy.clone(),
+                    issuer_signature,
                 )?;
 
                 let result_vc = VerifiableCredential::new_with_status(
@@ -429,6 +514,11 @@ impl<E: Pairing> DelegationIssuer<E> {
 
     pub fn accumulator_material_version(&self) -> Option<u64> {
         self.accumulator_material_version
+    }
+
+    /// Measurement only: phase durations of the most recent issuance.
+    pub fn last_issuance_timings(&self) -> Option<IssuanceTimings> {
+        self.last_issuance_timings.get()
     }
 }
 

@@ -26,6 +26,10 @@ pub struct DelegationChainEntry {
     metadata_witness: String,
     #[serde(rename = "pw")]
     permission_witnesses: Vec<String>,
+    /// The ancestor issuer's signature over the ancestor's accumulator
+    /// commitment, copied unchanged from the ancestor credential.
+    #[serde(rename = "ias")]
+    issuer_signature: String,
     /// Permissions authenticated by this ancestor's accumulator, aligned
     /// with pw. Missing only for legacy exact-permission chains.
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "pp")]
@@ -57,6 +61,7 @@ impl DelegationChainEntry {
         accumulator_value: String,
         metadata_witness: String,
         permission_witnesses: Vec<String>,
+        issuer_signature: String,
     ) -> DelegationChainEntry {
         DelegationChainEntry {
             id,
@@ -69,6 +74,7 @@ impl DelegationChainEntry {
             accumulator_value,
             metadata_witness,
             permission_witnesses,
+            issuer_signature,
             ancestor_permissions: None,
         }
     }
@@ -207,6 +213,9 @@ impl DelegationEvidence for DelegationChainEntry {
     fn permission_witnesses(&self) -> &Vec<String> {
         &self.permission_witnesses
     }
+    fn issuer_signature(&self) -> &String {
+        &self.issuer_signature
+    }
 }
 
 impl Display for DelegationChainEntry {
@@ -241,6 +250,7 @@ mod tests {
                 "imv": 1,
                 "av": "accumulator_value_d1",
                 "mw": "w_metadata_d1",
+                "ias": "sig_d1",
                 "pw": [ "w0d1", "w1d1" ]
         }"#;
 

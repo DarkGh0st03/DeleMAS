@@ -13,4 +13,7 @@ pub trait DelegationEvidence {
     fn metadata_witness(&self) -> &String;
     /// Getter function for the permission_witnesses variable.
     fn permission_witnesses(&self) -> &Vec<String>;
+    /// Issuer signature over the credential's accumulator commitment
+    /// (see `issuer_commitment`).
+    fn issuer_signature(&self) -> &String;
 }
