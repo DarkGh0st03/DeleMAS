@@ -278,3 +278,70 @@ stack; restart while a session is executing; staging of merged apps and of
 Draft PR previews; Windows, macOS and the student's computer; any repetition
 of the historical performance campaigns (the corrections touch neither the
 verification path nor read-batch or write-set timing).
+
+## 7. Write-set prompt contract correction (08/12/2026)
+
+**Trigger.** A real-model session run manually by the student on `0a7882e5`
+failed: the Backend received a write-set of five files, one of which already
+satisfied the requirement; its `write_files` call was refused locally
+(`write_set_unchanged_content`, attempt not used) and the model then reported
+instead of correcting, which leaves a write-set Task incomplete. The
+investigation found no code regression (the same model actions fail on the
+earlier `f1e8ac80` too) but two inconsistent model instructions:
+
+- the Orchestrator was told to put every file one specialist changes for a
+  step into ONE write-set, without requiring that each file certainly
+  changes, and nothing said what to do with a file whose change is
+  uncertain or that the signed permissions are a ceiling, not a to-do list;
+- every specialist, write-set Tasks included, was told that a "no change
+  needed" report is "a valid outcome that the Orchestrator takes into
+  account", which holds only for single-file Tasks.
+
+**Correction** (`02af54ee`, prompts only). Orchestrator: signed permissions
+are the maximum authority, not operations to execute; a file goes in a
+write-set only when it certainly needs a change; a file whose change is
+uncertain gets its own single-file edit Task, where a verified "no change
+needed" outcome exists; context files get `read_file` only. Specialist: the
+general no-change sentence applies only to single-file Tasks; write-set
+Tasks are told that they are complete only after a successful `write_files`,
+that a locally refused call can be corrected, that no change may be
+manufactured (no cosmetic edits, reformatting, redundant comments or
+unrelated changes), and that a truthful report leaves the Task incomplete.
+Exact write-sets, unchanged-content refusal, recoverable local refusals,
+Task completion accounting, single-file no-change handling, every
+validation, credential, Gateway and accountability path are unchanged.
+
+**Deterministic validation.** These tests check the runtime and the
+instructions given to the model; they do not measure how a real model
+follows them.
+
+| Evidence | Result |
+|---|---|
+| Prompt contracts (`write-set-prompt-contract.test.ts`, `write-set-proposer.test.mjs`) | pass; the write-set and Orchestrator cases fail on the previous prompts, the single-file cases pass on both |
+| `write_files`: valid first call; unchanged content then corrected; unchanged content then a report (nothing forwarded, refusal unrecovered); duplicate path then corrected; no retry after a forwarded or ambiguous effect | pass (`write-files-attempt.test.ts`) |
+| Task completion through the real handler, IPC, owner stager and Gateway write-set path: valid first call, refusal then correction, refusal then report, denial and timeout after forwarding | pass (`write-files-task-completion-handler.test.ts`) |
+| Single-file verified no-change handling | existing tests pass (`multi-read-no-change-adk.test.ts`, adaptive-loop tests) |
+| Suites | console 89, plan contracts 31, Gateway 283 (280 + 3 opt-in), agent runtime 240, Orchestrator runtime 434, Orchestrator 79, Runner 50, MCP helpers 42, OPA 52/52; Rust in the mandatory CI jobs |
+
+**Scripted real-stack sessions** (image built from the correction, 404
+tracked files identical to the commit, native addons byte-identical to the
+previous release). The opt-in knob `DELEMAS_SCRIPTED_NO_CHANGE_PROBE`
+(scripted sessions only) drives the two paths:
+
+| Block | Sessions | Result |
+|---|---|---|
+| `single_file` (alternative path): a file whose change is uncertain is its own single-file Task, its specialist reports after reading that no change is needed | S1, S3, REPAIR (optimized); S1, S3 (original) | all 5 completed with Draft PR, each with one decision fewer than the reference (S1 10, S3 26, REPAIR 14): the uncertain file was read and not written, the owner recorded the verified no-change, the Orchestrator continued; in S3 that specialist's other two files still formed one write-set |
+| `write_set` (negative path): the first write-set's specialist leaves one file unchanged, the local refusal follows, the specialist reports | S1, S3 (optimized) | both failed without Draft PR, with the same events and console message as the student's session (`write_set_unchanged_content`, recoverable, attempt not used; Task outcome `controlled_tool_failures`) |
+| Probe off: original and optimized configuration (S1 ×2, S3, REPAIR, FAIL, STOP), recoverable-refusal probe | 13 | Gateway decision sequences equal to the reference recordings in 13 of 13 sessions |
+
+Durable trails of the 20 sessions: 40 trails in 0700/0600 directories and files, no sequence gap, no presentation or file content, 279 of 279 allowed decisions with verified attribution, 246 of 246 effect receipts matching their audit records; no audit file descriptor left open after any block.
+
+**Read-only history diagnostic.** `deploy/diagnostics/session-history.mjs`
+summarizes every `session.json` of a state volume (see
+[`ACCEPTANCE_TESTING.md`](ACCEPTANCE_TESTING.md) §11); it reads nothing else
+and never infers that write-sets were enabled from defaults.
+
+**Not established.** Whether real models follow the corrected instructions,
+and whether the change affects real-model reliability, is measured only by
+real-model sessions: none were run here; the student's manual acceptance
+sessions follow.

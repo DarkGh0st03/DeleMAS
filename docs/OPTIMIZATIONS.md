@@ -30,7 +30,7 @@ and the cryptographic primitives are the same in every configuration.
 | `DELEMAS_EXPERIMENT_TIMING` | `0`, `1` | `0` | measurement | below |
 | `DELEMAS_SECRET_PROBE` | `0`, `1` | `0` | validation (scripted models only) | below |
 | `DELEMAS_FREE_MODES` | `1` | unset | enables the free scripted sessions (set by `deploy/compose.scripted.yaml`) | below |
-| `DELEMAS_SCRIPTED_PLANNER_READS`, `DELEMAS_SCRIPTED_PLAN_FILES`, `DELEMAS_SCRIPTED_WRITE_PROBE`, `DELEMAS_SCRIPTED_WRITE_ORDER`, `DELEMAS_SCRIPTED_CHOICE_PROBE`, `DELEMAS_W4_PROBE` | see below | unset | test knobs (scripted models only, via `deploy/compose.scripted.yaml`) | below |
+| `DELEMAS_SCRIPTED_PLANNER_READS`, `DELEMAS_SCRIPTED_PLAN_FILES`, `DELEMAS_SCRIPTED_WRITE_PROBE`, `DELEMAS_SCRIPTED_WRITE_ORDER`, `DELEMAS_SCRIPTED_CHOICE_PROBE`, `DELEMAS_SCRIPTED_NO_CHANGE_PROBE`, `DELEMAS_W4_PROBE` | see below | unset | test knobs (scripted models only, via `deploy/compose.scripted.yaml`) | below |
 
 `DELEMAS_BATCH_READS` and `DELEMAS_BATCH_WRITES`: `0` selects the
 single-operation baseline, any other value (and the default) keeps batching
@@ -126,6 +126,14 @@ the console offers only real-model sessions.
   non-canonical order.
 - `DELEMAS_SCRIPTED_CHOICE_PROBE=duplicate_permission`: the first scripted
   specialist choice repeats a permission (the owner must deny it).
+- `DELEMAS_SCRIPTED_NO_CHANGE_PROBE=single_file`: a file whose change is
+  uncertain (the first update of a specialist with three or more writes)
+  becomes its own single-file Task, and its specialist reports after reading
+  that no change is needed: the verified no-change outcome, after which the
+  session continues. `write_set`: the specialist of the first write-set
+  leaves one file unchanged and, after the local refusal, reports instead of
+  correcting: the Task stays incomplete and the session stops (a write-set
+  Task has no successful no-change outcome).
 
 They have no effect with real models.
 

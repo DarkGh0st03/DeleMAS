@@ -150,6 +150,7 @@ Gateway decision of `run_tests` records the tested commit and PASS or FAIL.
 |---|---|---|
 | Restart | `$DC down` then `$DC up -d` | Same repositories, sessions and records; identities are registered again on the fresh local chain |
 | Stop | `$DC down` | Containers removed, data kept |
+| Update to a new version | `git pull --ff-only`, then `$DC up -d --build` | Images rebuilt; repositories, sessions, records and keys kept (never add `-v`) |
 | Reset everything | `$DC down -v` | All data deleted (repositories, keys, sessions): only when you want to start over |
 
 Always restart the whole stack (the local chain starts empty at every
@@ -168,6 +169,7 @@ its decisions and records must still be there.
 | Persistent DID resolver, session MCP workers, fast receipt polling | `DELEMAS_DID_RESOLVER=persistent`, `DELEMAS_MCP_LIFECYCLE=session`, `DELEMAS_EVM_RECEIPT_POLL_MS=250` |
 | Composite Planning reads with scripted models | `DELEMAS_SCRIPTED_PLANNER_READS=composite` (then a `read_files` row appears in the decisions) |
 | Child revocation during a write-set | `DELEMAS_W4_PROBE=revoke`: the write-set is refused at the strict second verification and the session fails |
+| A file that needs no change, scripted | `DELEMAS_SCRIPTED_NO_CHANGE_PROBE=single_file`: one file gets its own single-file Task, its specialist reports that no change is needed, the session continues to a Draft PR. `write_set`: the same report inside a write-set stops the session |
 | Staged app and PR preview | After a merge in Gitea, **Open app**; for a Draft PR, the preview link in the session |
 
 Change one option at a time and restart the stack after each change. Invalid
@@ -202,6 +204,33 @@ $DC ps -a
 $DC logs --tail 200 app > app.log
 $DC logs --tail 200 runner > runner.log
 ```
+
+For real-model sessions, also keep the agents' structured events (tool
+outcomes, local write refusals, Task outcomes; no file content, no keys).
+Container logs are lost when the containers are recreated, so save them
+before any `down`/`up`:
+
+```bash
+$DC logs app | grep -E '"event":"(adk_tool_timing|adk_task_outcome|adk_role_timing)"' > agent-events.log
+```
+
+A read-only summary of every session kept in the state volume (outcome,
+repository revision, requirement, models, Tasks, published write-sets,
+`write_files` calls, update Tasks that ended without a write, test results,
+Draft PR) is printed by `deploy/diagnostics/session-history.mjs`. It reads
+only the `session.json` files, from a read-only mount, and prints no keys,
+approvals or file contents:
+
+```bash
+docker run --rm --entrypoint node -v delemas-state:/state:ro \
+  -v "$PWD/deploy/diagnostics:/diag:ro" delemas-app:local /diag/session-history.mjs /state > session-history.txt
+```
+
+Add `--csv` for a table. The volume of a deployment created before the
+rename is `delegation-state` (`docker volume ls`). Update Tasks that ended
+without a write are inferred, not recorded: a single-file Task whose
+specialist verified that no change was needed looks the same as an
+incomplete one, so read them together with the session outcome.
 
 Before sharing any file, check that it does not contain your `.env` values,
 the Gitea administrator credentials, API keys or tokens. Do not share the
