@@ -132,7 +132,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
  if(!isTrustedProjectTestSourceProfile(projectTestSourceProfile))
   deny('trusted repository test-source profile required');
  const snapshot=structuredClone(options.snapshot),requirement=options.requirement,branch=options.workBranch;
- // Optional disposable feature-source Planning is a trusted snapshot pin,
+ // Planning from the work branch itself is a trusted snapshot pin,
  // not a second source branch that a client or model may substitute.
  // A non-"main" repository base branch is the other accepted source pin.
  if(snapshot.planning_branch!==undefined&&snapshot.planning_branch!==branch&&

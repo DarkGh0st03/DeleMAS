@@ -65,9 +65,8 @@ const KEY_PATTERN = /AIza[0-9A-Za-z_-]{20,}/gu;
 /** The settings below were tuned for the validated model. */
 export {VALIDATED_GEMINI_MODEL};
 
-/** Per-role ADK settings of the previous real Gemini pilots (same values as
- * the disposable live model set): turns per Task, time per call, output cap,
- * LOW thinking. Without them the defaults are 8 turns and 60 s per call,
+/** Per-role ADK settings tuned on earlier real Gemini sessions: turns per
+ * Task, time per call, output cap, LOW thinking. Without them the defaults are 8 turns and 60 s per call,
  * too little for a specialist that rewrites a whole file. */
 const worker = maxModelTurns => ({maxModelTurns, maxModelCallMs: 180000,
   generateContentConfig: {maxOutputTokens: 20480, thinkingConfig: {thinkingLevel: "LOW"}}});
@@ -176,9 +175,9 @@ export async function createSessionGeminiModels({apiKey, model, record, createPr
   // Tests inject a fake provider; production always uses Google ADK Gemini.
   const createGeminiAdkModel = createProvider ??
     (await import("../../packages/agent-runtime/src/gemini-adk-model.ts")).createGeminiAdkModel;
-  const {DisposablePrivateBudgetedAdkModel, DisposablePrivateSessionUsageBudget, PRIVATE_GEMINI_SESSION_LIMITS} =
-    await import("../../apps/orchestrator/src/disposable-gemini-live-budgeted-model.mjs");
-  const sessionBudget = new DisposablePrivateSessionUsageBudget();
+  const {BudgetedGeminiModel, SessionModelUsageBudget, PRIVATE_GEMINI_SESSION_LIMITS} =
+    await import("../../apps/orchestrator/src/gemini-session-budget.mjs");
+  const sessionBudget = new SessionModelUsageBudget();
   const retryState = createProviderRetryState();
   const models = [];
   const forPhase = phase => {
@@ -187,7 +186,7 @@ export async function createSessionGeminiModels({apiKey, model, record, createPr
     // Inside the budget claim: the retries share its call slot, deadline and STOP.
     const retrying = new TransientProviderRetryModel({delegate: provider, phase, record, state: retryState,
       ...(retrySleep ? {sleep: retrySleep} : {})});
-    const budgeted = new DisposablePrivateBudgetedAdkModel({delegate: retrying, phase,
+    const budgeted = new BudgetedGeminiModel({delegate: retrying, phase,
       ...PRIVATE_GEMINI_SESSION_LIMITS[phase], sessionBudget,
       // Writes proposed by the model must target THIS session's branch.
       ...(workBranch ? {writeBranch: workBranch} : {})});

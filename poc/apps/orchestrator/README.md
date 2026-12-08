@@ -16,7 +16,7 @@ Runs inside the `app` container for each console session.
 - `src/trusted-authority-only-operational-launcher.mjs`,
   `src/trusted-authority-only-reviewed-canonical-handoff.mjs` — the run:
   work branch, adaptive Task loop (one Child DC per Task), Test run, Draft PR.
-- `src/disposable-gemini-live-budgeted-model.mjs` — per-phase and per-session
+- `src/gemini-session-budget.mjs` — per-phase and per-session
   call/token ceilings of the paid Gemini models.
 
 Merging is never automated: the Draft PR waits for a human.

@@ -78,7 +78,7 @@ export function friendlyExecutionError(error) {
     return "an agent ended its Task without completing it (for example it answered with text " +
       "instead of modifying the file). The Root has been revoked. See the \"Gemini calls\" table: " +
       "the last call of that role shows what the model answered";
-  if (/private Gemini request budget NO-GO/u.test(text))
+  if (/Gemini request budget NO-GO/u.test(text))
     return "the Gemini safety limit discarded a call (budget exhausted, truncated or blocked " +
       "response, or a Google error). The Root has been revoked. See the session's " +
       "\"Gemini calls\" table";

@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import {BaseLlm} from "@google/adk";
 import {createHash} from "node:crypto";
 import {
- DisposablePrivateBudgetedAdkModel,
- DisposablePrivateSessionUsageBudget,
+ BudgetedGeminiModel,
+ SessionModelUsageBudget,
  PRIVATE_GEMINI_SESSION_LIMITS
-} from "../src/disposable-gemini-live-budgeted-model.mjs";
+} from "../src/gemini-session-budget.mjs";
 
-const DENY=/Disposable private Gemini request budget NO-GO/u;
+const DENY=/Gemini request budget NO-GO/u;
 const reported=(input,output,total=input+output)=>({
  promptTokenCount:input,candidatesTokenCount:output,totalTokenCount:total
 });
@@ -28,7 +28,7 @@ class OfflineDelegate extends BaseLlm{
  }
  connect(){throw Error("No provider should be connected");}
 }
-const wrapped=(delegate,options={})=>new DisposablePrivateBudgetedAdkModel({
+const wrapped=(delegate,options={})=>new BudgetedGeminiModel({
  delegate,phase:"backend",maxCalls:2,maxReportedTokens:40,
  maxPerCallTokens:24,writeBranch:"feature/session-work",...options
 });
@@ -179,8 +179,8 @@ test("session role ceilings are fixed and do not expose billing or secret data",
 
 
 test("a single private-session call budget is shared across Planner, Orchestrator and every worker",async()=>{
- const budget=new DisposablePrivateSessionUsageBudget();
- const model=phase=>new DisposablePrivateBudgetedAdkModel({
+ const budget=new SessionModelUsageBudget();
+ const model=phase=>new BudgetedGeminiModel({
   delegate:new OfflineDelegate(async function*(){
    yield response("verified only after metered",reported(7,8));
   }),
@@ -202,8 +202,8 @@ test("a single private-session call budget is shared across Planner, Orchestrato
 });
 
 test("global session reported token cap rejects even across alternating roles",async()=>{
- const budget=new DisposablePrivateSessionUsageBudget();
- const mk=phase=>new DisposablePrivateBudgetedAdkModel({
+ const budget=new SessionModelUsageBudget();
+ const mk=phase=>new BudgetedGeminiModel({
   delegate:new OfflineDelegate(async function*(){
    yield response("never execute unverified proposal",reported(64000,0));
   }),
@@ -228,8 +228,8 @@ test("global session reported token cap rejects even across alternating roles",a
 });
 
 test("global call cap stops switching roles after 160 calls even when each model is below its local cap",async()=>{
- const budget=new DisposablePrivateSessionUsageBudget();
- const build=phase=>new DisposablePrivateBudgetedAdkModel({
+ const budget=new SessionModelUsageBudget();
+ const build=phase=>new BudgetedGeminiModel({
   delegate:new OfflineDelegate(async function*(){
    yield response("normal",reported(1,0));
   }),
@@ -245,8 +245,8 @@ test("global call cap stops switching roles after 160 calls even when each model
 });
 
 test("an ambiguous provider failure blocks all other original roles in the same session",async()=>{
- const budget=new DisposablePrivateSessionUsageBudget();
- const failed=new DisposablePrivateBudgetedAdkModel({
+ const budget=new SessionModelUsageBudget();
+ const failed=new BudgetedGeminiModel({
   delegate:new OfflineDelegate(async function*(){
    yield response("partial call",reported(1,2));
    throw Error("synthetic provider connection lost");
@@ -254,7 +254,7 @@ test("an ambiguous provider failure blocks all other original roles in the same 
   phase:"backend",maxCalls:2,maxReportedTokens:2000,
   maxPerCallTokens:1000,sessionBudget:budget
  });
- const healthy=new DisposablePrivateBudgetedAdkModel({
+ const healthy=new BudgetedGeminiModel({
   delegate:new OfflineDelegate(async function*(){
    yield response("no more provider charges",reported(1,2));
   }),
@@ -268,10 +268,10 @@ test("an ambiguous provider failure blocks all other original roles in the same 
 });
 
 test("cross-role overlap permanently invalidates both private Gemini requests",async()=>{
- const budget=new DisposablePrivateSessionUsageBudget();
+ const budget=new SessionModelUsageBudget();
  let unblock;
  const signal=new Promise(resolve=>{unblock=resolve;});
- const waiting=new DisposablePrivateBudgetedAdkModel({
+ const waiting=new BudgetedGeminiModel({
   delegate:new OfflineDelegate(async function*(){
    await signal;
    yield response("MUST-NOT-REACH-AGENT",reported(1,2));
@@ -279,7 +279,7 @@ test("cross-role overlap permanently invalidates both private Gemini requests",a
   phase:"adaptive-execution",maxCalls:2,
   maxReportedTokens:1000,maxPerCallTokens:100,sessionBudget:budget
  });
- const competing=new DisposablePrivateBudgetedAdkModel({
+ const competing=new BudgetedGeminiModel({
   delegate:new OfflineDelegate(async function*(){
    yield response("second model",reported(1,2));
   }),
@@ -298,7 +298,7 @@ test("cross-role overlap permanently invalidates both private Gemini requests",a
 });
 
 test("same-model overlap poisons the shared budget for every other original role",async()=>{
- const budget=new DisposablePrivateSessionUsageBudget();
+ const budget=new SessionModelUsageBudget();
  let release;
  const waiting=new Promise(resolve=>{release=resolve;});
  const backend=wrapped(new OfflineDelegate(async function*(){
@@ -321,7 +321,7 @@ test("non-cooperative provider ignoring cancellation cannot release late ADK out
  let notifyStarted,release;
  const started=new Promise(resolve=>{notifyStarted=resolve;});
  const hold=new Promise(resolve=>{release=resolve;});
- const budget=new DisposablePrivateSessionUsageBudget();
+ const budget=new SessionModelUsageBudget();
  const controller=new AbortController();
  const delegate=new OfflineDelegate(async function*(){
   notifyStarted();
@@ -350,7 +350,7 @@ test("buffered partial provider decision stays hidden after ignored cancellation
  let notifyWaiting,release;
  const waiting=new Promise(resolve=>{notifyWaiting=resolve;});
  const hold=new Promise(resolve=>{release=resolve;});
- const budget=new DisposablePrivateSessionUsageBudget();
+ const budget=new SessionModelUsageBudget();
  const controller=new AbortController();
  const delegate=new OfflineDelegate(async function*(){
   yield response("PARTIAL-MUST-NOT-REACH-AGENT",reported(1,2));
@@ -382,7 +382,7 @@ test("session worker slots allow repeated original per-Task turn budgets",()=>{
  assert.equal(limits.frontend.maxCalls,24*14);
  assert.equal(limits.test.maxCalls,24*10);
  assert.equal(limits.backend.maxPerCallTokens,65536);
- const summary=new DisposablePrivateSessionUsageBudget().publicSummary();
+ const summary=new SessionModelUsageBudget().publicSummary();
  assert.equal(summary.max_calls,160);
  assert.equal(summary.max_reported_tokens,1_000_000);
  assert.equal(summary.monetary_cap_enforced,false);
@@ -522,7 +522,7 @@ test("owner cancellation interrupts a non-cooperative in-flight model without re
 });
 
 test("owner model cancellation blocks all models sharing the private session budget",async()=>{
- const shared=new DisposablePrivateSessionUsageBudget();
+ const shared=new SessionModelUsageBudget();
  const a=new OfflineDelegate(async function*(){
   yield response("planning",reported(2,3));
  });

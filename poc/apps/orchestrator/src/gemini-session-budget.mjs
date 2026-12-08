@@ -1,5 +1,5 @@
 /**
- * Disposable PRIVATE OWNER model-call fence for real Google ADK Gemini.
+ * Owner-side model-call budget for real Google ADK Gemini.
  *
  * This module NEVER loads credentials, creates a Google provider, or
  * authorizes a paid run. Constructing this wrapper makes no network call.
@@ -10,15 +10,15 @@
  * may be incurred before a response is rejected, and even failed calls can
  * be billed. An out-of-band Google project spending limit is required.
  *
- * Unlike the scripted-only DisposableCIMeteredAdkModel, this private wrapper
- * MAY carry a real Gemini delegate. Never allow it in no-billing CI runs.
+ * This wrapper may carry a real Gemini delegate: scripted (free) sessions do
+ * not use it.
  */
 import {BaseLlm} from "@google/adk";
 import {createHash} from "node:crypto";
 import {SPECIALIST_ROLES} from "../../../packages/plan-contracts/src/agent-roles.mjs";
 
 const PHASES=new Set(["planning","adaptive-execution",...SPECIALIST_ROLES]);
-const deny=()=>{throw Error("Disposable private Gemini request budget NO-GO");};
+const deny=()=>{throw Error("Gemini request budget NO-GO");};
 const positive=(value,max)=>Number.isSafeInteger(value)&&value>=1&&value<=max;
 const nonnegative=value=>Number.isSafeInteger(value)&&value>=0;
 function usage(value){
@@ -40,7 +40,7 @@ function usage(value){
  */
 function nextBeforeAbort(iterator,signal){
  return new Promise((resolve,reject)=>{
-  if(signal.aborted){reject(Error("Disposable private Gemini request budget NO-GO"));return;}
+  if(signal.aborted){reject(Error("Gemini request budget NO-GO"));return;}
   let settled=false;
   const finish=(fn,value)=>{
    if(settled)return;
@@ -49,7 +49,7 @@ function nextBeforeAbort(iterator,signal){
    fn(value);
   };
   const onAbort=()=>finish(reject,
-   Error("Disposable private Gemini request budget NO-GO"));
+   Error("Gemini request budget NO-GO"));
   signal.addEventListener("abort",onAbort,{once:true});
   Promise.resolve().then(()=>{
    if(signal.aborted)deny();
@@ -129,13 +129,13 @@ async function* boundedResponses(source,signal){
  * Limits are fixed in audited source, never selected by a model, prompt,
  * worker Task or GitHub workflow input. No monetary ceiling is guaranteed.
  */
-// Candidate disposable session ceiling. The original A2A BoundedModel
+// Session ceiling. The A2A BoundedModel
 // enforces separate turns PER TASK; the shared 160-call / 1M-token gate
 // prevents an unbounded sequence of delegated Tasks. This is post-response
 // reported usage, NEVER a guaranteed monetary spending limit.
 const SESSION_MAX_CALLS=160;
 const SESSION_MAX_REPORTED_TOKENS=1_000_000;
-export class DisposablePrivateSessionUsageBudget{
+export class SessionModelUsageBudget{
  #calls=0;#tokens=0;#active;#blocked=false;
  #ownerCancellation=new AbortController();
  get ownerSignal(){return this.#ownerCancellation.signal;}
@@ -190,7 +190,7 @@ export class DisposablePrivateSessionUsageBudget{
 /** Strict call gate; no SDK output reaches the trusted Planner/Task consumer
  * until the complete response (including last cumulative usage) is checked.
  */
-export class DisposablePrivateBudgetedAdkModel extends BaseLlm{
+export class BudgetedGeminiModel extends BaseLlm{
  #delegate;#phase;#maxCalls;#maxTokens;#maxPerCall;
  #calls=0;#reportedTotal=0;#input=0;#output=0;
  #busy=false;#blocked=false;#sessionBudget;#proposedWrites=[];
@@ -207,7 +207,7 @@ export class DisposablePrivateBudgetedAdkModel extends BaseLlm{
      !positive(maxPerCallTokens,65536)||
      maxPerCallTokens>maxReportedTokens||
      (sessionBudget!==undefined&&
-      !(sessionBudget instanceof DisposablePrivateSessionUsageBudget))||
+      !(sessionBudget instanceof SessionModelUsageBudget))||
      (writeBranch!==undefined&&(typeof writeBranch!=="string"||
       !WRITE_BRANCH.test(writeBranch)||writeBranch.endsWith(".lock"))))
    deny();
@@ -295,7 +295,7 @@ export class DisposablePrivateBudgetedAdkModel extends BaseLlm{
   }catch{
    this.#busy=false;
    this.#blocked=true;
-   throw Error("Disposable private Gemini request budget NO-GO");
+   throw Error("Gemini request budget NO-GO");
   }
   this.#calls++;
   const combined=AbortSignal.any([

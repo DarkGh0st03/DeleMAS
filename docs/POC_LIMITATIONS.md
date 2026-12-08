@@ -35,7 +35,7 @@ without a concrete need.
 | Writes in one write-set Task / permissions in one Task | 8 / 16 | same file (`MAX_TASK_WRITES`, `MAX_TASK_EFFECTS`) |
 | Child credentials and Orchestrator decisions per session | 24 / 25 | `poc/engineer-console/src/sessions.mjs` |
 | Independently verified test failures per session | 4 (3 in scripted sessions) | `sessions.mjs` |
-| Model usage per session | 160 calls and 1,000,000 reported tokens, shared by all roles; this is not a monetary limit | `poc/apps/orchestrator/src/disposable-gemini-live-budgeted-model.mjs` |
+| Model usage per session | 160 calls and 1,000,000 reported tokens, shared by all roles; this is not a monetary limit | `poc/apps/orchestrator/src/gemini-session-budget.mjs` |
 
 A requirement that needs more than these bounds must be split into several
 sessions. Raising them widens what one Engineer approval can authorise.
