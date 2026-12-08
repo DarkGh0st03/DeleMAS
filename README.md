@@ -80,11 +80,14 @@ concerns separate:
 - **Selective disclosure.**
   - The holder reveals only the permissions an operation uses.
   - Under the mechanism's assumptions, the verifier learns neither the
-    undisclosed permissions nor their number (cardinality hiding).
+    undisclosed permissions of the presented credential nor their number
+    (cardinality hiding). The ancestor permissions that justify the
+    disclosed ones are revealed.
   - Presentations of the same credential are **linkable**: DeleMAS does not
     provide unlinkability.
 - **Request-bound presentations.** The agent's wallet signs a Verifiable
-  Presentation bound to a single-use challenge for one specific request. The
+  Presentation bound to a single-use challenge for one specific request (or
+  one read batch or write-set). The
   verifier checks that holder signature and, separately, the issuer signature
   of every credential in the chain. Replayed or mismatched presentations are
   refused.

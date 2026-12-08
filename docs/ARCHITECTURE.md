@@ -71,9 +71,13 @@ the same commit. Setup: README "Getting started" and
 
 ## 5. Security assumptions
 
-- Cryptography: q-SDH in BN254 (q = 129), Ed25519 (EUF-CMA, strict
-  verification), SHA-256, a CSPRNG; arguments are proof sketches
-  ([`DELEGATION_CREDENTIAL_MECHANISM.md`](DELEGATION_CREDENTIAL_MECHANISM.md) §7, §9).
+- Cryptography: type-3 t-SDH in BN254 (t = 129), Ed25519 (EUF-CMA, strict
+  verification), collision resistance of SHA-256 and of SHA-256 reduced
+  modulo the group order, a CSPRNG; arguments are proof outlines
+  ([`DELEGATION_CREDENTIAL_MECHANISM.md`](DELEGATION_CREDENTIAL_MECHANISM.md) §7, §8).
+- Issuer secrets: a leaked accumulator secret is not contained by revoking
+  the affected credentials; honest ancestors still bound the damage
+  ([`DELEGATION_CREDENTIAL_MECHANISM.md`](DELEGATION_CREDENTIAL_MECHANISM.md) §7.6).
 - Trust: honest issuers, DID registry, trust and issuer registries; the
   owner host (Gateway, wallets, audit trail) is trusted.
 - The Gateway, the Orchestrator and the agent runtimes share one Node

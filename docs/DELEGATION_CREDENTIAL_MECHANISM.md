@@ -1,416 +1,685 @@
 # The DeleMAS Delegation Credential mechanism
 
 This document specifies the cryptographic delegation mechanism of DeleMAS:
-the Delegation Credential, its accumulator, the issuer commitment, the
-recursive parent binding, issuance, presentation and verification, and the
-security arguments and assumptions behind them.
+- the permission model;
+- the Delegation Credential and its accumulator;
+- the issuer commitment and the recursive parent binding;
+- issuance, presentation and verification;
+- the security properties, with their exact assumptions and limits.
 
-Related documents: [`DELEGATION_DEPTH_POLICY.md`](DELEGATION_DEPTH_POLICY.md)
-(trusted depth policy), [`ACCOUNTABILITY.md`](ACCOUNTABILITY.md) (attribution
-of every Gateway decision), [`ARCHITECTURE.md`](ARCHITECTURE.md) (overview)
-and [`VALIDATION.md`](VALIDATION.md) (tests and benchmarks).
+Related documents:
+- [`DELEGATION_DEPTH_POLICY.md`](DELEGATION_DEPTH_POLICY.md): trusted depth policy;
+- [`ACCOUNTABILITY.md`](ACCOUNTABILITY.md): attribution of every Gateway decision;
+- [`ARCHITECTURE.md`](ARCHITECTURE.md): overview;
+- [`VALIDATION.md`](VALIDATION.md): tests and benchmarks.
 
-## 1. Setting and roles
+The security arguments in §7 are stated as propositions with their
+assumptions and proof outlines. They are not complete game-based proofs and
+have not been independently peer reviewed. Tests are evidence about the
+implementation, not proofs.
 
-- **Group setting.** BN254 type-3 pairing e: G₁ × G₂ → G_T with generators
-  P ∈ G₁, P̃ ∈ G₂, as provided by `vb_accumulator` (`SetupParams`).
-- **Issuer I.** Holds an accumulator secret α ∈ Z_p\* with public key
-  Q̃ = α·P̃, published per *accumulator material version* together with the
-  setup parameters and anchored on the EVM issuer registry; and an Ed25519
-  key pair whose public key is I's single active DID assertion key
-  (`did:ethr`, ERC-1056 registry).
+## 1. Setting, notation and roles
+
+- **Groups.** BN254 with the type-3 (asymmetric) pairing
+  $e : \mathbb{G}_1 \times \mathbb{G}_2 \to \mathbb{G}_T$, as provided by
+  `ark-bn254`.
+  - $p$ denotes the prime order of the three groups (254 bits), and
+    $\mathbb{F}_p$ the scalar field. The symbol $p$ is used for nothing else.
+  - $\mathcal{O}$ is the identity of $\mathbb{G}_1$ or $\mathbb{G}_2$.
+- **Issuer material.** For each *accumulator material version* $v$, an
+  issuer $I$ samples:
+  - random generators $P_v \in \mathbb{G}_1$ and $\tilde P_v \in \mathbb{G}_2$;
+  - an accumulator secret $\alpha_v \in \mathbb{F}_p$;
+  
+  and publishes $(P_v, \tilde P_v, \tilde Q_v = \alpha_v \tilde P_v)$
+  (`vb_accumulator` `SetupParams` and `Keypair`). The Keccak-256 digest of
+  the material is anchored on the EVM issuer registry under $(I, v)$.
+  Versions are append-only and are never retired.
+- **Issuer key.** $I$ also holds an Ed25519 key pair whose public key is its
+  single active DID assertion key (`did:ethr`, ERC-1056 registry).
 - **Holder / delegatee.** Receives a credential and presents it in a
   Verifiable Presentation (VP) signed with its own DID key.
 - **Verifier.** Trusts the EVM registries, the DID registry and a configured
-  set of trust anchors; in the PoC, the Gateway's native verifier and the
-  adapter runtime.
+  set of trust anchors. In the PoC this is the Gateway's native verifier and
+  the adapter runtime.
 
-Roles in the PoC: the Software Engineer (trust anchor) issues Root
-credentials to the Orchestrator; the Orchestrator issues one Child per Task
-to a specialist agent.
+**Roles in the PoC.**
+- The Software Engineer (trust anchor) issues Root credentials to the
+  Orchestrator.
+- The Orchestrator issues one Child per Task to a specialist agent.
 
-## 2. Credential representation
+## 2. Permissions and attenuation
 
-A Delegation Credential is the `credentialSubject` of a W3C Verifiable
-Credential (`id` = credential identifier, `issuer`, `validFrom`,
-`credentialStatus` = Bitstring Status List entry).
+A permission is a pair $\pi = (u, o)$ of a resource URI $u$ and an operation
+$o$ (one of a closed set of 31 operations).
 
-| Field | Content | Purpose | Necessary? | Duplication |
-|---|---|---|---|---|
-| `sub` | delegatee DID | holder binding (must equal the VP holder and presenter) | yes | authenticated through the metadata witness |
-| `av` | accumulator value V (compressed G₁, base64url) | commitment to the accumulated set | yes | signed |
-| `iat`, `exp` | validity interval (ns since epoch) | time bounds; a child never outlives its parent | yes | metadata witness |
-| `imv` | issuer accumulator material version | selects the exact public material (Q̃, setup) under which the witnesses verify | yes | metadata witness and signed |
-| `per` | disclosed permissions | requested authority | yes | each one proven by its witness |
-| `mw` | metadata witness | proves the metadata element | yes | — |
-| `pw` | permission witnesses (one per disclosed permission) | proves each disclosed permission | yes | — |
-| `hierarchy` | ancestor entries, root first | delegation chain evidence | yes for derived credentials | — |
-| `ias` | issuer signature over the commitment (§4) | authenticates V, issuer, identifier, material version and parent | yes | — |
+**Coverage.** A resource $u$ covers $u'$, written $u \sqsupseteq u'$, iff
+$u = u'$, or both are Gitea scopes of the same host, owner, repository and
+branch, $u$ is a `directories` scope, and the path segments of $u$ are a
+prefix of those of $u'$. A directory scope therefore covers itself, every
+directory and file below it, and the file at its own path
+(`ResourceUri::contains_resource`). Scope parsing rejects empty, `.`, `..`
+and percent-encoded path segments, so aliases never acquire coverage.
 
-A hierarchy entry describes one ancestor credential with the same evidence:
-issuer `id`, `credentialId`, `credentialStatus`, `sub`, `iat`, `exp`, `imv`,
-`av`, `mw`, `pw`, `ias`, and `pp`, the ancestor permissions that cover the
-child's disclosed permissions (directory scopes; omitted when equal to the
-child's).
+A permission covers another iff the operations are equal and the resource
+covers the other's resource (`Permission::covers`). Attenuation never
+changes the operation.
 
-There is no credential-format version field. `ias` is a mandatory field: a
-credential or hierarchy entry without it does not deserialize, so
-unauthenticated evidence is never processed; there is no optional or
-fallback path. A future change of the commitment would change its fixed
-domain string (§4), so signatures of one construction never verify under
-another.
+**Properties.**
+- Coverage is a partial order on resources and on permissions: reflexive,
+  transitive and antisymmetric.
+- On *sets* of permissions it is only a preorder. For example, $\{d\}$ and
+  $\{d, d'\}$ cover each other when $d'$ lies below $d$.
+- Literal inclusion of permissions implies coverage, but not conversely.
+- Authority is **semantic**: a directory grant authorizes operations on the
+  objects below it. This relies on the Gateway mapping URIs to repository
+  paths verbatim and deriving the required permission of each request
+  canonically.
 
-Intentional double binding. The credential identifier and the material
-version are both inside the metadata element and in the signed commitment.
-The signature binds them explicitly because (a) the verifier selects the
-accumulator material by `imv` *before* any witness is checked, and (b) the
-parent digest of a child must identify one parent credential instance
-unambiguously; neither costs a transmitted byte (both fields are already
-present). The parent digest itself is never transmitted (§5).
+**Attenuation along a chain.**
+- **At issuance**, every child permission must be covered by a permission of
+  the issuer's own credential. The implementation records the **first**
+  covering parent permission as the *ancestor permission* aligned with the
+  child permission (`pp`).
+- **At verification**, the lists are aligned pairwise from the leaf to the
+  root. Each ancestor permission must cover the corresponding permission one
+  level below, and each must be proven as a member of its credential
+  (§3, §4).
+- **Requirements.** A required permission is accepted if it is **covered**
+  by a disclosed leaf permission; it need not be literally disclosed. The
+  PoC Gateway is stricter: it accepts coverage through a directory scope only
+  for the Task read flow, and requires literal equality for every other
+  operation.
+- **Consequence.** By transitivity, every accepted requirement is covered by
+  the aligned permission at every level of the chain, up to the Root.
 
-## 3. Accumulated elements
+## 3. Accumulated elements and the accumulator
 
-Each credential accumulates a **set** S of n = m + 1 distinct elements: one
-metadata element and m permission elements, 1 ≤ m ≤ 128
-(`MAX_PERMISSIONS_PER_CREDENTIAL`); duplicate permissions are rejected at
-issuance and verification rejects evidence disclosing more than 128
-permissions.
+Each credential accumulates a **set** $S$ of $n = m + 1$ distinct elements:
+one metadata element and $m$ permission elements, with
+$1 \le m \le N_{\max} = 128$ (`MAX_PERMISSIONS_PER_CREDENTIAL`). Duplicate
+permissions are rejected at issuance, and verification rejects evidence
+that discloses more than 128 permissions.
 
-Element encodings (`accumulator_utils.rs`), with byte lengths in decimal:
+**Element encodings** (`accumulator_utils.rs`; lengths in bytes, in
+canonical decimal):
 
 ```
 permission:<len>:<Permission::canonical_value>
 metadata:<len>:<credential id>:<len>:<delegatee>:<len>:<iat>:<len>:<exp>
          :<len>:<material version>:<len>:<status entry canonical value>
-y = SHA-256("DeleMAS/accumulator-element" ‖ 0x00 ‖ encoding) mod p
 ```
 
-- The type tag separates the two kinds of element; the length prefixes make
-  each field list decode uniquely whatever characters the fields contain
-  (the credential identifier and status URL are free strings).
-  `Permission::canonical_value` and the status entry's canonical value are
-  themselves length-prefixed.
-- The fixed hash domain separates these scalars from every other SHA-256 use
-  of the protocol (parent digests use their own domain, §5).
-- Distinct encodings collide as scalars only through a SHA-256 collision or
-  two digests congruent modulo p (generic cost ≈ 2¹²⁷).
+$$y = h(x) = \mathrm{int}\big(\mathrm{SHA256}(\texttt{"DeleMAS/accumulator-element"} \,\|\, \texttt{0x00} \,\|\, x)\big) \bmod p .$$
 
-## 4. Issuer commitment and signature
+- **Unique decoding.** The type tag separates the two kinds of element, and
+  the length prefixes make each field list decode uniquely, whatever
+  characters the fields contain. `Permission::canonical_value` and the status
+  entry's canonical value are themselves length-prefixed.
+- **Domain separation.** The fixed domain string separates these scalars from
+  every other SHA-256 use of the protocol.
+- **Collisions.** Distinct encodings map to the same scalar only through a
+  SHA-256 collision or two digests congruent modulo $p$. Collision
+  resistance of this reduced map is therefore an assumption of its own (§8,
+  A3). Its generic cost is about $2^{127}$ evaluations. The reduction modulo
+  $p$ is not uniform on $\mathbb{F}_p$, but no argument below needs uniform
+  elements.
+
+**Accumulator.** With $f_S(X) = \prod_{y \in S}(X + y)$ and a fresh secret
+$r \in \mathbb{F}_p^{*}$ per credential (`AccumulatorManager::new_randomized`;
+OS-seeded CSPRNG, zero rejected, $r$ zeroized):
+
+$$V = f_S(\alpha_v)\, r P_v, \qquad w_y = (\alpha_v + y)^{-1} V = \frac{f_S}{X + y}(\alpha_v)\, r P_v \quad (y \in S).$$
+
+The issuer rejects $V = \mathcal{O}$. This happens exactly when some element
+equals $-\alpha_v$, so witnesses are never computed with a zero inverse.
+
+**Membership verification.** For $V \neq \mathcal{O}$, $w \neq \mathcal{O}$,
+and non-identity $\tilde P_v$, $\tilde Q_v$:
+
+$$e(w,\ y \tilde P_v + \tilde Q_v) = e(V, \tilde P_v),$$
+
+which holds for honest witnesses because
+$e(w, (y + \alpha_v)\tilde P_v) = e((y + \alpha_v) w, \tilde P_v)$.
+
+**Degenerate inputs.**
+- For $V \neq \mathcal{O}$, the equation holds iff $(y + \alpha_v) w = V$.
+  Hence the element $-\alpha_v$ and the witness $\mathcal{O}$ never verify.
+- For $V = \mathcal{O}$, the witness $\mathcal{O}$ verifies **every**
+  element. The verifier therefore rejects identity values, identity
+  witnesses and identity public material explicitly, and validates every
+  point on deserialization (curve and subgroup).
+
+## 4. Credential, issuer commitment and parent binding
+
+### 4.1 Representation
+
+A Delegation Credential is the `credentialSubject` of a W3C Verifiable
+Credential (`id` = credential identifier, `issuer`, `validFrom`,
+`credentialStatus` = Bitstring Status List entry).
+
+| Field | Content | Authenticated by |
+|---|---|---|
+| `sub` | delegatee DID | metadata witness |
+| `av` | accumulator value $V$ (canonical compressed $\mathbb{G}_1$, base64url) | issuer signature |
+| `iat`, `exp` | validity interval (ns since epoch) | metadata witness |
+| `imv` | accumulator material version $v$ | issuer signature and metadata witness |
+| `per` | disclosed permissions | one witness each |
+| `mw` | metadata witness | (is the proof) |
+| `pw` | permission witnesses, aligned with `per` | (are the proofs) |
+| `hierarchy` | ancestor entries, root first | each entry's own signature and witnesses |
+| `ias` | issuer signature over the commitment (§4.2) | (is the signature) |
+
+`validFrom`, `@context` and `type` are not authenticated and are not used
+by any decision.
+
+A hierarchy entry describes one ancestor credential:
+- its issuer `id`, `credentialId`, `credentialStatus`, `sub`, `iat`, `exp`,
+  `imv`, `av`, `mw` and `ias`;
+- `pp`, the ancestor permissions aligned with the child's permissions (§2),
+  with their witnesses `pw`.
+
+Current issuance always writes `pp`. A verifier that meets an entry without
+`pp` checks that ancestor against the leaf's permission list instead.
+
+`ias` is a mandatory field: a credential or hierarchy entry without it does
+not deserialize. There is no credential-format version field. A future
+change of the commitment would change its fixed domain string, so signatures
+of one construction never verify under another.
+
+### 4.2 Issuer commitment
 
 ```
-m = "DeleMAS/delegation-credential/issuer-commitment" ‖ 0x00
+M = "DeleMAS/delegation-credential/issuer-commitment" ‖ 0x00
   ‖ u32 len ‖ issuer DID
   ‖ u32 len ‖ credential identifier
   ‖ u64     material version
   ‖ u32 len ‖ V (canonical compressed G₁ encoding)
   ‖ 0x00                        (credential issued by a trust anchor: no parent)
-  | 0x01 ‖ D(m_parent)          (derived credential)
-σ = Ed25519.Sign(sk_I, m)       (64 bytes, base64url in `ias`)
+  | 0x01 ‖ D(M_parent)          (derived credential)
+σ = Ed25519.Sign(sk_I, M)       (64 bytes, base64url in `ias`)
 ```
 
-Lengths are big-endian; empty fields and fields over 4096 bytes are refused,
-so the encoding is injective. The domain string and the NUL separate these
-signatures from every JWS made with the same DID key (VP and Status List
-signing inputs are base64url text and '.', never '/' or NUL).
+**Injectivity.** Lengths are big-endian, and empty fields and fields over
+4096 bytes are refused, so the encoding is injective.
 
-Not signed: permissions, witnesses and their number (selective disclosure
-and constant size), and the delegatee, validity and status entry, which are
-authenticated by the metadata witness against the signed V (§7.3).
+**Domain separation.** The domain string, its `/` characters and the NUL
+separate these messages from every other signature made with the same DID
+key: VP and Status List JWS signing inputs consist of base64url text and
+`.`. The tag byte separates root credentials from derived ones, so a
+derived credential can never be presented as a root.
 
-## 5. Recursive parent binding
+**What is signed.** The signature binds the issuer, the identifier, the
+material version, the value and the parent reference. It does not bind the
+permissions, the witnesses or their number, which keeps it valid under
+selective disclosure and constant in size. The delegatee, validity and
+status entry are authenticated by the metadata witness against the signed
+$V$.
 
-`D(m) = SHA-256("DeleMAS/delegation-credential/parent-binding" ‖ 0x00 ‖ m)`.
-A derived credential's message carries D of its parent's message, which in
-turn carries D of the grandparent's, up to the credential issued by the
-trust anchor. The verifier reconstructs every message root first from the
-presented evidence and verifies each signature, so:
+**Double binding.** The identifier and the version appear both in the
+metadata element and in the signed message. The verifier selects the
+material by version *before* checking any witness, and the parent digest of
+a child must identify one parent instance.
 
-- the accepted ancestors are exactly the issuance chain, in order;
-- a derived credential presented without its hierarchy, or with a different
-  valid chain the holder possesses, fails its own issuer signature;
-- the verified depth is the issuance depth and the verified root is the
-  issuance root;
-- revocation of any ancestor applies along the authenticated chain.
+The **issuer signature** is fixed at issuance and identical in every
+presentation. The **holder signature** on the VP is produced for each use
+and binds the audience and the challenge (§6.3).
 
-Alternatives considered: a signed parent *identifier* (binds an identifier,
-not the credential instance, and assumes identifiers unique across issuers
-and versions); a parent co-signature or chained capability tokens (changes
-issuance roles and the credential model). The digest of the parent's signed
-commitment is the smallest construction that binds the exact parent
-instance and adds no transmitted field.
+### 4.3 Recursive parent binding
 
-## 6. Algorithms
+$$D(M) = \mathrm{SHA256}(\texttt{"DeleMAS/delegation-credential/parent-binding"} \,\|\, \texttt{0x00} \,\|\, M).$$
 
-### 6.1 Issuance (`DelegationIssuer::issue_delegation_verifiable_credential`)
+A derived credential's message carries $D$ of its parent's message, which in
+turn carries $D$ of the grandparent's, up to the credential issued by the
+trust anchor. The parent digest is never transmitted. The verifier
+reconstructs every message, root first, from the presented evidence, and
+verifies each signature (§7.4).
 
-1. Check the permissions (non-empty, at most 128, distinct); for a derived
-   credential, check that the issuer holds a parent credential covering
-   every permission with the same operation (attenuation) and cap `exp` at the
-   parent's.
-2. Sample r uniformly from Z_p\* with an OS-seeded CSPRNG (re-sampled if
-   zero); V₀ = r·P (`AccumulatorManager::new_randomized`, the library's
-   `PositiveAccumulator::from_accumulated`); r is zeroized, V₀ is never
-   stored or returned.
-3. Accumulate the permission and metadata elements:
-   V = Π_{y∈S}(y + α)·V₀; reject V = O.
-4. Witnesses w_y = (y + α)⁻¹·V (library code, unchanged).
-5. Parent digest: none for a credential issued by a trust anchor; otherwise
-   D of the parent's message, recomputed from the parent credential and its
-   own hierarchy.
-6. Sign the commitment message (§4) with the issuer's DID Ed25519 key.
-7. Build the credential; for a derived credential, append the parent's
-   evidence (including its `ias`) to the hierarchy.
+**Alternatives considered.**
+- *A signed parent identifier* binds an identifier, not the credential
+  instance, and assumes identifiers are unique across issuers and versions.
+- *A parent co-signature or chained capability tokens* change the issuance
+  roles and the credential model.
 
-### 6.2 Presentation (selective disclosure)
+## 5. Algorithms
 
-The holder keeps, for itself and every ancestor entry, only the disclosed
-permissions and their witnesses (ancestor permissions reduced to those
-covering the disclosed child permissions), and signs a VP (EdDSA JWS) bound
-to the verifier's audience and a fresh challenge. Values, metadata witnesses
-and signatures are kept for every credential of the chain.
+### 5.1 Issuance (`DelegationIssuer::issue_delegation_verifiable_credential`)
 
-### 6.3 Verification (`DelegationVerifier::verify_verifiable_presentation`)
+1. Check the permissions: non-empty, at most 128, pairwise distinct.
+2. For a derived credential:
+   - check that the parent credential was issued to this issuer;
+   - check that every permission is covered by a parent permission with the
+     same operation;
+   - cap `exp` at the parent's expiry and at every ancestor's.
+3. Sample $r$ and set $V_0 = rP_v$.
+4. Accumulate the permission elements and the metadata element. Reject
+   $V = \mathcal{O}$.
+5. Compute the metadata witness and one witness per permission.
+6. Compute the parent digest:
+   - none for a credential issued by a trust anchor;
+   - otherwise $D$ of the parent's message, recomputed from the parent
+     credential and its own hierarchy.
+7. Sign the commitment message (§4.2) with the issuer's DID Ed25519 key.
+8. Build the credential. For a derived credential, re-index the parent's
+   hierarchy to the child's permission order, and append the parent's
+   evidence, including its `ias` and the aligned `pp`.
 
-1. Resolve the presenter's DID key; verify the VP signature; holder =
-   presenter = credential delegatee; audience and challenge equal the
-   verifier's context (the Gateway issues single-use challenges).
-2. Every required permission is disclosed in the VP (all-or-nothing for
-   multi-permission requests).
-3. Trusted depth policy of the verifier on the presented chain length
-   (mandatory in the PoC; §8).
-4. Reconstruct the commitment messages root first: strict parsing of each V
-   (validated point, canonical encoding, not the identity), parent digests.
-5. For each credential, leaf to root: validity interval; at most 128
-   disclosed permissions; accumulator material of the exact version (identity
-   active, material anchored on chain, non-degenerate parameters); issuer
-   DID key; Ed25519 strict verification of `ias`; metadata and permission
-   witnesses against V (identity witnesses rejected); status (signed Status
-   List, current EVM anchor); delegatee of each entry = issuer of the next;
-   non-amplification and same operation for every disclosed permission.
-6. The root issuer is a configured trust anchor.
+### 5.2 Presentation (selective disclosure)
+
+For itself and for every ancestor entry, the holder keeps only:
+- the disclosed permissions and their witnesses;
+- the aligned ancestor permissions with their witnesses.
+
+Values, metadata witnesses and signatures are kept for every credential of
+the chain. The holder then signs a VP (EdDSA JWS) bound to the verifier's
+audience and a fresh challenge.
+
+### 5.3 Verification (`DelegationVerifier::verify_verifiable_presentation`)
+
+1. Resolve the presenter's DID key and verify the VP signature. Require
+   holder = presenter = credential delegatee, and audience and challenge
+   equal to the verifier's context (the Gateway issues single-use
+   challenges).
+2. Every required permission is covered by a disclosed permission. This is
+   all-or-nothing for multi-permission requests.
+3. Apply the trusted depth policy of the verifier to the presented chain
+   length (mandatory in the PoC; §6.2).
+4. Reconstruct the commitment messages, root first. Parse each $V$
+   strictly: a validated point, canonically encoded, not the identity.
+   Recompute the parent digests.
+5. For each credential, from the leaf to the root:
+   - its validity interval;
+   - at most 128 permissions checked against it;
+   - the accumulator material of the exact version: identity active,
+     material anchored on chain, no identity elements;
+   - the issuer's current DID key, then strict Ed25519 verification of
+     `ias`;
+   - the metadata witness, and the witnesses of the disclosed or aligned
+     permissions, against $V$;
+   - its status: signed Status List, current EVM anchor;
+   - the delegatee of each entry equals the issuer of the next;
+   - pairwise coverage of the aligned permission lists.
+6. Require the root issuer to be a configured trust anchor.
 
 The signature is checked before any pairing, so forged values are rejected
 cheaply.
 
-### 6.4 Revocation
+## 6. Revocation, depth and keys
+
+### 6.1 Revocation
 
 Each credential carries a W3C Bitstring Status List entry, authenticated by
 the metadata witness. The issuer publishes a signed Status List (JWT) and
-anchors its hash on the EVM issuer registry; the verifier fetches the list,
-checks the JWT with the issuer's DID key and the hash against the **current**
-anchor, and rejects a set bit. Every ancestor's status is checked, so
-revoking a Root invalidates every credential derived from it.
+anchors its hash on the EVM issuer registry. The verifier:
+- fetches the list;
+- checks the JWT with the issuer's DID key, and the hash against the
+  **current** anchor;
+- rejects a set bit.
 
-### 6.5 Trusted key resolution
+Every ancestor's status is checked, so revoking a Root invalidates every
+credential derived from it.
 
-Issuer keys come from the DID registry; there is no key inside credentials
-or accumulator material. In the Gateway's native verifier every verification
-builds its readers anew and wraps the DID key provider in a
-`VerificationScopedKeyProvider`: the first resolution of an identity's key in
-that verification is reused by later lookups for the same identity (the
-commitment signature and the Status List JWT of the same issuer). Nothing is
-cached across verifications and a failed resolution is not remembered; both
-resolver modes (one-shot process, persistent service) are fail-closed.
-Long-lived verifiers (adapter runtime) resolve on every lookup.
+**Freshness is not a cryptographic property.** A revocation takes effect for
+a verifier once the registry state it reads includes it. In the PoC Gateway,
+a verified read-batch result is reused for at most 60 s. A write-set is
+re-verified immediately before publication, which leaves the interval
+between that verification and the compare-and-swap on the branch.
 
-Key reuse within one verification is sound because the PoC DID profile
-admits exactly one active Ed25519 assertion key per identity and the
-commitment is verified against the *current* key. Consequence (key-rotation
-semantics): rotating or revoking an issuer's DID key invalidates every
-credential signed with the previous key, immediately and fail-closed. A key
-bound into the accumulator material was not adopted: it would stay usable
-while the material version is valid, independently of DID key rotation or
-compromise, and would change the anchored material format.
+### 6.2 Delegation depth
+
+The verifier enforces a trusted depth policy: a maximum depth, an exact depth
+per presenter, and denial of unlisted presenters. The policy is mandatory in
+the canonical PoC (Orchestrator 0, specialists 1). No issuer signs a depth
+bound: depth is a verifier rule on presenter identities. When every issuer
+on the chain is honest, the accepted depth is the issuance depth (§7.4). See
+[`DELEGATION_DEPTH_POLICY.md`](DELEGATION_DEPTH_POLICY.md).
+
+### 6.3 Trusted key resolution, holder binding and request binding
+
+- **Issuer keys.** They come from the DID registry; no key is carried inside
+  credentials or accumulator material.
+- **Key reuse.** In the Gateway's native verifier every verification builds
+  its readers anew and wraps the DID key provider in a
+  `VerificationScopedKeyProvider`. The first resolution of an identity's key
+  in that verification is reused by later lookups for the same identity, for
+  example the commitment signature and the Status List JWT of the same
+  issuer. Nothing is cached across verifications, a failed resolution is not
+  remembered, and both resolver modes are fail-closed. Long-lived verifiers
+  (adapter runtime) resolve on every lookup. Reuse within one verification is
+  sound because the DID profile admits exactly one active Ed25519 assertion
+  key per identity.
+- **Rotation.** The commitment is verified against the issuer's *current*
+  key. Rotating or revoking an issuer's DID key therefore invalidates every
+  credential signed with the previous key, immediately and fail-closed.
+  Evidence archived before a rotation can then be re-verified only against
+  historical DID documents.
+- **Holder binding.** An accepted presentation was signed with the current
+  DID key of the delegatee. This is proof of possession of the delegatee's
+  key, not authentication of the party that submits the presentation: the
+  Gateway does not authenticate network callers cryptographically.
+- **Request binding.** It comes from the Gateway, not from the credential.
+  - Each prepared request gets a fresh 256-bit challenge and its own
+    record (Gateway-derived permission, Task, role, expiry).
+  - The record is consumed before verification, and a consumed or expired
+    record is refused.
+  - A signed presentation is therefore usable only for the request it was
+    produced for, once. Deliberate exceptions: one presentation authorizes
+    all reads of one read batch, or one write-set.
+  - A party that obtains a presentation and submits it first causes only
+    that same prepared operation, attributed to the holder. In the canonical
+    deployment Execute is reachable only through the in-process channel of
+    the role that prepared the request.
 
 ## 7. Security analysis
 
-The arguments below are proof sketches with stated assumptions, not
-complete game-based proofs. Tests are evidence about the implementation, not
-security arguments.
+### 7.1 Literature
 
-### 7.1 Literature (verified in the sources)
-
-- [N05] (Nguyen, CT-RSA 2005) Def. 2: collision resistance relative to a
-  value f(u, X) computed by the challenger from a random public seed u;
-  DA1: f(u, X) = Π(x + s)·u with public reference string (P, sP, …, s^qP);
-  Theorem 2: DA1 is collision resistant under q-SDH for sets of at most q
-  elements (proof in Appendix C: from (x + z)W = Π(xᵢ + z)·u one computes
-  1/(x + z)·P).
-- [VB] (Vitto–Biryukov, ePrint 2020/777) §2: V₀ = Π_{y∈Y_V₀}(y + α)P with a
-  secret set Y_V₀; §6: the secret initialization prevents the Witness
-  Forgery Attack, in which knowledge of RS_s = {P, αP, …, α^sP} is
-  "functionally equivalent to the knowledge of α" for computing values and
-  witnesses; Theorem 2 (generic group model).
+- **[N05]** L. Nguyen, CT-RSA 2005: Definition 2 (collision resistance), the
+  accumulator DA1, $f(u, X) = \prod (x + s)\, u$ over a public seed, and
+  Theorem 2 (collision resistance under $q$-SDH, with the proof in
+  Appendix C). The setting there is symmetric ($\mathbb{G}_1 = \mathbb{G}_2$).
+- **[VB]** G. Vitto and A. Biryukov, CT-RSA 2022:
+  - §2: secret initialization $V_0 = \prod_{y \in Y_{V_0}} (y + \alpha) P$;
+  - §6: the Witness Forgery Attack, in which knowledge of
+    $\{P, \alpha P, \dots, \alpha^s P\}$ is functionally equivalent to
+    knowledge of $\alpha$;
+  - Appendix B: the type-3 $t$-SDH assumption (Definition 4) and collision
+    resistance under it (Theorem 4).
 - Neither construction authenticates the accumulator value as an issuer
-  statement or hides the accumulated set: both are properties the
-  credential mechanism adds.
+  statement or hides the accumulated set; the credential mechanism adds both
+  properties. The DeleMAS setting has a hidden independent randomizer per
+  value, several issuer keys and material versions, and adaptive issuance.
+  The results of [N05] and [VB] guide the arguments below but are not
+  applied verbatim.
 
-### 7.2 Adversary's evidence and degree bounds
+### 7.2 What a holder can compute
 
-For a credential with set S, |S| = n, f(x) = Π_{y∈S}(x + y) and generator
-G = r·P, the holder knows V = f(α)G and w_a = (f/(x + a))(α)·G for every
-a ∈ S. The n polynomials f/(x + a) vanish at every −b, b ≠ a, and not at
-−a, so they are linearly independent and span the polynomials of degree
-≤ n − 1 (Lagrange: q(α)G = Σ_a q(−a)/Π_{b≠a}(b − a)·w_a). Since f is monic of
-degree n, V adds the remaining dimension: **V and the n witnesses span
-{q(α)·G : deg q ≤ n}**. Hence the holder can compute a value
-g_T(α)·G and witnesses (g_T/(x + t))(α)·G for **any set T with |T| ≤ n**,
-for example all of its permissions with a new metadata element (extended
-validity, another status index). It can also compute G = r·P itself
-(q = 1). Reaching degree n + 1 would mean computing α^{n+1}·G from
-G, …, α^n·G (a Diffie–Hellman-exponent problem, assumed hard); none of the
-arguments below depends on this bound.
+For a credential with set $S$, $|S| = n$, write $G = rP_v$ and
+$\alpha = \alpha_v$. The holder knows $V = f_S(\alpha) G$ and every
+$w_a = (f_S/(X + a))(\alpha) G$.
 
-Other evidence:
-- several credentials give, per credential j, the span of degree ≤ n_j over
-  its own generator r_j·P; with independent r_j these spans do not combine
-  into a higher degree over a common generator;
-- a verifier of a presentation sees V, the metadata witness and k disclosed
-  permission witnesses per credential: a span of degree ≤ k over G (and V);
-- retained ancestor evidence gives the same for the ancestor credential.
+The $n$ polynomials $f_S/(X + a)$ vanish at every $-b$ with $b \neq a$, and
+not at $-a$. They are therefore a Lagrange basis of the polynomials of
+degree at most $n - 1$:
 
-Regression `holder_reach_extends_to_sets_of_its_own_cardinality` constructs
-such an n-element set and checks that every membership equation holds
-against the forged value; only the issuer signature rejects it.
+$$q(\alpha) G = \sum_{a \in S} \frac{q(-a)}{\prod_{b \neq a}(b - a)}\, w_a \qquad (\deg q \le n - 1).$$
+
+Since $f_S$ is monic of degree $n$, $V$ adds the top degree. So the holder
+computes $q(\alpha) G$ for every $q$ with $\deg q \le n$, in particular
+$G, \alpha G, \dots, \alpha^n G$.
+
+**Consequence.** The holder can compute a value and witnesses, satisfying
+the membership equation under the issuer's genuine material, for **any**
+set of at most $n$ elements, for example all of its permissions with a new
+metadata element. Membership verification alone therefore does not
+authenticate a value; the issuer signature does (§7.3). Regression
+`holder_reach_extends_to_sets_of_its_own_cardinality` constructs such a set
+and checks that only the issuer signature rejects it.
+
+**Other observers.**
+- A verifier that sees $d$ disclosed permission witnesses and the metadata
+  witness can compute the polynomials of degree at most $d$ over $G$, and
+  $V$.
+- Credentials with independent $r$ do not combine into a higher degree over
+  a common generator.
+- Pairing $\alpha^n G$ with $\tilde Q_v$ gives an element of degree $n + 1$
+  in $\mathbb{G}_T$.
+- Whether degree $n + 1$ is computable in $\mathbb{G}_1$ is not claimed
+  either way, and no argument below depends on it.
 
 ### 7.3 Authenticity of the evidence
 
-Claim: an adversary that does not hold an issuer's DID key cannot make a
-verifier accept, for that issuer, a value V, identifier, material version or
-parent digest the issuer did not sign together. Argument: every accepted
-tuple carries a valid strict Ed25519 signature on its injective encoding
-under the issuer's current key; a new tuple is an existential forgery
-(EUF-CMA of Ed25519; strict verification excludes non-canonical and
-small-order cases). By §7.2 this control is necessary: without it, a holder
-alone synthesizes accepted evidence.
+**Claim.** Unless an issuer's DID signing key is compromised, no adversary
+can make a verifier accept, for that issuer, a tuple (identifier, material
+version, $V$, parent reference) that the issuer did not sign. Reusing a
+legitimately signed tuple is not excluded by this claim; see §6.3 and
+§7.4–7.5.
 
-Fields outside the signature (delegatee, validity, status entry,
-permissions) are authenticated as members of the signed V (§7.4): the
-metadata element fixes delegatee, validity, material version and status
-entry jointly.
+**Argument.** Every accepted tuple carries a valid strict Ed25519 signature
+on its injective encoding, under the issuer's current key. A new tuple is
+therefore an existential forgery: EUF-CMA of Ed25519 with strict
+verification. Domain separation matters here, because the same key also
+signs JWS messages, which can never coincide with a commitment message. By
+§7.2 this control is necessary: without it, a holder alone could synthesize
+accepted evidence.
 
-### 7.4 Membership soundness for authentic values
+### 7.4 Membership soundness, chain integrity and non-amplification
 
-Claim: given authentic credentials of an honest issuer (any number, any
-presentations, all witnesses), no efficient adversary outputs y ∉ S_j and a
-witness accepted for y against an authentic V_j, under q-SDH with
-q = 129.
+**Membership soundness.** Let the issuer be honest: its signing key and
+accumulator secrets stay secret, it accumulates at most 129 elements per
+credential, and it computes witnesses only for accumulated elements. The
+adversary may:
+- choose the sets the issuer accumulates, adaptively;
+- obtain every value and every witness of every credential;
+- see any number of presentations.
 
-Reduction sketch (structure of [N05] Theorem 2). Given a q-SDH instance
-(P, αP, …, α^qP, P̃, αP̃), the reduction runs the issuer: it holds the
-Ed25519 key, chooses every r_j itself, and computes
-V_j = r_j·f_j(α)·P and all witnesses r_j·(f_j/(x + a))(α)·P from the
-instance, which requires degree |S_j| ≤ q (enforced: |S_j| ≤ 129). It
-answers any number of issuance and presentation queries this way;
-presentations are deterministic functions of these values. From an accepted
-witness W = r_j·f_j(α)/(α + y)·P for y ∉ S_j, it computes
-r_j⁻¹·W = c(α)·P + f_j(−y)/(α + y)·P with known c and f_j(−y) ≠ 0, hence
-1/(α + y)·P: a q-SDH solution.
+It may not output an element $y \notin S$ together with a witness accepted
+against an issued value $V$, except with the advantage against the type-3
+$t$-SDH assumption for $t = 129$ (§8, A1). This holds for any number of
+credentials and material versions.
 
-Notes on the assumptions:
-- *Bound.* q is the enforced protocol bound (129 elements), not a measured
-  cardinality: the PoC tests up to 128 permissions, issuance refuses more.
-- *Many credentials, one key.* Each credential is simulated independently;
-  the number of credentials does not enter q.
-- *Randomization.* q-SDH relative to a random generator r·P is equivalent to
-  q-SDH (re-randomize an instance by a known r; map a solution back by r⁻¹).
-- *Repeated presentations* reveal only values the reduction computes.
-- *Elements.* Soundness holds for any scalar y, so for adversarially chosen
-  permission and metadata encodings; unambiguous encoding (§3) makes "y ∈ S"
-  mean exactly "this permission / this metadata tuple was issued", assuming
-  SHA-256 collision resistance (including modulo p) and that no element
-  equals −α (negligible).
+**Proof outline.**
+1. A reduction receives
+   $(P, \alpha P, \dots, \alpha^{129} P, \tilde P, \alpha \tilde P)$.
+2. It plays every honest issuer. It chooses each $r$ itself and gives each
+   material version the secret $\alpha + \delta_v$ for a known random
+   $\delta_v$; the binomial expansion of $(\alpha + \delta_v)^i P$ stays
+   within degree 129.
+3. It computes every value (degree $|S| \le 129$) and every witness (degree
+   at most 128) from the instance.
+4. An issuance that yields $V = \mathcal{O}$ reveals $\alpha$.
+5. From an accepted witness $W$ for $y \notin S$, polynomial division
+   $r f_S(X) = c(X)(X + y) + \varrho$, with
+   $\varrho = r f_S(-y) \neq 0$, gives
+   $(\alpha_v + y)^{-1} P_v = \varrho^{-1}(W - c(\alpha_v) P_v)$: a $t$-SDH
+   solution.
 
-### 7.5 Cardinality hiding
+The structure follows [VB] Appendix B, Theorem 4.
 
-Observer: an honest-but-curious verifier, or any party that sees
-presentations, holding all public material (setup parameters, Q̃ = αP̃, DID
-keys, Status Lists, registries) and arbitrary auxiliary information about
-candidate permission sets, but not the issuer's private state (α, r, the
-signing key) and without cooperation of the holder.
+**Why $t = 129$.** A credential accumulates at most $128 + 1$ elements, and
+its value is a polynomial of that degree in $\alpha$. The bound is an
+implementation limit, not an inherent limit of the construction. Verifiers
+cannot check it, because they never see $|S|$, so it is an obligation of
+honest issuers. The number of credentials per issuer does not enter $t$.
 
-Claim: for a credential with set S and presentations disclosing
-D₁, …, D_k ⊆ S (U = ∪Dᵢ), the joint distribution of the k presentations is
-the same for every S ⊇ U of the same metadata; hence the presentations
-reveal nothing about S ∖ U, including its size.
+**Evidence soundness.** Combine authenticity (§7.3), membership soundness
+and collision resistance of the element map (§3). For an honest issuer,
+accepted evidence then carries a tuple the issuer signed, and every element
+checked against it (metadata and permissions) is one the issuer accumulated
+in that issuance. So the delegatee, validity, status entry and checked
+permissions are exactly those issued.
 
-Argument. For fixed S, r uniform in Z_p\* makes V = r·f_S(α)·P uniform on
-G₁ ∖ {O} (f_S(α) ≠ 0). Every other field of every presentation is a
-deterministic function of V, the issuer's fixed key and data independent of
-S ∖ U: the disclosed and metadata witnesses V/(α + y), the signature
-Sign(sk_I, m(V, …)) (Ed25519 is deterministic), the disclosed permissions,
-the metadata, and the VP signature. Ancestor entries are covered by the same
-argument with their own independent r; the parent digest is a function of
-the ancestor's message, hence of its V. Serialized sizes depend only on the
-disclosed counts. The argument is information-theoretic given r secret and
-uniform (computational for a CSPRNG); it does not use the secrecy of α.
+**Chain integrity.** If every issuer on the presented chain is honest, then
+the accepted ancestors are exactly the issuance chain of the presented
+credential, in order (EUF-CMA and SHA-256 collision resistance):
+- a derived credential presented without its hierarchy, or with another
+  valid chain its holder possesses, fails its own issuer signature;
+- the accepted depth is the issuance depth, and the accepted root is the
+  issuance root.
 
-Not covered:
-- the holder can compute r·P (§7.2) and can reveal its credential; the
-  issuer knows S;
-- presentations of the same credential are **linkable** (same V and `ias`):
-  cardinality hiding is not unlinkability;
-- the numbers of disclosed permissions and ancestors (depth) are visible;
-- auxiliary information held by the verifier (in the PoC the Gateway knows
-  the Task grant) is outside the claim.
+A malicious issuer can bind its own credentials to any parent digest it
+knows. The binding therefore holds from the lowest malicious position down
+to the leaf.
 
-Regressions: zero test, single-permission guessing, union of two
-presentations, ancestor completeness, presentation size and shape for 5–50
-permissions over one to three hops.
+**Non-amplification.** For every honest issuer at position $j$ of an
+accepted chain, every accepted requirement is covered by a permission that
+issuer actually issued at that position. Its issued validity interval
+contains the verification time, its issued status entry is the one checked,
+and the next issuer is its issued delegatee. This holds **even if every
+other issuer on the chain is malicious and they collude**: the aligned lists
+are checked pairwise for coverage, and every honest position's list is
+authenticated by evidence soundness. In particular, an honest trust anchor
+bounds every chain rooted at it. A malicious intermediate cannot delegate
+more than an honest ancestor gave it.
 
-### 7.6 Input validation
+### 7.5 Selective disclosure and cardinality hiding
+
+**Observer.** An honest-but-curious verifier, a coalition of verifiers, or
+a sub-delegatee with respect to its parent's undisclosed permissions. The
+observer holds all public material and arbitrary auxiliary information
+about candidate permission sets. It does not know the issuer's private
+state ($\alpha$, $r$, signing key) and receives no help from the holder.
+
+**Claim.** Consider two issuance scenarios that are *compatible*:
+- the same chain shape, issuers, versions, identifiers, delegatees,
+  validity strings and status entries;
+- both valid for honest issuance;
+- for every presentation, the same disclosed leaf permissions in the same
+  relative order, and the same aligned ancestor permissions at every level.
+
+Their permission sets may otherwise differ, in content and in size. Then
+the joint distribution of all presentations is the same in both scenarios,
+if $r$ is uniform, and computationally indistinguishable with the
+implemented CSPRNG.
+
+**Argument.** $V = r f_S(\alpha) P_v$ with $f_S(\alpha) \neq 0$, so $V$ is
+uniform on $\mathbb{G}_1 \setminus \{\mathcal{O}\}$ independently of $S$.
+Every other field of every presentation is a deterministic function of the
+values and of data compatibility makes equal:
+- the witnesses $(\alpha + y)^{-1} V$;
+- the issuer signatures;
+- the parent digests;
+- the disclosed data;
+- the VP signature;
+- the serialized sizes.
+
+The information-theoretic statement needs uniform $r$. The implementation
+draws $r$ from ChaCha12 seeded by the operating system, so its guarantee is
+computational.
+
+**Leaf privacy is not chain privacy.**
+- The aligned ancestor permissions are **disclosed**. Because issuance
+  records the *first* covering parent permission, they can reveal a broader
+  ancestor scope than a request needs, for example a branch-wide directory
+  grant of the Root. They also reveal that no earlier parent permission
+  covers the child permission.
+- The number of disclosed permissions, the depth, every credential's
+  metadata (delegatee, identifier, validity, status entry) and the relative
+  order of disclosed permissions are visible.
+
+**Not covered.**
+- The holder can compute $rP_v$ (§7.2) and can reveal its credential.
+- The issuer knows $S$.
+- Auxiliary information held by the verifier is outside the claim. The PoC
+  Gateway, for instance, knows the Engineer-signed Task grant, so
+  cardinality hiding is not a meaningful protection against it.
+- Opt-in issuance timing logs (`DELEMAS_AUTH_TIMING=1`) record the number
+  of accumulated elements on the owner side.
+- **Presentations of the same credential are linkable** (same $V$, same
+  `ias`, same identifier and delegatee). Presentations of different
+  credentials of one holder are linkable through the delegatee DID.
+  DeleMAS provides neither unlinkability nor zero-knowledge properties.
+
+**Regressions.** Zero test, single-permission guessing, union of two
+presentations, ancestor completeness, and presentation size and shape for
+5–50 permissions over one to three hops.
+
+### 7.6 Compromise of issuer secrets
+
+An issuer has two secrets: its DID signing key, and its accumulator secret
+$\alpha_v$ per material version. The arguments above assume both stay
+secret. If they do not:
+
+- **$\alpha_v$ only.** For every value the issuer signed under $v$, the
+  attacker computes a witness for any element $y \neq -\alpha_v$. It can
+  therefore prove any permissions and any metadata (another delegatee,
+  another expiry, an unused status index) against an authentic signed value,
+  including values of credentials that are already expired or revoked.
+  - Revoking or letting the affected credential expire **does not**
+    contain this.
+  - Publishing a new material version does not either, because old versions
+    stay anchored and every credential names its version.
+- **Signing key only.** The attacker signs values it synthesizes from
+  witnesses it holds (§7.2). In practice this is issuance in the issuer's
+  name.
+- **Both.** Arbitrary credentials in the issuer's name.
+
+In all three cases, honest ancestors still bound the damage
+(non-amplification, §7.4), and revoking an honest ancestor stops every chain
+through it. Invalidating the compromised issuer's own evidence requires
+rotating its DID key, deactivating its identity, or removing its
+trust-anchor flag. These actions also invalidate its honest credentials,
+because material versions cannot be retired separately. In the PoC both
+secrets live in the same wallet process, and keys and chain are recreated at
+every deployment start.
+
+### 7.7 Input validation
 
 | Element | Library | Enforced here |
 |---|---|---|
-| G₁ points (V, witnesses) | curve check on deserialization; BN254 G₁ has cofactor 1 | not the identity; V canonically encoded |
-| G₂ points (P̃, Q̃) | validated, subgroup check | not the identity (also P) |
-| Ed25519 key | rejects non-points | OKP/Ed25519 JWK only; small-order keys rejected |
-| Ed25519 signature | — | 64 bytes, canonical base64url, `verify_strict` |
-| r | — | non-zero by rejection sampling; zeroized |
-| permissions | — | at most 128, distinct, non-empty |
+| $\mathbb{G}_1$ points ($V$, witnesses) | curve check on deserialization; BN254 $\mathbb{G}_1$ has cofactor 1 | not the identity; $V$ canonically encoded |
+| $\mathbb{G}_2$ points ($\tilde P$, $\tilde Q$) | validated, subgroup check | not the identity (also $P$) |
+| Issuer Ed25519 key | rejects non-points | OKP/Ed25519 JWK only; small-order keys rejected |
+| Issuer signature | no check | 64 bytes, canonical base64url, `verify_strict` |
+| $r$ | no check | non-zero by rejection sampling; zeroized |
+| permissions | no check | at most 128, distinct, non-empty |
 
 Every check runs once per element in the core library, which all production
-entry points use (Gateway native binding, adapter runtime and wallets).
+entry points use: the Gateway native binding, the adapter runtime and the
+wallets. Holder VPs are verified as EdDSA JWS by `josekit`. That path does
+not repeat the explicit weak-key and canonical-encoding checks applied to
+issuer signatures; this is irrelevant for the honestly generated wallet
+keys.
 
-## 8. Delegation depth
+## 8. Assumptions and limitations
 
-The verifier enforces a trusted depth policy (maximum depth, exact depth per
-presenter, unlisted presenters denied), mandatory in the canonical PoC
-(Orchestrator 0, specialists 1). With recursive parent binding the accepted
-depth is the issuance depth. See
-[`DELEGATION_DEPTH_POLICY.md`](DELEGATION_DEPTH_POLICY.md).
+**Assumptions.**
+- **A1. Type-3 $t$-SDH in BN254, with $t = 129$.** Given
+  $(P, \alpha P, \dots, \alpha^{t} P, \tilde P, \alpha \tilde P)$, it is
+  infeasible to output $(c, (\alpha + c)^{-1} P)$ with $c \neq -\alpha$
+  ([VB] Appendix B, Definition 4, after Boneh and Boyen). Assumptions of this
+  family become weaker as $t$ grows. Cheon's algorithm uses the given powers
+  when $p - 1$ or $p + 1$ has small divisors; for BN254, $128$ divides
+  $p - 1$.
+- **A2.** EUF-CMA of Ed25519 with strict verification.
+- **A3.** Collision resistance of SHA-256 reduced modulo $p$ (element
+  scalars). This is distinct from collision resistance of SHA-256, which
+  covers the parent digests.
+- **A4.** A CSPRNG for $r$.
+- **Honest parties.** Issuers keep $\alpha_v$, $r$ and their DID keys secret,
+  and sign and accumulate only honestly computed values. The DID, trust and
+  issuer registries are honest. Verifiers issue fresh challenges and track
+  their use (Gateway).
 
-## 9. Assumptions and limitations
+**Limitations.**
+1. **Proof status.** The arguments are proof outlines, not complete
+   game-based proofs, and the assumptions themselves are not proved here.
+2. **Key rotation** invalidates every credential signed with the previous
+   key.
+3. **Linkability.** Presentations of one credential are linkable.
+4. **Hiding.** It is conditional on compatible disclosures. It is perfect
+   only for ideal randomness, and it covers the presented credential's
+   undisclosed permissions, not the whole chain.
+5. **Security level.** BN254 provides less than its nominal 128-bit
+   security against the best known discrete-logarithm attacks in its target
+   field.
+6. **Compromised issuers.** A compromised issuer can create credentials
+   within the authority its honest ancestors gave it. A compromised trust
+   anchor is unbounded. A leaked accumulator secret is not contained by
+   revoking or expiring the affected credentials (§7.6).
+7. **Material versions** are never retired.
+8. **Revocation freshness** depends on the registry state read by the
+   verifier and on the Gateway's reuse windows (§6.1).
+9. **Depth** is verifier configuration, not an issuer statement.
 
-Assumptions: q-SDH in the BN254 type-3 setting with q = 129; EUF-CMA of
-Ed25519 with strict verification; collision resistance of SHA-256 (element
-scalars, parent digests); a CSPRNG for r; honest issuers that keep α, r and
-their DID key secret and sign only honestly computed values; honest DID,
-trust and issuer registries; verifiers that issue fresh challenges and track
-their use (Gateway).
+## 9. References
 
-Limitations:
-1. No complete game-based proofs (authenticity, soundness, hiding); §7 gives
-   sketches.
-2. Key rotation invalidates credentials signed with the previous key.
-3. Presentations of one credential are linkable.
-4. BN254 offers roughly 100 bits of security against the best known
-   discrete-logarithm attacks, below the nominal 128.
-5. A compromised issuer can sign arbitrary credentials within its own
-   authority; revocation and trust anchors bound the damage, the
-   cryptography does not.
+REFERENCES_PLACEHOLDER
 
 ## 10. Implementation map
 
 | Concern | Code |
 |---|---|
 | Element encoding, permission bound | `src/delegation/accumulator/accumulator_utils.rs` |
+| Coverage | `src/delegation/authorization/resource_uri.rs`, `permission.rs` |
 | Randomized accumulator, witnesses | `src/delegation/accumulator/accumulator_manager.rs`, `accumulator_verifier.rs` |
 | Commitment, signature, parent digest, strict parsing | `src/delegation/credentials/delegation/issuer_commitment.rs` |
 | Credential and hierarchy entry | `src/delegation/credentials/delegation/delegation_credential.rs`, `delegation_chain_entry.rs` |
 | Issuance | `src/delegation/issuance/delegation_issuer.rs` |
-| Verification, depth policy | `src/delegation/verification/delegation_verifier.rs` |
+| Verification, depth policy | `src/delegation/verification/delegation_verifier.rs`, `depth_policy.rs` |
 | Verification-scoped key reuse | `src/delegation/trust/material/verification_scoped_keys.rs` |
+| Status | `src/delegation/status/resolver/evm_anchored_status_list_resolver.rs` |
 | Security regressions | `src/delegation/verification/delegation_verifier/tests/issuer_commitment_security.rs`, `disclosure_validation.rs` |
 | Gateway native binding | `services/delemas-core-node` |
 | Issuing adapter and wallets | `services/delemas-adapter` |
+| Gateway challenge and records | `poc/apps/gateway/src/prepare.ts`, `execute.ts` |
