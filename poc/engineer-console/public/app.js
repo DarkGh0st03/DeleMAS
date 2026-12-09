@@ -516,7 +516,7 @@ $("composer").addEventListener("submit", async (event) => {
       {repository: selectedRepo.repository.name, requirement: $("prompt").value});
     const mode = sessionMode();
     const {session} = await api("POST", "/api/requests/" + request.id + "/planning",
-      {mode, delegation_mechanism: selectedFramework(),
+      {mode, delegation_mechanism: selectedFramework(), ...experimentLabels(),
        ...(isLive(mode) ? {cost_consent: true, model: selectedModel()} : {})});
     $("prompt").value = ""; message("composer-msg", "");
     location.hash = "#/session/" + session.id;
@@ -775,7 +775,7 @@ async function loadSession() {
   if (id !== currentSession) return;
   sessionData = s;
   renderHeader(s); renderSteps(s); renderBanner(s); renderFeed(s); renderStats(s); renderPr(s, preview);
-  renderGemini(s); renderGateway(s);
+  renderGemini(s); renderGateway(s); renderExperiment(s);
   if (s.phase === "awaiting_review" && !reviewOffered.has(s.id) && !$("review-dialog").open) {
     reviewOffered.add(s.id); openReview(s);
   }
@@ -939,6 +939,62 @@ function renderStats(s) {
   if (calls.length) { stat(dl, "AI calls", calls.length);
     stat(dl, s.scripted_provider ? "Tokens (synthetic)" : "Tokens", tokens.toLocaleString("en-US")); }
 }
+// Optional experiment labels (metadata only; the server validates them).
+function experimentLabels() {
+  const labels = {run_class: $("exp-run-class").value};
+  if ($("exp-campaign").value.trim()) labels.campaign_id = $("exp-campaign").value.trim();
+  if ($("exp-repetition").value !== "") labels.repetition = Number($("exp-repetition").value);
+  if ($("exp-requirement").value.trim()) labels.requirement_id = $("exp-requirement").value.trim();
+  return labels.run_class === "unspecified" && Object.keys(labels).length === 1 ? {} : {experiment: labels};
+}
+// Experimental measurements of a finished session (fetched once per session).
+const expLoaded = new Map();
+const TERMINAL = new Set(["completed", "failed", "stopped", "interrupted"]);
+async function renderExperiment(s) {
+  const card = $("sv-exp");
+  if (!TERMINAL.has(s.phase)) { card.hidden = true; return; }
+  if (!expLoaded.has(s.id + s.phase)) {
+    try { expLoaded.set(s.id + s.phase, (await api("GET", "/api/sessions/" + s.id + "/experiment")).summary); }
+    catch { card.hidden = true; return; }
+  }
+  const x = expLoaded.get(s.id + s.phase);
+  card.hidden = false;
+  const synth = x.responses !== "real";
+  $("sv-exp-synthetic").hidden = !synth;
+  $("sv-exp-synthetic").textContent = synth ? "Synthetic validation data: scripted model responses, not real usage." : "";
+  const dl = $("sv-exp-stats"); dl.replaceChildren();
+  const sec = v => v == null ? "—" : (v / 1000).toFixed(1) + " s";
+  const num = v => v == null ? "—" : Number(v).toLocaleString("en-US");
+  stat(dl, "Outcome", x.outcome.category.replaceAll("_", " "));
+  stat(dl, "Run class", x.run_class);
+  stat(dl, "Total", sec(x.durations.wall.total_ms));
+  stat(dl, "Planning", sec(x.durations.wall.planning_ms));
+  stat(dl, "Approval wait", sec(x.durations.wall.approval_wait_ms));
+  stat(dl, "Execution", sec(x.durations.wall.execution_ms));
+  stat(dl, "Model calls", num(x.model.logical_calls) + (x.model.retries ? " (" + x.model.retries + " retries)" : ""));
+  stat(dl, "Tokens in/out", num(x.model.input_tokens.sum) + " / " + num(x.model.output_tokens.sum));
+  stat(dl, "Est. cost", x.model.cost.estimated_cost_usd == null ? "unavailable"
+    : "$" + x.model.cost.estimated_cost_usd.toFixed(4) + (x.model.cost.estimate_complete ? "" : " (partial)"));
+  stat(dl, "Permissions", num(x.authorization.approved_permissions) + " approved / " + num(x.authorization.exercised_permissions_distinct) + " exercised");
+  stat(dl, "Tasks", num(x.tasks.count) + (x.tasks.repair_tasks ? " (" + x.tasks.repair_tasks + " repair)" : ""));
+  stat(dl, "Recovery runs", num(x.tasks.recovery_attempts));
+  stat(dl, "Verification", x.authorization.verification_ms.median == null ? "—"
+    : x.authorization.verification_ms.median + " ms median (" + x.authorization.verification_ms.count + ")");
+  stat(dl, "Acceptance", x.acceptance?.verdict ?? "not_assessed");
+  $("sv-exp-complete").textContent = x.completeness.complete ? "Measurements complete."
+    : "Measurements incomplete" + (x.completeness.timing_events ? "" : " (fine-grained timing was not enabled)") + ".";
+  $("sv-exp-export").href = "/api/sessions/" + s.id + "/export";
+}
+$("sv-exp-verdict").addEventListener("change", async () => {
+  const verdict = $("sv-exp-verdict").value;
+  if (!verdict || !currentSession) return;
+  try {
+    await api("POST", "/api/sessions/" + currentSession + "/acceptance", {verdict, method: "engineer_review"});
+    expLoaded.clear(); await loadSession();
+  } catch (error) { alert(error.message); }
+  $("sv-exp-verdict").value = "";
+});
+
 function renderPr(s, preview) {
   const card = $("sv-pr"); card.replaceChildren();
   card.hidden = !s.pull_request;

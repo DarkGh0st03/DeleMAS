@@ -565,3 +565,11 @@ a.btn { text-decoration: none; }
   border-radius: 4px; padding: 2px 7px; color: var(--ink-2); }
 .ts-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .ts-preview { margin-top: 6px; }
+
+/* experiment labels (composer) and measurement card (session page) */
+.exp-labels { margin: 2px 0 6px; }
+.exp-labels summary { cursor: pointer; }
+.exp-label-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.exp-label-row input, .exp-label-row select { width: auto; flex: 1 1 120px; padding: 4px 8px; font-size: .8rem; }
+.exp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+.exp-actions select { width: auto; padding: 6px 10px; font-size: .84rem; }

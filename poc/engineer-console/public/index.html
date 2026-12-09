@@ -142,6 +142,18 @@
               <select id="reasoning-select" aria-label="Reasoning setting" title="Provider-specific reasoning setting"></select>
             </div>
           </div>
+          <details class="exp-labels" id="exp-labels">
+            <summary class="framework-label">Experiment labels (optional)</summary>
+            <div class="exp-label-row">
+              <select id="exp-run-class" aria-label="Run class">
+                <option value="unspecified">unspecified</option><option value="warm-up">warm-up</option>
+                <option value="pilot">pilot</option><option value="validation">validation</option><option value="final">final</option>
+              </select>
+              <input id="exp-campaign" placeholder="campaign id" maxlength="80" aria-label="Campaign id">
+              <input id="exp-repetition" type="number" min="0" placeholder="repetition" aria-label="Repetition">
+              <input id="exp-requirement" placeholder="requirement id" maxlength="80" aria-label="Requirement id">
+            </div>
+          </details>
           <textarea id="prompt" rows="3" maxlength="4000" aria-label="Requirement"
             placeholder="Describe the requirement to implement, in natural language"></textarea>
           <div class="composer-bar">
@@ -184,6 +196,21 @@
             <article class="card">
               <span class="eyebrow">Session</span><h2>Summary</h2>
               <dl class="stats" id="sv-stats"></dl>
+            </article>
+            <article class="card exp-card" id="sv-exp" hidden>
+              <span class="eyebrow">Experiment</span><h2>Measurements</h2>
+              <p class="note small" id="sv-exp-synthetic" hidden></p>
+              <dl class="stats" id="sv-exp-stats"></dl>
+              <p class="muted small" id="sv-exp-complete"></p>
+              <div class="exp-actions">
+                <a class="btn ghost" id="sv-exp-export" download>Export JSON</a>
+                <select id="sv-exp-verdict" aria-label="Requirement acceptance">
+                  <option value="">Acceptance…</option>
+                  <option value="accepted">Accepted (Engineer review)</option>
+                  <option value="rejected">Rejected (Engineer review)</option>
+                  <option value="not_assessed">Not assessed</option>
+                </select>
+              </div>
             </article>
           </aside>
         </div>
