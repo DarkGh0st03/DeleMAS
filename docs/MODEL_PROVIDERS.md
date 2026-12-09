@@ -269,7 +269,33 @@ provider layer. No limit was changed and no budget was raised in this phase.
 | New: one non-streaming Claude request per call | Bounded by the existing 180 s per call; the worker output cap (20480 tokens) is within the SDK's non-streaming guidance. | Keep. If output caps are ever raised, move the adapter to streaming with whole-response buffering (the budget gate already buffers). |
 | New: preserved thinking prefix check | A history edit between turns makes Claude reject the request (400, not retried). ADK keeps the system prompt and tools stable within one agent run. | Verify in the first paid pilot that no 400 of this kind occurs across a full session. |
 
-## 9. Limitations
+## 9. Validation (09/12/2026, no paid calls)
+
+All results below are offline: mocked SDK responses, fixtures and scripted
+models. No Gemini or Claude request was sent.
+
+| Check | Result |
+|---|---|
+| Gemini baseline differential: same inputs through `5412fd81` and this branch (requests sent to the provider by Planner, workers and decision proposer; worker settings; usage record; retry classification and wording) | identical; the only difference is the added `provider` / `model` fields in records and the session summary |
+| Catalog validation, selection, no substitution, configuration-only model addition | `packages/plan-contracts/test/model-catalog.test.mjs`, pass |
+| Claude adapter: request and response mapping, schema conversion, thinking round trip, tool ids, stop reasons, usage, refused settings, pinned host, zero SDK retries, cancellation, budget gate on truncated tool calls, ADK tool loop, schema rejection of invalid arguments | `packages/agent-runtime/test/anthropic-adk-model.test.mjs`, 10 tests, pass |
+| Retry: Claude 529 only, `x-should-retry: false`, 429/401/400/500/504 not retried, partial answers never re-sent, Gemini unchanged | `engineer-console/test/provider-retry.test.mjs`, pass |
+| Session selection: persisted before Planning, frozen, independent of the framework (4 combinations), missing key refused, Gemini-only installation | `engineer-console/test/model-selection.test.mjs`, pass |
+| Telemetry: provider-tagged records per attempt, Claude thinking `null`, no Gemini rate for Claude, synthetic vs reported usage | `engineer-console/test/model-call-telemetry.test.mjs`, pass |
+| Key isolation: keys only in the `app` service, never build arguments; `sk-ant` keys scrubbed in console text and diagnostics | compose and diagnostic tests, pass |
+| Node suites | console 153, plan-contracts 46, orchestrator 81, mcp-shared 42, agent-runtime 255, orchestrator-runtime 436, gateway 310 (+3 opt-in skipped), runner 50: all pass |
+| OPA, Solidity, CapAgent | OPA 52/52; Forge 24/24; CapAgent binding 4/4 and Gateway/Orchestrator CapAgent tests 30/30 |
+| Rust | library tests 129/129 and security subset 25/25 locally; the service crates (unchanged in this phase) were left to CI because the local disk filled up |
+| Docker image (isolated `capexp` project, `npm ci` with the new lockfile) | built |
+| End-to-end scripted sessions, isolated stack, `campus-library` genre filter | DeleMAS and CapAgent: completed, Draft PR, 11 Gateway decisions, 0 denials. The same two through the Claude adapter and model stack (Sonnet 5.5), and DeleMAS with Haiku 5.5: completed, Draft PR, 11 decisions, 0 denials, 13 model calls each, all `STOP`, provider `anthropic`, thinking tokens `null`, cost `null`, 0 retries |
+| Console API negative checks on the isolated stack (no keys) | Claude without key, Gemini without key, legacy Gemini mode without key, unknown model, unsupported effort, injected `max_calls` field, model for a scripted session: all refused before Planning with a specific message |
+
+A first attempt of the end-to-end battery ran while the host disk was full:
+the DeleMAS session stopped on a Gitea `create_branch` time-out and the
+Claude sessions did not start. After freeing space the battery was rerun in
+full; the results above are from the rerun.
+
+## 10. Limitations
 
 - No real Claude call was made: the adapter is validated with mocked SDK
   responses only. Preserved-thinking behaviour against the real API, actual
