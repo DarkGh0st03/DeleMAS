@@ -27,7 +27,8 @@ import {resolveModelSelection, trustedModelCatalog} from "../../packages/plan-co
 import {describeProviderFailure, PROVIDER_RETRY_DELAYS_MS, SESSION_MAX_PROVIDER_RETRIES} from "./provider-retry.mjs";
 import {SESSION_MODEL_LIMITS, PRIVATE_GEMINI_SESSION_LIMITS} from "../../apps/orchestrator/src/gemini-session-budget.mjs";
 import {ExperimentCollector} from "./experiment/collector.mjs";
-import {buildManifest, validateExperimentLabels, profileFacts, snapshotCharacterization} from "./experiment/manifest.mjs";
+import {buildManifest, validateExperimentLabels, profileFacts, snapshotCharacterization, runtimeFacts}
+  from "./experiment/manifest.mjs";
 import {validateAcceptance} from "./experiment/outcome.mjs";
 import {buildExport} from "./experiment/export.mjs";
 import {summarizeSession} from "./experiment/metrics.mjs";
@@ -308,6 +309,8 @@ export class EngineerSessions {
     // Measurement only: observes the opt-in timing lines; never part of a decision.
     this.#collector = experimentCollector;
     if (timingEnabled()) this.#collector.install();
+    // Runtime facts and the implementation digest once at start, never inside a session's timeline.
+    try { runtimeFacts(); } catch { /* measurement never blocks the console */ }
     this.#config = config; this.#core = core; this.#gitea = gitea;
     // Free provider check before Planning (offline tests inject a stand-in).
     this.#preflight = modelPreflight;
