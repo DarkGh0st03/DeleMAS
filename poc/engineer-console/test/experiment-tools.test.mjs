@@ -105,3 +105,21 @@ test("state-directory export and aggregation: bundles, CSVs, integrity, grouping
   assert.match(rows3, /expected_negative/u);
   assert.equal(/expected_negative/u.test(rows), false);
 });
+
+test("benchmark normalisation: units follow the measured quantity, native and integration layers stay apart", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bench-"));
+  writeFileSync(join(dir, "raw.csv"), ["op,n,k,depth,iter,us,extra",
+    "issue_root,4,4,0,0,240.5,4", "cap_verify_c,4,4,0,0,53.1,4", "credential_bytes,4,4,0,0,0,2900"].join("\n"));
+  const out = join(dir, "normalized.csv");
+  JSON.parse(run("bench-normalize.mjs", out, "--capagent", dir).trim());
+  const [head, ...lines] = readFileSync(out, "utf8").trim().split("\n");
+  const cols = head.split(",");
+  const rows = lines.map(l => Object.fromEntries(l.match(/("[^"]*"|[^,]*)(,|$)/gu).map((v, i) => [cols[i], v.replace(/,$/u, "").replace(/"/gu, "")])));
+  const byOp = Object.fromEntries(rows.map(r => [r.operation, r]));
+  assert.equal(byOp.credential_bytes.unit, "bytes");
+  assert.equal(byOp.credential_bytes.value, "2900");
+  assert.equal(byOp.issue_root.unit, "us");
+  assert.equal(byOp.cap_verify_c.level, "0");
+  assert.match(byOp.cap_verify_c.layer, /native/u);
+  assert.match(byOp.issue_root.layer, /integration/u);
+});

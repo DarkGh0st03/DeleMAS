@@ -55,7 +55,9 @@ if (opt("--capagent")) {
   for (const r of csv(join(opt("--capagent"), "raw.csv")))
     rows.push({level: NATIVE.has(r.op) ? 0 : 1, mechanism: "capagent", operation: r.op,
       layer: NATIVE.has(r.op) ? "native (CapAgent C library)" : "integration adapter (encoding, wallet logic)",
-      n: num(r.n), k: num(r.k), depth: num(r.depth), rep: num(r.iter), value: num(r.us), unit: "us"});
+      n: num(r.n), k: num(r.k), depth: num(r.depth), rep: num(r.iter),
+      // credential_bytes rows carry the serialized size in `extra` (their `us` column is 0, not a timing).
+      ...(r.op === "credential_bytes" ? {value: num(r.extra), unit: "bytes"} : {value: num(r.us), unit: "us"})});
 }
 if (opt("--ksweep")) {
   for (const r of csv(opt("--ksweep"))) {
