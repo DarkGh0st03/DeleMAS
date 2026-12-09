@@ -1,0 +1,252 @@
+/**
+ * CapAgent as a selectable delegation mechanism of the comparison platform.
+ *
+ * Component classification (see docs/CAPAGENT_VARIANT.md):
+ *   ORIGINAL MECHANISM  generate / derive / request / verify of the authors'
+ *                       library (services/capagent-node, unmodified C code).
+ *   INTEGRATION ADAPTER everything in this file: where the provider root C0
+ *                       lives, which capability covers which DeleMAS
+ *                       permission (encoding.mjs), the credential envelope that
+ *                       lets journals and admissions stay unchanged, and the
+ *                       IPC operations that mirror the DeleMAS wallet wire.
+ *
+ * Model (paper §4): the resource provider (here: the Gateway) generates a root
+ * capability C0 with a fresh symmetric key and hands it to the user (the
+ * Engineer). The Engineer derives the DeleMAS "Root" (depth 0) for the
+ * Orchestrator; the Orchestrator derives a "Child" (depth 1) for a specialist.
+ * Verification recomputes the HKDF chain from C0 (Alg. 3); signatures of
+ * derivations and requests are produced, as by the authors' clients, but are
+ * not part of the access decision (paper §4.3).
+ *
+ * Root withdrawal (adapter, not a CapAgent protocol): when DeleMAS revokes a
+ * Root, the provider stops accepting it by discarding its reference root C0
+ * (keeping a tombstone). Verification then fails for every capability derived
+ * from that C0, because Alg. 3 needs the reference root. The authors describe
+ * no explicit revocation protocol (paper §3.2 lists revocation as a
+ * requirement and §9 lists end-to-end revocation as future work); their
+ * artifact's GrantRegistry.revoke() only deletes local files. This withdrawal
+ * is therefore an operational decision of the provider, all or nothing for
+ * that root, and it is not presented as a CapAgent property. Children cannot
+ * be invalidated individually; they expire.
+ *
+ * Capabilities are BEARER secrets: whoever holds the JSON of a capability can
+ * create requests. Nothing here adds holder authentication, status lists,
+ * selective disclosure or revocation lists: they are not part of CapAgent.
+ */
+import {createRequire} from "node:module";
+import {dirname, join} from "node:path";
+import {fileURLToPath} from "node:url";
+import {
+  NAME_MAP, KEY, groupPermissions, rootRestrictions, childRestrictions, planChild, covers, requestParams
+} from "./encoding.mjs";
+
+export const BACKEND = "capagent";
+const HERE = dirname(fileURLToPath(import.meta.url));
+export const NATIVE_ADDON = join(HERE, "../native/capagent.node");
+
+function fail(message) { throw new Error("CapAgent: " + message); }
+const seconds = iso => {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) fail("invalid timestamp");
+  return Math.floor(t / 1000);
+};
+const spec = (restrictions, expiresAt, flags) => JSON.stringify({expires_at: expiresAt, flags, restrictions});
+const DID = /^did:[A-Za-z0-9._:%-]{1,250}$/u;
+const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+
+/** Loads the fixed binding (production) or an injected one (tests). */
+export function loadCapAgentBinding(path = NATIVE_ADDON) {
+  const require = createRequire(import.meta.url);
+  const b = require(path);
+  for (const fn of ["keyGenerate", "generate", "derive", "request", "verify", "inspect"])
+    if (typeof b[fn] !== "function") fail("binding incomplete");
+  return b;
+}
+
+/* ------------------------------------------------------------- provider */
+
+/**
+ * Resource-provider side of CapAgent, owned by the Gateway: holds the
+ * provider signing key and one C0 per DeleMAS Root credential id.
+ */
+export class CapAgentProvider {
+  #binding; #key; #roots = new Map(); #revoked = new Set();
+  constructor(binding) {
+    this.#binding = binding;
+    this.#key = binding.keyGenerate();
+  }
+  /** Returns a fresh C0 for a new Root id (handed to the Engineer, as in the paper). */
+  issueRoot(rootId, expiresAt) {
+    if (!ID.test(rootId) || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) fail("invalid root request");
+    if (this.#roots.has(rootId) || this.#revoked.has(rootId)) fail("root id already used");
+    const c0 = this.#binding.generate(this.#key,
+      spec([{key: KEY.names, mode: "lock", value: NAME_MAP}], expiresAt, ["derivable", "verifyable"]), "delemas-root");
+    this.#roots.set(rootId, c0);
+    return c0;
+  }
+  /** Reference root for verification, or undefined when unknown or revoked. */
+  rootFor(rootId) { return this.#roots.get(rootId); }
+  isWithdrawn(rootId) { return this.#revoked.has(rootId); }
+  /** Provider-side withdrawal of a reference root (see the header): all or
+   * nothing for everything derived from it. A root this provider never issued
+   * (e.g. issued before a process restart, when all C0 were lost) is already
+   * unverifiable; it is recorded as withdrawn. */
+  withdrawRoot(rootId) {
+    if (!ID.test(rootId ?? "")) fail("invalid root id");
+    this.#roots.delete(rootId);
+    this.#revoked.add(rootId);
+  }
+}
+
+/* ------------------------------------------------------------- envelope */
+
+/**
+ * DeleMAS-shaped credential envelope (so journals and admissions stay
+ * unchanged). Only `capagent.capabilities[].cap` carries authority; the other
+ * fields are descriptive metadata bound by the `lock` restrictions.
+ */
+function envelope({id, issuer, holder, validFrom, expiresAt, status, permissions, depth, rootId, rootHolder, parentId, capabilities, commit}) {
+  return {
+    "@context": ["https://www.w3.org/ns/credentials/v2"],
+    type: ["VerifiableCredential", "DelegationCredential"],
+    id, issuer, validFrom,
+    validUntil: new Date(expiresAt * 1000).toISOString(),
+    ...(status ? {credentialStatus: status} : {}),
+    credentialSubject: {sub: holder, per: permissions.map(p => ({resource: p.resource, operation: p.operation}))},
+    capagent: {
+      mechanism: BACKEND, commit, depth, root_credential_id: rootId, root_holder: rootHolder,
+      ...(parentId ? {parent_credential_id: parentId} : {}),
+      capabilities
+    }
+  };
+}
+
+function validEnvelope(c) {
+  return c && typeof c === "object" && !Array.isArray(c) && ID.test(c.id) && c.capagent &&
+    c.capagent.mechanism === BACKEND && (c.capagent.depth === 0 || c.capagent.depth === 1) &&
+    Array.isArray(c.capagent.capabilities) && c.capagent.capabilities.length > 0 &&
+    c.capagent.capabilities.every(x => x && typeof x.cap === "string" && typeof x.op === "string" &&
+      (x.kind === "exact" ? Array.isArray(x.tokens) : typeof x.prefix === "string")) &&
+    c.credentialSubject && DID.test(c.credentialSubject.sub) && Array.isArray(c.credentialSubject.per);
+}
+
+/* ------------------------------------------------------------- Engineer */
+
+/**
+ * EngineerCredentialPort for CapAgent sessions (same interface as the
+ * native DeleMAS port: issueScopedOrchestratorRoot / revokeRoot).
+ */
+export function createCapAgentEngineerPort({binding, provider, identities}) {
+  const engineer = identities?.engineer, orchestrator = identities?.orchestrator;
+  if (!DID.test(engineer ?? "") || !DID.test(orchestrator ?? "")) fail("Engineer/Orchestrator identities required");
+  const key = binding.keyGenerate();
+  return Object.freeze({
+    async issueScopedOrchestratorRoot(input) {
+      const snap = structuredClone(input);
+      if (!snap || !ID.test(snap.credential_id) || !Number.isSafeInteger(snap.validity_seconds) ||
+          snap.validity_seconds < 1) fail("invalid Root parameters");
+      const expiresAt = seconds(snap.valid_from) + snap.validity_seconds;
+      const groups = groupPermissions(snap.permissions);
+      const c0 = provider.issueRoot(snap.credential_id, expiresAt);
+      const capabilities = groups.map(g => ({
+        op: g.op, kind: g.kind, ...(g.kind === "exact" ? {tokens: g.tokens} : {prefix: g.prefix}),
+        cap: binding.derive(key, c0, spec(rootRestrictions(g, {rootId: snap.credential_id, holder: orchestrator}),
+          expiresAt, ["derivable", "verifyable"]))
+      }));
+      return envelope({
+        id: snap.credential_id, issuer: engineer, holder: orchestrator, validFrom: snap.valid_from, expiresAt,
+        status: snap.credential_status, permissions: snap.permissions, depth: 0, rootId: snap.credential_id,
+        rootHolder: orchestrator, capabilities, commit: binding.capagentCommit
+      });
+    },
+    async revokeRoot(credentialId) {
+      if (!ID.test(credentialId ?? "")) fail("invalid Root id");
+      provider.withdrawRoot(credentialId);
+    }
+  });
+}
+
+/* ------------------------------------------------------------- wallets */
+
+/**
+ * Wallet of one role (Orchestrator or specialist): its own request-signing key
+ * and the credentials delegated to it. Same operations as the DeleMAS wallet
+ * wire: store_credential, issue_child (Orchestrator), create_presentation.
+ */
+export class CapAgentWallet {
+  #binding; #key; #role; #identities; #store = new Map();
+  constructor({binding, role, identities}) {
+    if (!/^[a-z][a-z0-9_-]{0,23}$/u.test(role ?? "") || !DID.test(identities?.[role] ?? "") ||
+        !DID.test(identities?.orchestrator ?? "")) fail("invalid wallet identity");
+    this.#binding = binding; this.#role = role; this.#identities = Object.freeze({...identities});
+    this.#key = binding.keyGenerate();
+  }
+  get identity() { return this.#identities[this.#role]; }
+
+  storeCredential({credential}) {
+    if (!validEnvelope(credential) || credential.credentialSubject.sub !== this.identity) fail("credential not delegated to this wallet");
+    this.#store.set(credential.id, structuredClone(credential));
+    return {credential_id: credential.id};
+  }
+
+  issueChild(body) {
+    if (this.#role !== "orchestrator") fail("only the Orchestrator issues Child credentials");
+    const parent = this.#store.get(body?.parent_credential_id);
+    if (!parent || parent.capagent.depth !== 0) fail("unknown parent Root");
+    const holder = this.#identities[body.delegatee];
+    if (!DID.test(holder ?? "") || body.delegatee === "orchestrator" || !ID.test(body.credential_id ?? "") ||
+        !Number.isSafeInteger(body.validity_seconds) || body.validity_seconds < 1) fail("invalid Child request");
+    const expiresAt = seconds(body.valid_from) + body.validity_seconds; // the library clamps to the parent
+    const plan = planChild(parent.capagent.capabilities, body.permissions);
+    const capabilities = plan.map(({parentIndex, group}) => {
+      const parentCap = parent.capagent.capabilities[parentIndex];
+      return {
+        op: group.op, kind: group.kind, ...(group.kind === "exact" ? {tokens: group.tokens} : {prefix: group.prefix}),
+        cap: this.#binding.derive(this.#key, parentCap.cap,
+          spec(childRestrictions(parentCap, group, {childId: body.credential_id, holder}), expiresAt, ["verifyable"]))
+      };
+    });
+    return envelope({
+      id: body.credential_id, issuer: this.identity, holder, validFrom: body.valid_from, expiresAt,
+      status: body.credential_status, permissions: body.permissions, depth: 1,
+      rootId: parent.capagent.root_credential_id, rootHolder: parent.capagent.root_holder,
+      parentId: parent.id, capabilities, commit: this.#binding.capagentCommit
+    });
+  }
+
+  createPresentation(body) {
+    let cred = this.#store.get(body?.credential_id);
+    if (body?.credential !== undefined) {
+      // The holder's own credential travels as DATA (as in DeleMAS); bearer semantics.
+      if (!validEnvelope(body.credential) || body.credential.id !== body.credential_id ||
+          body.credential.credentialSubject.sub !== this.identity) fail("credential not delegated to this wallet");
+      cred = body.credential;
+    }
+    if (!cred) fail("unknown credential");
+    const perms = body.disclosed_permissions;
+    if (!Array.isArray(perms) || perms.length < 1 || perms.length > 128) fail("invalid disclosure");
+    const depth = cred.capagent.depth;
+    const ids = depth === 0
+      ? {rootId: cred.id, rootHolder: this.identity}
+      : {rootId: cred.capagent.root_credential_id, rootHolder: cred.capagent.root_holder, childId: cred.id, childHolder: this.identity};
+    const requests = perms.map(p => {
+      const c = cred.capagent.capabilities.find(x => covers(x, p));
+      if (!c) fail("permission not held");
+      return this.#binding.request(this.#key, c.cap, requestParams(p, ids, body.audience, body.challenge));
+    });
+    const presentation = {
+      mechanism: BACKEND, version: 1, credential_id: cred.id, root_credential_id: ids.rootId, depth, requests
+    };
+    return {signed_vp: JSON.stringify(presentation)};
+  }
+
+  /** Dispatch of the DeleMAS wallet wire operations. */
+  dispatch(operation, body) {
+    switch (operation) {
+      case "store_credential": return this.storeCredential(body);
+      case "issue_child": return this.issueChild(body);
+      case "create_presentation": return this.createPresentation(body);
+      default: fail("operation not supported");
+    }
+  }
+}

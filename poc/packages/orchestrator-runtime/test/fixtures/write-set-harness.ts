@@ -115,7 +115,9 @@ export function verifierFixture(agent:string){
 
 export async function setup(opts:{permissions:{resource:string;operation:string}[];agent?:string;
  batchWrites?:boolean;strict?:boolean;files?:Record<string,string>;modes?:Record<string,string>;
- runtimeTaskId?:string;beforeStrictReverification?:(ctx:any)=>Promise<void>}){
+ runtimeTaskId?:string;beforeStrictReverification?:(ctx:any)=>Promise<void>;
+ /** Optional real verifier (e.g. CapAgentVerifier) instead of the DeleMAS fixture. */
+ verifier?:any}){
  const RT=opts.runtimeTaskId??"runtime-ws";
  const fake=new FakeGitea(opts.files??initialFiles,{modes:opts.modes});
  const hash=fake.head("main")!;
@@ -181,7 +183,7 @@ export async function setup(opts:{permissions:{resource:string;operation:string}
   repository:"thesis/sample-app",branch,independentGiteaClient:client(),nowMs:nowFn});
  const wsObserver=new AuthenticatedWriteSetCompletionObserver({directory:d("ws-evidence"),key,
   repository:"thesis/sample-app",branch,giteaClient:client(),nowMs:nowFn});
- const verifier=verifierFixture(agent);
+ const verifier=opts.verifier??verifierFixture(agent);
  const executor=new TrustedAuthorityOnlyWriteSetExecutor({admissions:gate,giteaClient:client(),
   journal:intentJournal,publisher,verifier,strictReverification:opts.strict!==false,
   ...(opts.beforeStrictReverification?{beforeStrictReverification:opts.beforeStrictReverification}:{}),

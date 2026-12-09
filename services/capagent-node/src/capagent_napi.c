@@ -1,0 +1,404 @@
+/*
+ * capagent_napi.c — thin Node-API binding over the ORIGINAL CapAgent library.
+ *
+ * Classification: INTEGRATION ADAPTER (binding only). It calls exclusively the
+ * public API of Yan-ice/CapAgent (include/capability.h, include/crypto/keypair.h)
+ * compiled, unmodified, from the pinned commit (see build.sh). It does not
+ * reimplement or alter derivation, HKDF, signatures, restriction semantics or
+ * verification.
+ *
+ * The only logic outside the library is the OPTIONAL `enforceLeafExpiry` check
+ * in verify(): a PROTOCOL-CONFORMANCE CORRECTION (paper, Alg. 3 line 5: IsValid
+ * for every T_i). The public artifact does not check the validity of the leaf
+ * node. The check runs only when the caller requests it, it is reported
+ * separately in the result (`leaf_expired`) and the library status is always
+ * returned unchanged in `status`.
+ *
+ * Exports:
+ *   keyGenerate() -> External<EVP_PKEY>                (Ed25519, in memory)
+ *   generate(key, spec, description) -> capJson         (root, Alg. "generate")
+ *   derive(key, parentCapJson, spec) -> capJson         (Alg. 1)
+ *   request(key|null, capJson, paramsText) -> reqJson   (Alg. 2)
+ *   verify(rootCapJson, reqJson, paramsText, enforceLeafExpiry)
+ *       -> {status, library_status, leaf_expired, depth,  (Alg. 3)
+ *           deserialize_ns, cap_verify_ns}   measurement: C deserialization; cap_verify() alone
+ *   inspect(capOrReqJson, isRequest) -> {depth, expires_at[], sid, uid?, request_expires_at?}
+ *   statusName(code) -> string
+ *
+ * spec = {"expires_at": <unix seconds, 0 = never>, "flags": ["derivable","verifyable",...],
+ *         "restrictions": [{"key": 1..255, "mode": "lock|bitmap|prefix|whitelist|blacklist", "value": "..."}]}
+ */
+#define _POSIX_C_SOURCE 200809L
+#define NAPI_VERSION 8
+#include <node_api.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <cjson/cJSON.h>
+#include "capability.h"
+#include "crypto/keypair.h"
+
+#define MAX_JSON (4u * 1024u * 1024u)
+
+/* ------------------------------------------------------------------ helpers */
+
+static napi_value throw_err(napi_env env, const char *msg) {
+    napi_throw_error(env, NULL, msg);
+    return NULL;
+}
+
+/* Reads a JS string argument into a malloc'd buffer (caller frees). */
+static char *get_string(napi_env env, napi_value v, size_t max) {
+    size_t len = 0;
+    if (napi_get_value_string_utf8(env, v, NULL, 0, &len) != napi_ok || len > max) return NULL;
+    char *buf = malloc(len + 1);
+    if (!buf) return NULL;
+    if (napi_get_value_string_utf8(env, v, buf, len + 1, &len) != napi_ok) { free(buf); return NULL; }
+    return buf;
+}
+
+static void key_finalize(napi_env env, void *data, void *hint) {
+    (void)env; (void)hint;
+    if (data) EVP_PKEY_free((EVP_PKEY *)data);
+}
+
+static EVP_PKEY *get_key(napi_env env, napi_value v) {
+    napi_valuetype t;
+    if (napi_typeof(env, v, &t) != napi_ok || t != napi_external) return NULL;
+    void *data = NULL;
+    if (napi_get_value_external(env, v, &data) != napi_ok) return NULL;
+    return (EVP_PKEY *)data;
+}
+
+/* Frees the cap_info chain of a cap_t that is not itself heap-owned by the library
+ * (cap_free() would also free(cap)). Same pattern as sdk/cap_command_line_tool. */
+static void cap_release(cap_t *c) {
+    list_node_t *cur = &c->cap_info_chain;
+    while (cur) {
+        list_node_t *next = cur->next;
+        if (cur->data) free(cur->data);
+        if (cur != &c->cap_info_chain) free(cur);
+        cur = next;
+    }
+    memset(c, 0, sizeof *c);
+}
+
+static void req_release(cap_verify_t *r) {
+    list_node_t *cur = &r->cap_info_chain;
+    while (cur) {
+        list_node_t *next = cur->next;
+        if (cur->data) free(cur->data);
+        if (cur != &r->cap_info_chain) free(cur);
+        cur = next;
+    }
+    memset(r, 0, sizeof *r);
+}
+
+static int mode_of(const char *s) {
+    if (!strcmp(s, "lock")) return CAP_LIMIT_MODE_LOCK;
+    if (!strcmp(s, "bitmap")) return CAP_LIMIT_MODE_BITMAP;
+    if (!strcmp(s, "prefix")) return CAP_LIMIT_MODE_PREFIX;
+    if (!strcmp(s, "whitelist")) return CAP_LIMIT_MODE_WHITELIST;
+    if (!strcmp(s, "blacklist")) return CAP_LIMIT_MODE_BLACKLIST;
+    return -1;
+}
+
+/* Builds a cap_info_t from the JSON spec (heap, zeroed). Returns NULL on invalid spec. */
+static cap_info_t *info_from_spec(const char *spec_json) {
+    cJSON *spec = cJSON_Parse(spec_json);
+    if (!spec || !cJSON_IsObject(spec)) { cJSON_Delete(spec); return NULL; }
+    cap_info_t *info = calloc(1, sizeof(cap_info_t));
+    if (!info) { cJSON_Delete(spec); return NULL; }
+    cJSON *exp = cJSON_GetObjectItemCaseSensitive(spec, "expires_at");
+    cJSON *flags = cJSON_GetObjectItemCaseSensitive(spec, "flags");
+    cJSON *rs = cJSON_GetObjectItemCaseSensitive(spec, "restrictions");
+    if (!cJSON_IsNumber(exp) || exp->valuedouble < 0 || !cJSON_IsArray(flags) || !cJSON_IsArray(rs)) goto bad;
+    info->expires_at = (time_t)exp->valuedouble;
+    unsigned f = 0;
+    cJSON *it;
+    cJSON_ArrayForEach(it, flags) {
+        if (!cJSON_IsString(it)) goto bad;
+        if (!strcmp(it->valuestring, "derivable")) f |= CAP_FLAG_DERIVABLE;
+        else if (!strcmp(it->valuestring, "verifyable")) f |= CAP_FLAG_VERIFYABLE;
+        else if (!strcmp(it->valuestring, "gateway")) f |= CAP_FLAG_GATEWAY;
+        else goto bad; /* "onetime" is defined but not used by the public library */
+    }
+    info->flags = (cap_flag_t)f;
+    if (cJSON_GetArraySize(rs) > CAP_MAX_RESTRICTS) goto bad;
+    cJSON_ArrayForEach(it, rs) {
+        cJSON *k = cJSON_GetObjectItemCaseSensitive(it, "key");
+        cJSON *m = cJSON_GetObjectItemCaseSensitive(it, "mode");
+        cJSON *v = cJSON_GetObjectItemCaseSensitive(it, "value");
+        if (!cJSON_IsNumber(k) || k->valueint < 1 || k->valueint > 255 ||
+            !cJSON_IsString(m) || !cJSON_IsString(v)) goto bad;
+        int mode = mode_of(m->valuestring);
+        size_t vl = strlen(v->valuestring);
+        if (mode < 0 || vl > 255) goto bad;
+        cap_restrict_t *r = &info->restricts[info->restrict_count++];
+        r->key = (uint8_t)k->valueint;
+        r->mode = (uint8_t)mode;
+        r->value_len = (uint8_t)vl;
+        memcpy(r->value, v->valuestring, vl);
+    }
+    cJSON_Delete(spec);
+    return info;
+bad:
+    cJSON_Delete(spec);
+    free(info);
+    return NULL;
+}
+
+static napi_value make_string(napi_env env, const char *s) {
+    napi_value out;
+    if (napi_create_string_utf8(env, s, NAPI_AUTO_LENGTH, &out) != napi_ok) return NULL;
+    return out;
+}
+
+static napi_value make_int(napi_env env, int64_t v) {
+    napi_value out;
+    napi_create_int64(env, v, &out);
+    return out;
+}
+
+static napi_value cap_to_js(napi_env env, cap_t *cap) {
+    char *json = NULL;
+    if (cap_to_json_malloc(cap, &json) < 0 || !json) return throw_err(env, "capagent: serialization failed");
+    napi_value out = make_string(env, json);
+    free(json);
+    return out;
+}
+
+/* ------------------------------------------------------------------ exports */
+
+static napi_value js_key_generate(napi_env env, napi_callback_info info) {
+    (void)info;
+    EVP_PKEY *pk = NULL;
+    if (generate_keypair(&pk) != 0 || !pk) return throw_err(env, "capagent: key generation failed");
+    napi_value ext;
+    if (napi_create_external(env, pk, key_finalize, NULL, &ext) != napi_ok) {
+        EVP_PKEY_free(pk);
+        return throw_err(env, "capagent: key handle failed");
+    }
+    return ext;
+}
+
+static napi_value js_generate(napi_env env, napi_callback_info cbinfo) {
+    size_t argc = 3; napi_value argv[3];
+    napi_get_cb_info(env, cbinfo, &argc, argv, NULL, NULL);
+    if (argc != 3) return throw_err(env, "capagent.generate(key, spec, description)");
+    EVP_PKEY *pk = get_key(env, argv[0]);
+    char *spec = get_string(env, argv[1], 64 * 1024);
+    char *desc = get_string(env, argv[2], CAP_DESC_MAX_LEN - 1);
+    cap_info_t *ci = spec ? info_from_spec(spec) : NULL;
+    napi_value out = NULL;
+    if (!pk || !ci || !desc) { out = throw_err(env, "capagent: invalid generate arguments"); goto done; }
+    cap_t cap; memset(&cap, 0, sizeof cap);
+    cap_status_t s = cap_generate_with_pkey(pk, &cap, ci, desc, NULL);
+    if (s != CAP_SUCCESS) { char m[64]; snprintf(m, sizeof m, "capagent: generate status %d", (int)s); out = throw_err(env, m); goto done; }
+    out = cap_to_js(env, &cap);
+    cap_release(&cap);
+done:
+    free(spec); free(desc); free(ci);
+    return out;
+}
+
+static napi_value js_derive(napi_env env, napi_callback_info cbinfo) {
+    size_t argc = 3; napi_value argv[3];
+    napi_get_cb_info(env, cbinfo, &argc, argv, NULL, NULL);
+    if (argc != 3) return throw_err(env, "capagent.derive(key, parentCapJson, spec)");
+    EVP_PKEY *pk = get_key(env, argv[0]);
+    char *parent_json = get_string(env, argv[1], MAX_JSON);
+    char *spec = get_string(env, argv[2], 64 * 1024);
+    cap_info_t *ci = spec ? info_from_spec(spec) : NULL;
+    napi_value out = NULL;
+    cap_t parent; memset(&parent, 0, sizeof parent);
+    cap_t child; memset(&child, 0, sizeof child);
+    int parent_loaded = 0;
+    if (!pk || !parent_json || !ci) { out = throw_err(env, "capagent: invalid derive arguments"); goto done; }
+    if (cap_from_json_buffer(&parent, parent_json) != 0) { out = throw_err(env, "capagent: invalid parent capability"); goto done; }
+    parent_loaded = 1;
+    cap_status_t s = cap_derive_with_pkey(pk, &parent, &child, ci);
+    if (s != CAP_SUCCESS) { char m[64]; snprintf(m, sizeof m, "capagent: derive status %d", (int)s); out = throw_err(env, m); goto done; }
+    out = cap_to_js(env, &child);
+    /* The derived child shares no memory with `parent` (deep copy, see capability.c). */
+    cap_release(&child);
+done:
+    if (parent_loaded) cap_release(&parent);
+    free(parent_json); free(spec); free(ci);
+    return out;
+}
+
+static napi_value js_request(napi_env env, napi_callback_info cbinfo) {
+    size_t argc = 3; napi_value argv[3];
+    napi_get_cb_info(env, cbinfo, &argc, argv, NULL, NULL);
+    if (argc != 3) return throw_err(env, "capagent.request(key|null, capJson, paramsText)");
+    napi_valuetype t; napi_typeof(env, argv[0], &t);
+    EVP_PKEY *pk = (t == napi_null) ? NULL : get_key(env, argv[0]);
+    char *cap_json = get_string(env, argv[1], MAX_JSON);
+    char *params_txt = get_string(env, argv[2], CAP_PARAMS_SERIALIZED_MAX_LEN);
+    napi_value out = NULL;
+    cap_t cap; memset(&cap, 0, sizeof cap);
+    cap_verify_t req; memset(&req, 0, sizeof req);
+    cap_params_t *params = calloc(1, sizeof(cap_params_t));
+    int cap_loaded = 0, req_made = 0;
+    if ((t != napi_null && !pk) || !cap_json || !params_txt || !params) { out = throw_err(env, "capagent: invalid request arguments"); goto done; }
+    if (cap_from_json_buffer(&cap, cap_json) != 0) { out = throw_err(env, "capagent: invalid capability"); goto done; }
+    cap_loaded = 1;
+    if (cap_params_parse_text(params_txt, NULL, params) != 0) { out = throw_err(env, "capagent: invalid params"); goto done; }
+    cap_status_t s = cap_request_with_pkey(pk, &cap, &req, params);
+    if (s != CAP_SUCCESS) { char m[64]; snprintf(m, sizeof m, "capagent: request status %d", (int)s); out = throw_err(env, m); goto done; }
+    req_made = 1;
+    char *json = NULL;
+    if (cap_request_to_json_malloc(&req, &json) < 0 || !json) { out = throw_err(env, "capagent: request serialization failed"); goto done; }
+    out = make_string(env, json);
+    free(json);
+done:
+    if (req_made) req_release(&req);
+    if (cap_loaded) cap_release(&cap);
+    free(cap_json); free(params_txt); free(params);
+    return out;
+}
+
+static int chain_depth(const list_node_t *n) {
+    int d = 0;
+    while (n) { d++; n = n->next; }
+    return d;
+}
+
+static napi_value js_verify(napi_env env, napi_callback_info cbinfo) {
+    size_t argc = 4; napi_value argv[4];
+    napi_get_cb_info(env, cbinfo, &argc, argv, NULL, NULL);
+    if (argc != 4) return throw_err(env, "capagent.verify(rootCapJson, reqJson, paramsText, enforceLeafExpiry)");
+    char *root_json = get_string(env, argv[0], MAX_JSON);
+    char *req_json = get_string(env, argv[1], MAX_JSON);
+    char *params_txt = get_string(env, argv[2], CAP_PARAMS_SERIALIZED_MAX_LEN);
+    bool enforce_leaf = false;
+    napi_get_value_bool(env, argv[3], &enforce_leaf);
+    napi_value out = NULL;
+    cap_t root; memset(&root, 0, sizeof root);
+    cap_verify_t req; memset(&req, 0, sizeof req);
+    cap_params_t *params = calloc(1, sizeof(cap_params_t));
+    int root_loaded = 0, req_loaded = 0;
+    int status;
+    struct timespec t0, t1, t2;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    t1 = t0; t2 = t0;
+    if (!root_json || !req_json || !params_txt || !params) { out = throw_err(env, "capagent: invalid verify arguments"); goto done; }
+    if (cap_from_json_buffer(&root, root_json) != 0) { out = throw_err(env, "capagent: invalid root capability"); goto done; }
+    root_loaded = 1;
+    /* Malformed or oversized input is reported as a rejection, never as success. */
+    if (cap_request_from_json_buffer(&req, req_json) != 0) { status = CAP_ERROR_INVALID_PARAMETER; goto result; }
+    req_loaded = 1;
+    if (cap_params_parse_text(params_txt, NULL, params) != 0) { status = CAP_ERROR_INVALID_PARAMETER; goto result; }
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    status = (int)cap_verify(&root, &req, params, NULL, NULL, NULL);
+    clock_gettime(CLOCK_MONOTONIC, &t2);
+result: ;
+    int library_status = status;
+    int leaf_expired = 0;
+    int depth = req_loaded ? chain_depth(&req.cap_info_chain) : 0;
+    if (req_loaded) {
+        const cap_info_t *leaf = node_to_cap_info(&req.cap_info_chain);
+        leaf_expired = leaf ? !cap_info_is_valid(leaf, NULL) : 1;
+    }
+    /* Protocol-conformance correction (opt-in, reported separately). */
+    if (enforce_leaf && status == CAP_SUCCESS && leaf_expired) status = CAP_ERROR_EXPIRED;
+    napi_create_object(env, &out);
+    napi_set_named_property(env, out, "status", make_int(env, status));
+    napi_set_named_property(env, out, "library_status", make_int(env, library_status));
+    napi_value b; napi_get_boolean(env, leaf_expired != 0, &b);
+    napi_set_named_property(env, out, "leaf_expired", b);
+    napi_set_named_property(env, out, "depth", make_int(env, depth));
+    /* Measurement only: deserialization of root, request and parameters in C,
+     * and the original cap_verify() alone (0 when it was not reached). */
+#define NS(a, b) ((int64_t)((b).tv_sec - (a).tv_sec) * 1000000000LL + ((b).tv_nsec - (a).tv_nsec))
+    napi_set_named_property(env, out, "deserialize_ns", make_int(env, NS(t0, t1)));
+    napi_set_named_property(env, out, "cap_verify_ns", make_int(env, NS(t1, t2)));
+#undef NS
+done:
+    if (req_loaded) req_release(&req);
+    if (root_loaded) cap_release(&root);
+    free(root_json); free(req_json); free(params_txt); free(params);
+    return out;
+}
+
+static void hex(const uint8_t *b, size_t n, char *out) {
+    static const char h[] = "0123456789abcdef";
+    for (size_t i = 0; i < n; i++) { out[2 * i] = h[b[i] >> 4]; out[2 * i + 1] = h[b[i] & 15]; }
+    out[2 * n] = 0;
+}
+
+/* Public structure of a capability or request (no keys). */
+static napi_value js_inspect(napi_env env, napi_callback_info cbinfo) {
+    size_t argc = 2; napi_value argv[2];
+    napi_get_cb_info(env, cbinfo, &argc, argv, NULL, NULL);
+    if (argc != 2) return throw_err(env, "capagent.inspect(json, isRequest)");
+    char *json = get_string(env, argv[0], MAX_JSON);
+    bool is_req = false; napi_get_value_bool(env, argv[1], &is_req);
+    if (!json) return throw_err(env, "capagent: invalid inspect arguments");
+    napi_value out; napi_create_object(env, &out);
+    const list_node_t *chain = NULL;
+    cap_t cap; memset(&cap, 0, sizeof cap);
+    cap_verify_t req; memset(&req, 0, sizeof req);
+    char buf[2 * CAP_UID_LEN + 1];
+    if (is_req) {
+        if (cap_request_from_json_buffer(&req, json) != 0) { free(json); return throw_err(env, "capagent: invalid request"); }
+        chain = &req.cap_info_chain;
+        hex(req.cap_verify_info.uid, CAP_VERIFY_UID_LEN, buf);
+        napi_set_named_property(env, out, "uid", make_string(env, buf));
+        napi_set_named_property(env, out, "request_expires_at", make_int(env, (int64_t)req.cap_verify_info.expires_at));
+    } else {
+        if (cap_from_json_buffer(&cap, json) != 0) { free(json); return throw_err(env, "capagent: invalid capability"); }
+        chain = &cap.cap_info_chain;
+        hex(cap.sid, CAP_UID_LEN, buf);
+        napi_set_named_property(env, out, "sid", make_string(env, buf));
+    }
+    napi_value exps; napi_create_array(env, &exps);
+    uint32_t i = 0;
+    for (const list_node_t *n = chain; n; n = n->next) {
+        const cap_info_t *ci = node_to_cap_info(n);
+        napi_set_element(env, exps, i++, make_int(env, ci ? (int64_t)ci->expires_at : -1));
+    }
+    napi_set_named_property(env, out, "expires_at", exps); /* leaf first */
+    napi_set_named_property(env, out, "depth", make_int(env, (int64_t)i));
+    if (is_req) req_release(&req); else cap_release(&cap);
+    free(json);
+    return out;
+}
+
+static napi_value js_status_name(napi_env env, napi_callback_info cbinfo) {
+    size_t argc = 1; napi_value argv[1];
+    napi_get_cb_info(env, cbinfo, &argc, argv, NULL, NULL);
+    int32_t code = -1;
+    if (argc == 1) napi_get_value_int32(env, argv[0], &code);
+    const char *name;
+    switch (code) {
+        case CAP_SUCCESS: name = "success"; break;
+        case CAP_ERROR_EXPIRED: name = "expired"; break;
+        case CAP_ERROR_PERMISSION_INVALID: name = "permission_invalid"; break;
+        case CAP_ERROR_INVALID_PARAMETER: name = "invalid_parameter"; break;
+        case CAP_ERROR_NOT_DERIVABLE: name = "not_derivable"; break;
+        case CAP_ERROR_CHAIN_INCOMPLETE: name = "chain_incomplete"; break;
+        default: name = "rejected"; break;
+    }
+    return make_string(env, name);
+}
+
+#define EXPORT(name, fn) do { napi_value f; napi_create_function(env, name, NAPI_AUTO_LENGTH, fn, NULL, &f); \
+    napi_set_named_property(env, exports, name, f); } while (0)
+
+static napi_value init(napi_env env, napi_value exports) {
+    EXPORT("keyGenerate", js_key_generate);
+    EXPORT("generate", js_generate);
+    EXPORT("derive", js_derive);
+    EXPORT("request", js_request);
+    EXPORT("verify", js_verify);
+    EXPORT("inspect", js_inspect);
+    EXPORT("statusName", js_status_name);
+    napi_value v = make_string(env, CAPAGENT_COMMIT);
+    napi_set_named_property(env, exports, "capagentCommit", v);
+    return exports;
+}
+
+NAPI_MODULE(NODE_GYP_MODULE_NAME, init)
