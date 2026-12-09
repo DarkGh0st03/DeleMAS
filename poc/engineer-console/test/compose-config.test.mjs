@@ -116,3 +116,20 @@ test("the deployment defaults to the validated Gemini model", async () => {
   const example = readFileSync(join(root, ".env.example"), "utf8");
   assert.match(example, new RegExp(`^GEMINI_MODEL=${VALIDATED_GEMINI_MODEL.replaceAll(".", "\\.")}$`, "mu"));
 });
+
+test("provider keys reach only the app service, at run time, never as build arguments", () => {
+  const compose = readFileSync(join(root, "compose.yaml"), "utf8");
+  for (const key of ["GEMINI_API_KEY", "ANTHROPIC_API_KEY"]) {
+    const lines = compose.split("\n").filter(line => line.includes(key) && !line.trim().startsWith("#"));
+    assert.deepEqual(lines.map(l => l.trim()), [`${key}: \${${key}:-}`], key);
+  }
+  // Declared once, after the "app" service starts (the only service that receives them).
+  for (const key of ["GEMINI_API_KEY", "ANTHROPIC_API_KEY"])
+    assert.ok(compose.indexOf(key) > compose.indexOf("\n  app:") && compose.indexOf(key) < compose.indexOf("\n  runner:"), key);
+  assert.doesNotMatch(compose, /args:[\s\S]{0,400}(GEMINI|ANTHROPIC)_API_KEY/u);
+  const dockerfile = readFileSync(join(root, "deploy", "Dockerfile"), "utf8");
+  assert.doesNotMatch(dockerfile, /GEMINI_API_KEY|ANTHROPIC_API_KEY/u);
+  const example = readFileSync(join(root, ".env.example"), "utf8");
+  assert.match(example, /^ANTHROPIC_API_KEY=$/mu);
+  assert.match(example, /^GEMINI_API_KEY=$/mu);
+});

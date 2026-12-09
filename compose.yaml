@@ -169,10 +169,17 @@ services:
       OPA_URL: http://opa:8181
       ANVIL_URL: http://anvil:8545
       RUNNER_URL: http://runner:8095
-      # Paid Gemini. Only this service receives the key; every session is
-      # started explicitly by the Engineer and is bounded by call/token limits.
+      # Paid models (Gemini, Claude). Only this service receives the keys, at
+      # run time (never at build time); each key is sent only to its own
+      # provider. Every session is started explicitly by the Engineer, with a
+      # provider and model from the trusted catalog, and is bounded by
+      # call/token limits. A key left empty disables that provider.
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Optional operator override of the trusted model catalog (a file inside
+      # the container); empty: the catalog shipped with the code.
+      DELEMAS_MODEL_CATALOG: ${DELEMAS_MODEL_CATALOG:-}
       # Atomic write sets: on by default; set 0 in .env for the
       # single-write baseline.
       DELEMAS_BATCH_WRITES: ${DELEMAS_BATCH_WRITES:-${DELEGATION_BATCH_WRITES:-1}}
