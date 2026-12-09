@@ -529,7 +529,7 @@ export class ScriptedTestFileWorker extends ScriptedWorkerModel {
 
 /** Orchestrator decisions: delegate the planned Tasks in order, then stop. */
 export class ScriptedDecisionModel extends Scripted {
-  #plan; #branchTaskId; #index = 0; #repairs = 0; #retest = null; #repairId = null;
+  #plan; #branchTaskId; #index = 0; #repairs = 0; #retest = null; #repairId = null; #probedTestWrite = false;
   constructor({plan, branchTaskId}) {
     super({model: "scripted-orchestrator-no-ai"});
     this.#plan = plan; this.#branchTaskId = branchTaskId;
@@ -548,8 +548,20 @@ export class ScriptedDecisionModel extends Scripted {
       // Test knob of the FREE stand-ins only (choice diagnostics check): the first
       // specialist choice repeats one permission, a structural error a real
       // model can make; the owner must deny it and record the failed check.
-      const permissions = process.env.DELEMAS_SCRIPTED_CHOICE_PROBE === "duplicate_permission" &&
+      const probe = process.env.DELEMAS_SCRIPTED_CHOICE_PROBE;
+      let permissions = probe === "duplicate_permission" &&
         this.#index === 1 ? [...task.permissions, task.permissions[0]] : task.permissions;
+      // "test_application_file": the first Test write targets an application
+      // file of the approved grant instead of a test source (the owner must
+      // deny it whatever the test-source profile version).
+      if (probe === "test_application_file" && task.agent_id === "test" && !this.#probedTestWrite) {
+        const appWrite = tasks.flatMap(t => t.agent_id === "test" ? [] : t.permissions)
+          .find(p => p.operation === "update_file");
+        if (appWrite) {
+          this.#probedTestWrite = true;
+          permissions = [{resource: appWrite.resource, operation: "read_file"}, appWrite];
+        }
+      }
       yield say(JSON.stringify({action: "delegate", task: {task_id: task.task_id,
         agent_id: task.agent_id, depends_on: [previous], permissions,
         instruction: task.instruction}}));

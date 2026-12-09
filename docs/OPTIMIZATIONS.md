@@ -125,6 +125,9 @@ the console offers only real-model sessions.
   non-canonical order.
 - `DELEMAS_SCRIPTED_CHOICE_PROBE=duplicate_permission`: the first scripted
   specialist choice repeats a permission (the owner must deny it).
+  `test_application_file`: the first Test write targets an application file
+  of the approved grant instead of a test source (the owner must deny it, for
+  version-1 and version-2 test-source profiles alike).
 - `DELEMAS_SCRIPTED_NO_CHANGE_PROBE=single_file`: a file whose change is
   uncertain (the first update of a specialist with three or more writes)
   becomes its own single-file Task, and its specialist reports after reading
