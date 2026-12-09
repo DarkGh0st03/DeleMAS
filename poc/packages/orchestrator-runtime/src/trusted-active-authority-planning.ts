@@ -5,7 +5,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {TrustedAdkReadOnlyPlanner} from './trusted-adk-planner.ts';
 import {TrustedAuthorityOnlyEngineerSession} from './trusted-authority-only-engineer-session.ts';
 import {TrustedPlanningGatewayReadPort} from './trusted-planning-gateway-port.ts';
-import {AuthorityPlanningCheckpointStore,signAuthorityPlanningCheckpoint}
+import {AuthorityPlanningCheckpointStore,signAuthorityPlanningCheckpoint,assertCheckpointCapacity}
  from './trusted-authority-planning-checkpoint.ts';
 
 export class TrustedActiveAuthorityPlanning {
@@ -30,6 +30,9 @@ export class TrustedActiveAuthorityPlanning {
   opts.store.assertSigner(opts.backendKeyId,opts.backendPrivateKeyPem);
   opts.store.assertContext(opts.planner.config.snapshot,
    opts.planner.config.workBranch,opts.planner.config.requirement);
+  // A snapshot that can never fit the signed checkpoint fails here, before
+  // any model call, instead of after the Planner has spent its budget.
+  assertCheckpointCapacity(opts.planner.config.snapshot);
   this.#planner=opts.planner;this.#coordinator=opts.coordinator;
   this.#port=opts.planner.config.readPort;this.#store=opts.store;
   this.#keyId=opts.backendKeyId;this.#key=opts.backendPrivateKeyPem;

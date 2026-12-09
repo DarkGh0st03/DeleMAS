@@ -56,6 +56,25 @@ function validate(v:AuthorityPlanningCheckpoint,now:number):void{
   v.proposal.base_revision!==v.snapshot.base_revision||
   !isDeepStrictEqual(v.proposal.repository,v.snapshot.repository))deny('snapshot mismatch');
 }
+/** Byte bound of a stored checkpoint (snapshot + proposal + provenance). */
+export const AUTHORITY_PLANNING_CHECKPOINT_MAX_BYTES=262144;
+/**
+ * Fail before Planning when the snapshot alone already leaves no room in the
+ * signed checkpoint: the size of a checkpoint holding this snapshot and an
+ * EMPTY proposal is a strict lower bound of any real checkpoint, so this never
+ * refuses a session that could have been stored. Without it the same session
+ * fails only after the Planner has spent its model budget. The bound, the
+ * format and the signature are unchanged. Returns the lower bound in bytes.
+ */
+export function assertCheckpointCapacity(snapshot:TrustedPlanningSnapshot):number{
+ const skeleton={version:1,key_id:'k',issued_at:'2026-01-01T00:00:00.000Z',
+  expires_at:'2026-01-01T00:00:00.000Z',snapshot,proposal:{},verified_source_reads:1,
+  signature:'A'.repeat(86)};
+ const lowerBound=Buffer.byteLength(JSON.stringify(skeleton)+'\n');
+ if(lowerBound>AUTHORITY_PLANNING_CHECKPOINT_MAX_BYTES)
+  deny('repository snapshot exceeds the checkpoint bound before Planning ('+lowerBound+' bytes)');
+ return lowerBound;
+}
 export function signAuthorityPlanningCheckpoint(input:{snapshot:TrustedPlanningSnapshot;
  proposal:UnapprovedAuthorityProposal;keyId:string;privateKeyPem:string;
  issuedAt:string;expiresAt:string}):AuthorityPlanningCheckpoint{
@@ -116,7 +135,7 @@ export class AuthorityPlanningCheckpointStore{
  async persistVerified(v:AuthorityPlanningCheckpoint):Promise<void>{
   verifyAuthorityPlanningCheckpoint(v,this.#trust);
   const encoded=JSON.stringify(v)+'\n';
-  if(Buffer.byteLength(encoded)>262144)deny('checkpoint exceeds bound');
+  if(Buffer.byteLength(encoded)>AUTHORITY_PLANNING_CHECKPOINT_MAX_BYTES)deny('checkpoint exceeds bound');
   privateMeta(await lstat(this.#dir),true);
   const file=await open(join(this.#dir,this.#trust.expectedSessionId+'.authority-planning.json'),
    constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);
@@ -131,9 +150,9 @@ export class AuthorityPlanningCheckpointStore{
    constants.O_RDONLY|constants.O_NOFOLLOW);
   let text:string;
   try{const s=await fd.stat();privateMeta(s,false);
-   if(s.size<1||s.size>262144)deny('checkpoint exceeds bound');
+   if(s.size<1||s.size>AUTHORITY_PLANNING_CHECKPOINT_MAX_BYTES)deny('checkpoint exceeds bound');
    text=await fd.readFile('utf8');}finally{await fd.close();}
-  if(Buffer.byteLength(text)>262144)deny('checkpoint exceeds bound');
+  if(Buffer.byteLength(text)>AUTHORITY_PLANNING_CHECKPOINT_MAX_BYTES)deny('checkpoint exceeds bound');
   return verifyAuthorityPlanningCheckpoint(JSON.parse(text),this.#trust);
  }
 }

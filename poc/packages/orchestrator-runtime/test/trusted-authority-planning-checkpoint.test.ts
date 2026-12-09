@@ -85,3 +85,34 @@ test('authority retired during model call cannot sign or persist late proposal',
  await assert.rejects(f.host.proposeAndPersist(),/retired/);
  assert.deepEqual(await readdir(dir),[]);
 }));
+
+test('capacity preflight is a strict lower bound of the stored checkpoint and refuses only snapshots that can never fit',async()=>{
+ const {assertCheckpointCapacity,AUTHORITY_PLANNING_CHECKPOINT_MAX_BYTES}=await import('../src/trusted-authority-planning-checkpoint.ts');
+ // Lower bound <= the real signed checkpoint of the same snapshot.
+ const bound=assertCheckpointCapacity(snapshot);
+ assert.ok(bound<=Buffer.byteLength(JSON.stringify(ticket())+'\n'));
+ assert.equal(AUTHORITY_PLANNING_CHECKPOINT_MAX_BYTES,262144,'the bound itself is unchanged');
+ // A hierarchical snapshot whose paths alone exceed the bound is refused before Planning.
+ const long='packages/enterprise-application-core/src/main/typescript/org/example/'+'segment/'.repeat(20);
+ const files=Array.from({length:2600},(_,i)=>long+'file-'+i+'.ts');
+ const big={...snapshot,hierarchical_preliminary_read:true,files};
+ assert.throws(()=>assertCheckpointCapacity(big),/exceeds the checkpoint bound before Planning/);
+ // A snapshot just within the bound is accepted (no false refusal).
+ const fits={...snapshot,hierarchical_preliminary_read:true,files:files.slice(0,500)};
+ assert.ok(assertCheckpointCapacity(fits)<=AUTHORITY_PLANNING_CHECKPOINT_MAX_BYTES);
+});
+test('active bridge refuses an over-capacity snapshot before any model call',async()=>disk(async(dir,s)=>{
+ const files=Array.from({length:2600},(_,i)=>'packages/enterprise-application-core/src/main/typescript/org/example/'+'segment/'.repeat(20)+'file-'+i+'.ts');
+ const big={...snapshot,hierarchical_preliminary_read:true,files};
+ let calls=0;
+ const coordinator=Object.create(TrustedAuthorityOnlyEngineerSession.prototype);
+ Object.defineProperty(coordinator,'phase',{get:()=>'planning'});
+ const port=Object.create(TrustedPlanningGatewayReadPort.prototype);
+ port.assertTrustedPlanningBinding=()=>{};
+ const planner=Object.create(TrustedAdkReadOnlyPlanner.prototype);
+ planner.config={snapshot:big,workBranch:proposal.proposal.branch,requirement:proposal.proposal.requirement,readPort:port};
+ planner.proposeAuthority=async()=>{calls++;return structuredClone(proposal);};
+ assert.throws(()=>new TrustedActiveAuthorityPlanning({coordinator,planner,store:s,backendKeyId:'backend',backendPrivateKeyPem:privatePem}),
+  /exceeds the checkpoint bound before Planning/);
+ assert.equal(calls,0);assert.deepEqual(await readdir(dir),[]);
+}));
