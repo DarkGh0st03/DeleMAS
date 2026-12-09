@@ -7,7 +7,13 @@ export interface RunnerProjectProfile {
   readonly image: string;
   readonly phases: readonly {readonly name: string; readonly command: string;
     readonly failure_report?: "vitest"}[];
-  readonly test_sources: {readonly roots: readonly string[]; readonly suffixes: readonly string[]};
+  /** Version 1: folders + file suffixes. Version 2: folders + structured
+   * naming conventions (closed vocabulary). Validated by plan-contracts. */
+  readonly test_sources:
+    | {readonly roots: readonly string[]; readonly suffixes: readonly string[]}
+    | {readonly version: 2; readonly roots: readonly string[];
+        readonly conventions: readonly {readonly prefix?: string; readonly suffix?: string;
+          readonly extension: string}[]};
 }
 
 export interface RunnerRunRequest {

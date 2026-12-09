@@ -51,6 +51,9 @@ const FORBIDDEN_TEST_ROOT_SEGMENTS=new Set([
  "runner",".github","node_modules"
 ]);
 export function createTrustedProjectTestSourceProfile(value) {
+ if(value&&typeof value==="object"&&!Array.isArray(value)&&
+    Object.hasOwn(value,"version"))
+  return createVersion2TestSourceProfile(value);
  const valid=value&&typeof value==="object"&&!Array.isArray(value)&&
   Object.getPrototypeOf(value)===Object.prototype&&
   Object.keys(value).sort().join(",")==="roots,suffixes";
@@ -75,6 +78,137 @@ export function createTrustedProjectTestSourceProfile(value) {
  TRUSTED_TEST_PROFILES.add(profile);
  return profile;
 }
+/*
+ * Version 2: structured naming conventions from a CLOSED vocabulary, for
+ * projects in other languages. No regular expressions, wildcards or free
+ * text. Version-1 profiles ({roots, suffixes}) keep their own validation and
+ * matching above and below, unchanged.
+ */
+export const TEST_SOURCE_PROFILE_VERSION_2=2;
+export const TEST_SOURCE_EXTENSIONS=Object.freeze([".js",".cjs",".mjs",".jsx",".ts",".tsx",
+ ".py",".java",".kt",".go",".rs"]);
+export const TEST_SOURCE_PREFIXES=Object.freeze(["test_"]);
+export const TEST_SOURCE_SUFFIXES=Object.freeze([".test",".spec","_test","_spec","Test","Tests","IT"]);
+/** Roots whose files are tests by location alone (e.g. Rust integration
+ * tests in tests/): the only roots allowed with an affix-less convention. */
+export const DEDICATED_TEST_ROOTS=Object.freeze(["test","tests","src/test/java","src/test/kotlin"]);
+/** "." means anywhere in the repository (co-located tests, e.g. Go). */
+export const ANYWHERE_TEST_ROOT=".";
+// Never test sources at any depth (version 2).
+const FORBIDDEN_TEST_SEGMENTS_V2=new Set(["runner",".github","node_modules","vendor",".git"]);
+// Build, manifest, test-runner and CI configuration: never test sources,
+// whatever the convention. Changing them stays an Engineer decision.
+const INFRASTRUCTURE_NAMES=new Set(["package.json","package-lock.json","go.mod","go.sum",
+ "Cargo.toml","Cargo.lock","pom.xml","pyproject.toml","setup.py","setup.cfg","Makefile",
+ "Dockerfile","conftest.py","pytest.ini","tox.ini","noxfile.py","build.rs"]);
+// [prefix, required ending] pairs, e.g. requirements*.txt, build.gradle*.
+const INFRASTRUCTURE_PATTERNS=[["build.gradle",""],["settings.gradle",""],["requirements",".txt"],
+ ["jest.config.",""],["vitest.config.",""],["karma.conf.",""],["playwright.config.",""],
+ [".gitlab-ci",""],[".travis",""],[".pre-commit",""]];
+const CONVENTION_KEYS=new Set(["prefix","suffix","extension"]);
+const STEM_V2=/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/u;
+const AFFIX_BASE=/^[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9_-]+)*$/u;
+export function isTestSourceInfrastructureName(name){
+ return typeof name==="string"&&(INFRASTRUCTURE_NAMES.has(name)||
+  INFRASTRUCTURE_PATTERNS.some(([p,end])=>name.startsWith(p)&&name.endsWith(end)));
+}
+function createVersion2TestSourceProfile(value){
+ const fail=reason=>{throw Error("Invalid trusted project-test profile: "+reason);};
+ if(Object.getPrototypeOf(value)!==Object.prototype||
+    Object.keys(value).sort().join(",")!=="conventions,roots,version")
+  fail("version 2 needs exactly version, roots and conventions");
+ if(value.version!==TEST_SOURCE_PROFILE_VERSION_2)fail("unsupported version");
+ const {roots,conventions}=value;
+ if(!Array.isArray(roots)||roots.length<1||roots.length>16||new Set(roots).size!==roots.length)
+  fail("between 1 and 16 distinct test roots are required");
+ for(const root of roots){
+  if(root===ANYWHERE_TEST_ROOT)continue;
+  if(typeof root!=="string"||root.length>160||
+     root.split("/").some(s=>!ROOT_PART.test(s)||FORBIDDEN_TEST_SEGMENTS_V2.has(s.toLowerCase())))
+   fail("test roots must be relative project paths of safe segments, or \".\"");
+ }
+ if(roots.includes(ANYWHERE_TEST_ROOT)&&roots.length!==1)
+  fail("\".\" (anywhere) cannot be combined with other test roots");
+ if(!Array.isArray(conventions)||conventions.length<1||conventions.length>8)
+  fail("between 1 and 8 naming conventions are required");
+ const seen=new Set();
+ const out=conventions.map(c=>{
+  if(!c||typeof c!=="object"||Array.isArray(c)||Object.getPrototypeOf(c)!==Object.prototype||
+     Object.keys(c).some(k=>!CONVENTION_KEYS.has(k)))
+   fail("a convention has only prefix or suffix, and extension");
+  if(!TEST_SOURCE_EXTENSIONS.includes(c.extension))
+   fail("extension must be one of "+TEST_SOURCE_EXTENSIONS.join(" "));
+  const hasPrefix=Object.hasOwn(c,"prefix"),hasSuffix=Object.hasOwn(c,"suffix");
+  if(hasPrefix&&hasSuffix)fail("a convention has at most one affix");
+  if(hasPrefix&&!TEST_SOURCE_PREFIXES.includes(c.prefix))
+   fail("prefix must be one of "+TEST_SOURCE_PREFIXES.join(" "));
+  if(hasSuffix&&!TEST_SOURCE_SUFFIXES.includes(c.suffix))
+   fail("suffix must be one of "+TEST_SOURCE_SUFFIXES.join(" "));
+  if(!hasPrefix&&!hasSuffix&&!roots.every(r=>DEDICATED_TEST_ROOTS.includes(r)))
+   fail("a convention without prefix or suffix needs dedicated test roots only ("+
+    DEDICATED_TEST_ROOTS.join(", ")+")");
+  const key=JSON.stringify([c.prefix??"",c.suffix??"",c.extension]);
+  if(seen.has(key))fail("duplicate convention");
+  seen.add(key);
+  return Object.freeze({...(hasPrefix?{prefix:c.prefix}:{}),...(hasSuffix?{suffix:c.suffix}:{}),
+   extension:c.extension});
+ });
+ const profile=Object.freeze({version:TEST_SOURCE_PROFILE_VERSION_2,
+  roots:Object.freeze([...roots]),conventions:Object.freeze(out)});
+ TRUSTED_TEST_PROFILES.add(profile);
+ return profile;
+}
+function matchesConvention(filename,c){
+ if(!filename.endsWith(c.extension))return false;
+ const stem=filename.slice(0,-c.extension.length);
+ if(!STEM_V2.test(stem))return false;
+ if(c.prefix!==undefined)
+  return stem.startsWith(c.prefix)&&AFFIX_BASE.test(stem.slice(c.prefix.length));
+ if(c.suffix!==undefined)
+  return stem.endsWith(c.suffix)&&AFFIX_BASE.test(stem.slice(0,-c.suffix.length));
+ return true;
+}
+function isVersion2TestSource(path,profile){
+ let rel;
+ if(profile.roots[0]===ANYWHERE_TEST_ROOT)rel=path;
+ else{
+  const root=profile.roots.find(root=>path.startsWith(root+"/"));
+  if(!root)return false;
+  rel=path.slice(root.length+1);
+ }
+ const segments=rel.split("/");
+ if(!segments.length||segments.slice(0,-1).some(s=>!ROOT_PART.test(s)||
+    FORBIDDEN_TEST_SEGMENTS_V2.has(s.toLowerCase())))return false;
+ const filename=segments.at(-1);
+ if(!filename||isTestSourceInfrastructureName(filename))return false;
+ return profile.conventions.some(c=>matchesConvention(filename,c));
+}
+/** The conventions of a trusted profile; a version-1 suffix maps losslessly
+ * (".test.ts" is {suffix: ".test", extension: ".ts"}). For display only. */
+export function testSourceConventions(profile){
+ if(!isTrustedProjectTestSourceProfile(profile))throw Error("Untrusted project-test profile");
+ if(profile.version===TEST_SOURCE_PROFILE_VERSION_2)return profile.conventions;
+ return profile.suffixes.map(s=>{
+  const i=s.lastIndexOf(".");
+  return Object.freeze({suffix:s.slice(0,i),extension:s.slice(i)});
+ });
+}
+/** File-name pattern of a convention, e.g. "test_*.py", "*_test.go", "*.rs". */
+export function conventionPattern(c){
+ return (c.prefix??"")+"*"+(c.suffix??"")+c.extension;
+}
+/** One line for prompts and the console: roots and naming. Version 1 keeps
+ * its historical wording ("suffixes .test.ts, ..."). */
+export function describeTestSourceProfile(profile){
+ if(!isTrustedProjectTestSourceProfile(profile))throw Error("Untrusted project-test profile");
+ if(profile.version===TEST_SOURCE_PROFILE_VERSION_2){
+  const list=profile.conventions.map(conventionPattern).join(", ");
+  return {roots:profile.roots.map(r=>r===ANYWHERE_TEST_ROOT?"anywhere in the repository":r).join(", "),
+   list,naming:"file names "+list};
+ }
+ const list=profile.suffixes.join(", ");
+ return {roots:profile.roots.join(", "),list,naming:"suffixes "+list};
+}
 export function isTrustedProjectTestSourceProfile(value) {
  return !!value&&typeof value==="object"&&TRUSTED_TEST_PROFILES.has(value);
 }
@@ -82,6 +216,7 @@ export function isProjectTestSource(path,profile) {
  if(!isTrustedProjectTestSourceProfile(profile)||typeof path!=="string"||
     path.length>240||path.includes("%")||path.includes("\\")||
     /[\x00-\x1f\x7f]/u.test(path))return false;
+ if(profile.version===TEST_SOURCE_PROFILE_VERSION_2)return isVersion2TestSource(path,profile);
  const root=profile.roots.find(root=>path.startsWith(root+"/"));
  if(!root)return false;
  const segments=path.slice(root.length+1).split("/");

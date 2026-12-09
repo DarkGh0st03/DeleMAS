@@ -5,7 +5,8 @@
  * bound by digest to the Engineer's signed approval. It fixes:
  *   - the Docker image the Runner uses for the throw-away test container;
  *   - the ordered test phases (name + shell command) run on the exact commit;
- *   - where the Test agent may write test sources (folders + file suffixes).
+ *   - where the Test agent may write test sources (folders + file suffixes in
+ *     version 1, structured naming conventions in version 2).
  * The commands come from the Engineer-controlled profile, NOT from files on
  * the work branch, so agents cannot weaken the tests to obtain a PASS.
  */
@@ -54,18 +55,48 @@ export function validateProjectProfile(raw) {
     return Object.freeze({name: p.name, command: p.command,
       ...(p.failure_report ? {failure_report: p.failure_report} : {})});
   });
-  if (!plain(raw.test_sources, ["roots", "suffixes"])) fail("test_sources needs roots and suffixes");
-  let sources;
-  try { sources = createTrustedProjectTestSourceProfile({roots: raw.test_sources.roots,
-    suffixes: raw.test_sources.suffixes}); }
-  catch { fail("test folders must be relative project paths and suffixes like .test.ts or .spec.js"); }
   return Object.freeze({
     version: PROJECT_PROFILE_VERSION,
     image: raw.image,
     phases: Object.freeze(phases),
-    test_sources: Object.freeze({roots: Object.freeze([...sources.roots]),
-      suffixes: Object.freeze([...sources.suffixes])})
+    test_sources: validateTestSources(raw.test_sources)
   });
+}
+
+/**
+ * Test-source rule of a profile. Version 1 ({roots, suffixes}) is unchanged.
+ * Version 2 ({version: 2, roots, conventions}) uses structured naming
+ * conventions from a closed vocabulary (see gitea-permission-containment).
+ * Moving a profile to version 2 is an explicit Engineer edit: nothing here
+ * converts one version into the other.
+ */
+function validateTestSources(raw) {
+  if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw, "version")) {
+    if (!plain(raw, ["version", "roots", "conventions"]) || raw.version !== 2)
+      fail("test_sources version 2 needs version, roots and conventions");
+    let sources;
+    try {
+      sources = createTrustedProjectTestSourceProfile({version: 2, roots: raw.roots,
+        conventions: raw.conventions});
+    } catch (error) { fail("test sources: " + String(error.message).replace(/^Invalid trusted project-test profile: /u, "")); }
+    return Object.freeze({version: 2, roots: Object.freeze([...sources.roots]),
+      conventions: Object.freeze(sources.conventions.map(c => Object.freeze({...c})))});
+  }
+  if (!plain(raw, ["roots", "suffixes"])) fail("test_sources needs roots and suffixes");
+  let sources;
+  try { sources = createTrustedProjectTestSourceProfile({roots: raw.roots, suffixes: raw.suffixes}); }
+  catch { fail("test folders must be relative project paths and suffixes like .test.ts or .spec.js"); }
+  return Object.freeze({roots: Object.freeze([...sources.roots]), suffixes: Object.freeze([...sources.suffixes])});
+}
+
+const canonicalConvention = c => ({...(c.prefix !== undefined ? {prefix: c.prefix} : {}),
+  ...(c.suffix !== undefined ? {suffix: c.suffix} : {}), extension: c.extension});
+/** Canonical test_sources (fixed key order). Version 1 is byte-identical to
+ * the historical encoding, so its profile digests do not change. */
+function canonicalTestSources(t) {
+  return t.version === 2
+    ? {version: 2, roots: [...t.roots], conventions: t.conventions.map(canonicalConvention)}
+    : {roots: [...t.roots], suffixes: [...t.suffixes]};
 }
 
 /** Canonical JSON (fixed key order) of a validated profile. */
@@ -74,7 +105,7 @@ export function canonicalProjectProfileJson(profile) {
   return JSON.stringify({version: p.version, image: p.image,
     phases: p.phases.map(x => ({name: x.name, command: x.command,
       ...(x.failure_report ? {failure_report: x.failure_report} : {})})),
-    test_sources: {roots: [...p.test_sources.roots], suffixes: [...p.test_sources.suffixes]}});
+    test_sources: canonicalTestSources(p.test_sources)});
 }
 
 /** SHA-256 of the canonical profile: what the Engineer signs and the Runner reports. */
@@ -82,9 +113,8 @@ export function projectProfileDigest(profile) {
   return createHash("sha256").update(canonicalProjectProfileJson(profile)).digest("hex");
 }
 
-/** Trusted test-source rule (folders + suffixes) of a validated profile. */
+/** Trusted test-source rule (folders + naming) of a validated profile. */
 export function testSourceProfileOf(profile) {
   const p = validateProjectProfile(profile);
-  return createTrustedProjectTestSourceProfile({roots: [...p.test_sources.roots],
-    suffixes: [...p.test_sources.suffixes]});
+  return createTrustedProjectTestSourceProfile(canonicalTestSources(p.test_sources));
 }
