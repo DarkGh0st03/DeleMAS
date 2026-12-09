@@ -174,6 +174,14 @@ CapAgent tests; without it they are skipped.
   DeleMAS and its CapAgent wallet; the wallets are separated by socket.
 - **Status entries.** The Root and Child requests keep their DeleMAS status
   entries (common journals), which CapAgent ignores.
+- **Root retirement after an out-of-band revocation.** If the Engineer
+  revokes a running session's Root, both mechanisms refuse the next
+  operation. The final session message differs. Under DeleMAS the
+  end-of-execution retirement cannot be confirmed for a Root that is
+  already revoked, so the session reports "original Root retirement
+  unconfirmed after ambiguous execution". CapAgent's withdrawal is
+  idempotent, so the session reports the refused Task. Both are fail-closed
+  stops. The DeleMAS message is the same as on `main`.
 - **Single model provider.** Real sessions use the existing Gemini
   configuration only.
 
@@ -185,3 +193,36 @@ CapAgent tests; without it they are skipped.
 | Hierarchical permission approval | review dialog (`openReview`) and `selectAuthorityOnlyGrant` | The approved set must stay the exact set of signed permissions; a directory node in the interface must not become a directory grant. The same dialog serves both mechanisms |
 | Multiple LLM providers | `createSessionGeminiModels`, session creation (`start`) | The model must be chosen before Planning and stored with the session, like the mechanism |
 | Experimental measurements | session record, `credential_lifecycle_timing` (now with `mechanism`), Gateway timing, model-call telemetry | Add provider, model, repository revision, configuration and approved permissions to one exported record per session |
+
+## 8. Validation of this branch
+
+No model provider was called: all end-to-end sessions are scripted (the
+console's `scripted` mode replays fixed model turns through the real
+Planning, review, Gateway, OPA, Gitea, Runner and chain services).
+
+- **Unit and integration suites.** The Node suites, the Rust crates and
+  their security regressions, OPA and the Solidity tests pass, both with
+  and without the CapAgent binding. The CI job "CapAgent binding and
+  mechanism tests" builds the binding from the pinned upstream revision
+  and runs the binding and mechanism tests.
+- **Equivalence with `main`.** The same scripted scenarios were run on an
+  image built from `main` and on an image built from this branch, with
+  DeleMAS and with CapAgent. The scenarios cover planning, approval,
+  rejection, delegation, composite reads, atomic write-sets, tests, repair,
+  Draft PR, STOP, restart, receipts and attribution, plus non-canonical
+  write-set order and Root revocation during a write-set. For every
+  scenario the sequence of Gateway decisions (agent, tool, resource,
+  decision, reason, verified attribution, outcome, plan Task) is identical
+  across the three runs. The only difference is the final message of the
+  revocation scenario described in section 6.
+- **Selection boundary.** An unknown framework is refused at Planning, and
+  a non-string value is rejected by the API. The execution refuses a live
+  context whose mechanism differs from the session record. A Gateway whose
+  verifier does not match its mechanism refuses to start. A CapAgent
+  session never falls back to the DeleMAS wallets or verifier.
+- **Evidence confinement.** A DeleMAS presentation is rejected by the
+  CapAgent verifier before it reaches the library, and each mechanism's
+  wallets are reached only through its own sockets.
+- **No capability material in records.** Session records, approvals,
+  checkpoints and logs of CapAgent sessions contain no capability fields;
+  the capabilities stay in the owner-private provider and wallet processes.
