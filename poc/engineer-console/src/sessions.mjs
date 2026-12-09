@@ -22,7 +22,7 @@ import {APPLICATION_ROLES, SPECIALIST_ROLES, TEST_ROLE, roleEnvKey}
 import {repositoryDefaultPolicy, validatePolicy, profileChanges} from "./policy.mjs";
 import {ScriptedPlannerModel} from "./scripted-planner-model.mjs";
 import {preflightModel, createSessionModels, workerSettingsFor} from "./gemini-models.mjs";
-import {ScriptedClaudeClient, SCRIPTED_USAGE_NOTE} from "./scripted-claude-client.mjs";
+import {ScriptedClaudeClient, ScriptedGeminiProvider, SCRIPTED_USAGE_NOTE} from "./scripted-claude-client.mjs";
 import {resolveModelSelection, trustedModelCatalog} from "../../packages/plan-contracts/src/model-catalog.mjs";
 import {describeProviderFailure, PROVIDER_RETRY_DELAYS_MS, SESSION_MAX_PROVIDER_RETRIES} from "./provider-retry.mjs";
 import {SESSION_MODEL_LIMITS, PRIVATE_GEMINI_SESSION_LIMITS} from "../../apps/orchestrator/src/gemini-session-budget.mjs";
@@ -52,7 +52,9 @@ export const isLiveMode = mode => LIVE_MODES.has(mode);
  * network): DELEMAS_SCRIPTED_PROVIDER=anthropic, optional
  * DELEMAS_SCRIPTED_MODEL (a Claude model of the catalog).
  */
-const scriptedThroughClaude = session => session?.scripted_provider === "anthropic-adapter-offline";
+const scriptedThroughClaude = session => ["anthropic-adapter-offline", "gemini-stack-offline"].includes(session?.scripted_provider);
+const SCRIPTED_PROVIDERS = {anthropic: {marker: "anthropic-adapter-offline", model: "claude-sonnet-5-5"},
+  gemini: {marker: "gemini-stack-offline", model: "gemini-3.8-flash"}};
 const PROVIDER_LABELS = {gemini: "Gemini", anthropic: "Claude"};
 const providerLabel = session => PROVIDER_LABELS[session?.model_config?.provider] ?? "Gemini";
 
@@ -787,9 +789,10 @@ export class EngineerSessions {
       record: entry => this.#recordModelCall(sessionRef.current, entry),
       createProvider: () => { throw Error("Scripted Claude sessions provide each model explicitly"); }});
     const {AnthropicClaudeModel} = await import("../../packages/agent-runtime/src/anthropic-adk-model.mjs");
-    return {...stack, wrapScripted: (phase, scripted) => stack.wrap(phase, new AnthropicClaudeModel({
-      model: config.model, effort: config.reasoning.value, maxOutputTokens: config.max_output_tokens,
-      client: new ScriptedClaudeClient({scripted, model: config.model})}))};
+    return {...stack, wrapScripted: (phase, scripted) => stack.wrap(phase, config.provider === "gemini"
+      ? new ScriptedGeminiProvider({scripted, model: config.model})
+      : new AnthropicClaudeModel({model: config.model, effort: config.reasoning.value,
+          maxOutputTokens: config.max_output_tokens, client: new ScriptedClaudeClient({scripted, model: config.model})}))};
   }
 
   #recordModelCall(session, entry) {
@@ -994,9 +997,10 @@ export class EngineerSessions {
       if (geminiConsent !== true && costConsent !== true)
         throw Error(`Using ${PROVIDER_LABELS[modelConfig.provider]} requires explicit consent to its costs`);
     }
-    if (FREE_MODES.has(mode) && projectEnv("SCRIPTED_PROVIDER") === "anthropic")
-      modelConfig = resolveModelSelection(trustedModelCatalog(), {provider: "anthropic",
-        model: projectEnv("SCRIPTED_MODEL") || "claude-sonnet-5-5"});
+    const scriptedProvider = FREE_MODES.has(mode) ? SCRIPTED_PROVIDERS[projectEnv("SCRIPTED_PROVIDER")] : undefined;
+    if (scriptedProvider)
+      modelConfig = resolveModelSelection(trustedModelCatalog(), {provider: projectEnv("SCRIPTED_PROVIDER"),
+        model: projectEnv("SCRIPTED_MODEL") || scriptedProvider.model});
     const id = "s-" + randomBytes(6).toString("hex");
     this.#origin.set(id, monotonicMs());
     mkdirSync(this.#path(id), {recursive: true, mode: 0o700});
@@ -1005,7 +1009,7 @@ export class EngineerSessions {
       id, phase: "planning", mode: isLiveMode(mode) ? "live" : mode,
       created_at: new Date().toISOString(), created_by: username,
       ...(modelConfig ? {model_config: modelConfig} : {}),
-      ...(modelConfig && !isLiveMode(mode) ? {scripted_provider: "anthropic-adapter-offline",
+      ...(modelConfig && !isLiveMode(mode) ? {scripted_provider: scriptedProvider.marker,
         scripted_usage: SCRIPTED_USAGE_NOTE} : {}),
       delegation_mechanism: mechanism,
       ...(mechanism === "capagent" ? {delegation_mechanism_revision: this.#core.capagent.revision} : {}),
@@ -1229,8 +1233,8 @@ export class EngineerSessions {
       if (scriptedThroughClaude(session)) {
         models = await this.#scriptedClaudeStack(session, sessionRef);
         model = models.wrapScripted("planning", model);
-        this.#log(session, `Scripted answers go through the Claude adapter and model stack (${session.model_config.model}, ` +
-          "offline, synthetic token counts)");
+        this.#log(session, `Scripted answers go through the ${providerLabel(session)} model stack ` +
+          `(${session.model_config.model}, offline, synthetic token counts)`);
       }
     }
 

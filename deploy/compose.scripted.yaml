@@ -38,7 +38,9 @@ services:
       DELEMAS_SCRIPTED_NO_CHANGE_PROBE: ${DELEMAS_SCRIPTED_NO_CHANGE_PROBE:-}
       # "anthropic": every scripted answer goes through the real Claude
       # adapter and model stack (budget, retry, observers) via an offline
-      # stand-in of the Messages API: no key, no network, synthetic token
-      # counts. DELEMAS_SCRIPTED_MODEL picks the Claude model of the catalog.
+      # stand-in of the Messages API; "gemini": through the Gemini model stack
+      # (budget, retry, observers; not the Google SDK). No key, no network,
+      # synthetic token counts. DELEMAS_SCRIPTED_MODEL picks a catalog model
+      # of that provider.
       DELEMAS_SCRIPTED_PROVIDER: ${DELEMAS_SCRIPTED_PROVIDER:-}
       DELEMAS_SCRIPTED_MODEL: ${DELEMAS_SCRIPTED_MODEL:-}

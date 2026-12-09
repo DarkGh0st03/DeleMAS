@@ -245,3 +245,42 @@ test("descriptive statistics: missing values are reported, not zero", () => {
   assert.deepEqual(stats([1, 2, 3, null, 4]), {count: 4, missing: 1, mean: 2.5, median: 2.5, sd: 1.291, min: 1, max: 4, sum: 10});
   assert.deepEqual(stats([null]), {count: 0, missing: 1, mean: null, median: null, sd: null, min: null, max: null, sum: null});
 });
+
+test("session manager: manifest at start, failed Planning still finalized, exported and acceptable", async () => {
+  const {mkdtempSync, rmSync, existsSync, readFileSync} = await import("node:fs");
+  const {join} = await import("node:path");
+  const {tmpdir} = await import("node:os");
+  const {EngineerSessions} = await import("../src/sessions.mjs");
+  const stateDir = mkdtempSync(join(tmpdir(), "exp-sess-"));
+  const collector = new ExperimentCollector();
+  const s = new EngineerSessions({config: {stateDir, configDir: stateDir},
+    core: {engineer: {ok: true}, verifierInstance: {}, credentials: {}},
+    gitea: {repositoryDetail: async () => { throw Error("Gitea request failed: offline test"); }}, store: {}, opa: {},
+    experimentCollector: collector});
+  const request = {id: "00000000-0000-4000-8000-000000000001", requirement: "Add a filter to the list view.",
+    repository: {owner: "acme", name: "app"}, base_sha: "a".repeat(40)};
+  try {
+    assert.throws(() => s.start({request, mode: "scripted", username: "u", userRecord: {}, experiment: {run_class: "best"}}),
+      /Invalid experiment/u, "invalid labels refuse the start");
+    const session = s.start({request, mode: "scripted", username: "u", userRecord: {},
+      experiment: {campaign_id: "synthetic-check", run_class: "validation", repetition: 1}});
+    assert.equal(session.experiment_manifest.experiment.campaign_id, "synthetic-check");
+    assert.equal(session.experiment_manifest.model.responses, "scripted");
+    assert.equal(collector.isCollecting(session.id), true);
+    for (let i = 0; i < 50 && !existsSync(join(stateDir, "sessions", session.id, "experiment-events.json")); i++)
+      await new Promise(r => setTimeout(r, 20));
+    assert.equal(collector.isCollecting(session.id), false, "collection ended with the failed Planning");
+    const summary = s.experimentSummary(session.id);
+    assert.equal(summary.outcome.category, "infrastructure_failure");
+    assert.equal(summary.outcome.stage, "planning");
+    const bundle = s.exportSession(session.id);
+    assert.equal(bundle.schema, "delemas-session-export/v1");
+    assert.equal(bundle.synthetic, true);
+    assert.equal(JSON.stringify(bundle).includes("Add a filter"), false);
+    const acc = s.setAcceptance(session.id, {verdict: "not_assessed", method: "engineer_review"});
+    assert.equal(acc.verdict, "not_assessed");
+    assert.equal(JSON.parse(readFileSync(join(stateDir, "sessions", session.id, "session.json"), "utf8")).acceptance.verdict,
+      "not_assessed");
+    assert.equal(s.get(session.id).experiment_manifest.experiment.campaign_id, "synthetic-check", "manifest unchanged");
+  } finally { await new Promise(r => setTimeout(r, 80)); rmSync(stateDir, {recursive: true, force: true}); }
+});

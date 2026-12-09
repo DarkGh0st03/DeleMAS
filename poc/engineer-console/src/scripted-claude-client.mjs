@@ -73,3 +73,28 @@ export class ScriptedClaudeClient {
         cache_creation_input_tokens: 0, cache_read_input_tokens: 0}};
   }
 }
+
+/**
+ * Offline stand-in for the Gemini side (test installations only:
+ * DELEMAS_SCRIPTED_PROVIDER=gemini). The scripted answer goes through the
+ * session's Gemini model stack (budget gate, retry layer, observers) with a
+ * STOP finish reason and SYNTHETIC usage metadata (request/answer characters
+ * / 4); the Google SDK itself is not exercised.
+ */
+import {BaseLlm} from "@google/adk";
+export class ScriptedGeminiProvider extends BaseLlm {
+  #scripted;
+  constructor({scripted, model}) { super({model}); this.#scripted = scripted; }
+  async *generateContentAsync(request, stream, signal) {
+    const parts = [];
+    let finishReason = "STOP";
+    for await (const r of this.#scripted.generateContentAsync(request, stream, signal)) {
+      if (r?.finishReason && r.finishReason !== "STOP") finishReason = r.finishReason;
+      parts.push(...(r?.content?.parts ?? []));
+    }
+    const prompt = tokens(request?.contents), out = tokens(parts);
+    yield {content: {role: "model", parts}, finishReason,
+      usageMetadata: {promptTokenCount: prompt, candidatesTokenCount: out, totalTokenCount: prompt + out}};
+  }
+  connect() { throw Error("offline"); }
+}
