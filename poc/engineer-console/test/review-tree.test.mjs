@@ -193,3 +193,12 @@ test("large proposal: 256 permissions over a deep tree stay exact and fast", () 
   const expected = big.filter(p => !p.resource.includes("/files/pkg3/")).map(p => p.id);
   assert.deepEqual(T.selectedIds(t, sel), expected);
 });
+
+test("the browser review uses the server's approval bound", async () => {
+  const {readFileSync} = await import("node:fs");
+  const {MAX_APPROVED_PERMISSIONS} = await import("../src/sessions.mjs");
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.equal(MAX_APPROVED_PERMISSIONS, 128);
+  assert.match(app, new RegExp(`const MAX_APPROVED_PERMISSIONS = ${MAX_APPROVED_PERMISSIONS};`, "u"));
+  assert.match(app, /\$\("rv-approve"\)\.disabled = ids\.length === 0 \|\| overCap;/u);
+});

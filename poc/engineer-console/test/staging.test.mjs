@@ -500,3 +500,35 @@ test("deployer: the head of an open Draft PR gets an isolated preview, removed o
   assert.equal(store.previewStatus("greeter", 7), undefined);
   assert.equal(world.containers.get("delemas-staging-greeter")?.sha, SHA1, "main untouched");
 });
+
+test("console API: a failed detection is not repeated for the same head commit", async (t) => {
+  const dir = tempDir(t);
+  const staging = new StagingStore(join(dir, "staging"));
+  let head = SHA1, trees = 0;
+  const gitea = {org: "thesis",
+    async listRepositories() { return [{owner: "thesis", name: "huge", default_branch: "main"}]; },
+    async repositoryDetail(name) { return {owner: "thesis", name, default_branch: "main", head_sha: head,
+      protected_branches: ["main"]}; },
+    async repositoryTree() { trees++; throw Error("The repository has more than 4096 paths: too large for Planning"); },
+    async fileText() { return undefined; }};
+  let handler;
+  const server = createServer((req, res) => handler(req, res));
+  await new Promise(r => server.listen(0, "127.0.0.1", r));
+  t.after(() => server.close());
+  const port = server.address().port;
+  handler = createConsoleHandler({auth: new ConsoleAuth({users: {engineer: hashPassword("correct-horse")}}),
+    gitea, store: new ConsoleStore(join(dir, "console")), health: async () => ({}), port, staging});
+  const call = (method, path, cookie) => fetch(`http://127.0.0.1:${port}${path}`, {method,
+    headers: {...(method === "GET" ? {} : {"x-console-request": "1"}), ...(cookie ? {cookie} : {}),
+      ...(method === "POST" && !cookie ? {"content-type": "application/json"} : {})},
+    ...(path === "/api/login" ? {body: JSON.stringify({username: "engineer", password: "correct-horse"}),
+      headers: {"content-type": "application/json", "x-console-request": "1"}} : {})});
+  const cookie = (await call("POST", "/api/login")).headers.get("set-cookie").split(";")[0];
+  for (let i = 0; i < 3; i++) assert.equal((await call("GET", "/api/repos", cookie)).status, 200);
+  assert.equal(trees, 1, "the same failing tree is fetched once");
+  head = "c".repeat(40);
+  await call("GET", "/api/repos", cookie);
+  assert.equal(trees, 2, "a new head commit retries");
+  assert.equal((await call("POST", "/api/repos/huge/staging/detect", cookie)).status, 502);
+  assert.equal(trees, 3, "an explicit analysis always retries");
+});

@@ -26,6 +26,10 @@ import {describeProviderFailure} from "./provider-retry.mjs";
 import {DEFAULT_DELEGATION_MECHANISM, assertDelegationMechanism}
   from "../../packages/plan-contracts/src/delegation-mechanisms.mjs";
 
+/** Most permissions one approval may select: the operational Root holds
+ * every approved permission, and a delegation credential holds at most 128
+ * (DeleMAS credential bound, mirrored by the CapAgent adapter). Unchanged. */
+export const MAX_APPROVED_PERMISSIONS = 128;
 const geminiModelName = () => process.env.GEMINI_MODEL || VALIDATED_GEMINI_MODEL;
 
 /** Free modes: no AI provider is ever called. */
@@ -309,8 +313,12 @@ export class EngineerSessions {
    */
   async approve({id, password, permissionIds}) {
     const {session, live} = this.#requireLive(id, ["awaiting_review"]);
+    if (Array.isArray(permissionIds) && permissionIds.length > MAX_APPROVED_PERMISSIONS)
+      throw Error(`At most ${MAX_APPROVED_PERMISSIONS} permissions can be approved in one session ` +
+        `(${permissionIds.length} selected): the operational Root holds every approved permission and a ` +
+        "delegation credential holds at most " + MAX_APPROVED_PERMISSIONS);
     if (!Array.isArray(permissionIds) || !permissionIds.length ||
-        permissionIds.length > 128 || permissionIds.some(x => !PERMISSION_ID.test(x)) ||
+        permissionIds.some(x => !PERMISSION_ID.test(x)) ||
         new Set(permissionIds).size !== permissionIds.length)
       throw Error("Select at least one valid permission");
     const known = new Set(session.proposal.permissions.map(p => p.id));
@@ -467,8 +475,8 @@ export class EngineerSessions {
         projectProfile: session.project_profile,
         ...(mechanismOf(session) !== "delemas" ? {delegationMechanism: mechanismOf(session)} : {}),
         baseBranch: session.base_branch ?? "main",
-        // Paid runs may repair after up to two verified test failures (as in the
-        // earlier real pilots); free runs stop at the first one.
+        // Verified test-failure budget (maxVerifiedFailures above): the owner's
+        // hard cap applies whatever this value is.
         executionBudget: {maxDecisions: Math.min(childCount + 1, 25), maxVerifiedFailures},
         // Optional A2A polling (owner environment, both backends): absent keeps
         // the runtime defaults. Validated fail-closed by the owner deployment.

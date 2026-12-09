@@ -92,6 +92,10 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
 
   // Automatic staging detection (a proposal; the Engineer confirms it).
   const detecting = new Map();
+  // Head commit whose detection failed (e.g. a tree over the path bound):
+  // the repository list does not fetch the same tree again on every view.
+  // A new commit or an explicit "Analyze again" (force) retries.
+  const failedDetection = new Map();
   function detectRepository(name, {force = false} = {}) {
     if (!staging) return Promise.resolve(undefined);
     if (!force && (staging.profile(name).profile || staging.detection(name)))
@@ -100,10 +104,17 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
     const run = (async () => {
       const detail = await gitea.repositoryDetail(validateRepoName(name));
       if (!detail.head_sha) return undefined;
-      const tree = await gitea.repositoryTree(name, detail.head_sha);
-      const result = await detectStaging({files: tree.files,
-        read: path => gitea.fileText(name, detail.head_sha, path)});
-      return staging.saveDetection(name, result, detail.head_sha);
+      if (!force && failedDetection.get(name) === detail.head_sha) return undefined;
+      try {
+        const tree = await gitea.repositoryTree(name, detail.head_sha);
+        const result = await detectStaging({files: tree.files,
+          read: path => gitea.fileText(name, detail.head_sha, path)});
+        failedDetection.delete(name);
+        return staging.saveDetection(name, result, detail.head_sha);
+      } catch (error) {
+        failedDetection.set(name, detail.head_sha);
+        throw error;
+      }
     })().finally(() => detecting.delete(name));
     detecting.set(name, run);
     return run;

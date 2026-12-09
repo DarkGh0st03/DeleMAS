@@ -945,6 +945,8 @@ const WORKFLOW_GRANTS = [
   ["run_tests", "without run_tests the tests will not run and the Draft PR cannot be created"],
   ["create_pull_request", "without create_pull_request no Draft PR will be created"]
 ];
+/** Same bound as the server (sessions.mjs MAX_APPROVED_PERMISSIONS). */
+const MAX_APPROVED_PERMISSIONS = 128;
 // Hierarchical review state. Presentation only: the approval submits the
 // selected proposal ids, and the server signs exactly those pairs.
 const review = {tree: null, selected: new Set(), visible: null, collapsed: new Set(), rows: new Map(),
@@ -977,15 +979,19 @@ function updateCount() {
   const ids = ReviewTree.selectedIds(t, review.selected);
   const granted = new Set(ids.map(id => t.permissions.get(id).operation));
   const warnings = WORKFLOW_GRANTS.filter(([op]) => !granted.has(op)).map(([, text]) => "Warning: " + text + ".");
+  const overCap = ids.length > MAX_APPROVED_PERMISSIONS;
+  if (overCap) warnings.unshift("At most " + MAX_APPROVED_PERMISSIONS + " permissions can be approved in one session " +
+    "(the operational Root holds every approved permission). Deselect " + (ids.length - MAX_APPROVED_PERMISSIONS) + ".");
   message("rv-warnings", warnings.join(" "), warnings.length ? "warn" : "");
-  $("rv-count").textContent = ids.length + " of " + t.total + " permissions selected";
+  $("rv-count").textContent = ids.length + " of " + t.total + " permissions selected" +
+    (t.total > MAX_APPROVED_PERMISSIONS ? " (at most " + MAX_APPROVED_PERMISSIONS + ")" : "");
   const hiddenSelected = review.visible ? ids.filter(id => !review.visible.has(id)).length : 0;
   const shown = review.visible ? review.visible.size : t.total;
   $("rv-filter-note").textContent = review.visible
     ? "Showing " + shown + " of " + t.total + " permissions. Filtering only hides rows: " + hiddenSelected +
       " selected permission" + (hiddenSelected === 1 ? " stays" : "s stay") + " selected while hidden."
     : "";
-  $("rv-approve").disabled = ids.length === 0;
+  $("rv-approve").disabled = ids.length === 0 || overCap;
   renderAuthoritySummary();
 }
 /** The exact (operation, resource) pairs that will be signed. */
