@@ -12,7 +12,7 @@ export const OUTCOME_SCHEMA = "delemas-outcome/v1";
 export const OUTCOME_CATEGORIES = Object.freeze([
   "completed_draft_pr", "completed_without_draft_pr", "in_progress",
   "planning_failure", "model_failure", "provider_failure", "authorization_refusal",
-  "infrastructure_failure", "budget_exhaustion", "credential_expiry", "recovery_exhaustion",
+  "infrastructure_failure", "budget_exhaustion", "credential_expiry", "recovery_exhaustion", "runner_failure",
   "user_rejected_proposal", "user_interruption", "console_restart", "other"
 ]);
 const LIVE = new Set(["planning", "awaiting_review", "approving", "executing", "stopping"]);
@@ -64,6 +64,11 @@ export function classifyOutcome(session) {
       evidence: truncated ? "model answer truncated or blocked (discarded by the budget gate)"
         : exhausted ? "session call or token budget reached" : "budget gate discarded a model call"};
   }
+  // Verified Runner FAIL that stopped execution: after repair attempts the recovery is exhausted; a single
+  // FAIL without any repair is a Runner failure (the code under test, not the platform).
+  if (workflow.runner_final_status === "fail" && /tests did not (complete successfully|pass)|verified Runner FAIL/iu.test(text))
+    return {...base, category: workflow.runner_fail_count > 1 ? "recovery_exhaustion" : "runner_failure",
+      evidence: `${workflow.runner_fail_count} failed Runner run(s), the last one final`};
   for (const [category, pattern] of RULES)
     if (pattern.test(text)) return {...base, category, evidence: pattern.source.slice(0, 80)};
   if (!approved && !session.proposal) return {...base, category: "planning_failure", evidence: "no proposal produced"};

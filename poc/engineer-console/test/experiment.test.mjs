@@ -154,7 +154,12 @@ test("outcome: workflow, failures and interruptions classified; acceptance kept 
     [{phase: "stopped", approval: undefined}, "user_rejected_proposal"],
     [{phase: "interrupted"}, "console_restart"],
     [{phase: "executing"}, "in_progress"],
-    [{phase: "completed", pull_request: null}, "completed_without_draft_pr"]];
+    [{phase: "completed", pull_request: null}, "completed_without_draft_pr"],
+    // Real stop message of a verified Runner FAIL (scripted validation battery).
+    [{phase: "failed", error: "Execution stopped: the tests did not complete successfully, so the Draft PR was not created — Cause: Gateway: run_tests by test authorized, tests did not pass (verified Runner FAIL)",
+      runner_runs: [0, 1, 2].map(i => ({at: `2026-12-09T10:0${i}:00.000Z`, status: "fail", failed_phase: "tests"}))}, "recovery_exhaustion"],
+    [{phase: "failed", error: "Execution stopped: the tests did not complete successfully — Cause: verified Runner FAIL",
+      runner_runs: undefined, log: [{at: "2026-12-09T10:00:00.000Z", text: "Runner result: FAIL (first failed phase: tests)"}]}, "runner_failure"]];
   for (const [o, expected] of cases) assert.equal(classifyOutcome(fixture(o)).category, expected, expected);
   const truncated = fixture({phase: "failed", error: "Gemini request budget NO-GO",
     model_calls: [{phase: "backend", ok: true, finish: "MAX_TOKENS"}]});
