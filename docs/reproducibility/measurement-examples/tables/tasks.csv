@@ -1,0 +1,50 @@
+session_id,mechanism,provider,model,run_class,synthetic,index,at,task_id,agent,operations,repair
+s-17351068d5ff,delemas,gemini,gemini-3.8-flash,validation,true,0,2026-12-09T15:38:37.310Z,t01-data,data,"read_file, update_file",false
+s-17351068d5ff,delemas,gemini,gemini-3.8-flash,validation,true,1,2026-12-09T15:38:51.361Z,t02-test,test,"read_file, update_file",false
+s-17351068d5ff,delemas,gemini,gemini-3.8-flash,validation,true,2,2026-12-09T15:39:01.369Z,t99-test,test,run_tests,false
+s-30da340976b2,delemas,anthropic,claude-sonnet-5-5,validation,true,0,2026-12-09T15:35:39.338Z,t01-data,data,"read_file, update_file",false
+s-30da340976b2,delemas,anthropic,claude-sonnet-5-5,validation,true,1,2026-12-09T15:35:53.326Z,t02-test,test,"read_file, update_file",false
+s-30da340976b2,delemas,anthropic,claude-sonnet-5-5,validation,true,2,2026-12-09T15:36:03.317Z,t99-test,test,run_tests,false
+s-3645d3f2c4b7,delemas,,,validation,true,0,2026-12-09T15:26:47.569Z,t01-data,data,"read_file, update_file",false
+s-3645d3f2c4b7,delemas,,,validation,true,1,2026-12-09T15:27:01.577Z,t02-test,test,"read_file, update_file",false
+s-3645d3f2c4b7,delemas,,,validation,true,2,2026-12-09T15:27:11.545Z,t99-test,test,run_tests,false
+s-433f9a610afd,capagent,,,validation,true,0,2026-12-09T15:30:19.212Z,t01-data,data,"read_file, update_file",false
+s-433f9a610afd,capagent,,,validation,true,1,2026-12-09T15:30:21.909Z,t02-test,test,"read_file, update_file",false
+s-433f9a610afd,capagent,,,validation,true,2,2026-12-09T15:30:26.316Z,t99-test,test,run_tests,false
+s-433f9a610afd,capagent,,,validation,true,3,2026-12-09T15:30:29.036Z,t98-repair-1,test,"read_file, update_file",true
+s-433f9a610afd,capagent,,,validation,true,4,2026-12-09T15:30:31.776Z,t99-retest-1,test,run_tests,true
+s-433f9a610afd,capagent,,,validation,true,5,2026-12-09T15:30:34.517Z,t98-repair-2,test,"read_file, update_file",true
+s-433f9a610afd,capagent,,,validation,true,6,2026-12-09T15:30:37.234Z,t99-retest-2,test,run_tests,true
+s-541ac7493368,capagent,gemini,gemini-3.8-flash,validation,true,0,2026-12-09T15:39:17.777Z,t01-data,data,"read_file, update_file",false
+s-541ac7493368,capagent,gemini,gemini-3.8-flash,validation,true,1,2026-12-09T15:39:20.497Z,t02-test,test,"read_file, update_file",false
+s-541ac7493368,capagent,gemini,gemini-3.8-flash,validation,true,2,2026-12-09T15:39:24.954Z,t99-test,test,run_tests,false
+s-9ffd56492b60,delemas,,,validation,true,0,2026-12-09T15:27:37.832Z,t01-data,data,"read_file, update_file",false
+s-9ffd56492b60,delemas,,,validation,true,1,2026-12-09T15:27:44.895Z,t02-test,test,"read_file, update_file",false
+s-9ffd56492b60,delemas,,,validation,true,2,2026-12-09T15:27:54.878Z,t99-test,test,run_tests,false
+s-9ffd56492b60,delemas,,,validation,true,3,2026-12-09T15:27:59.286Z,t98-repair-1,test,"read_file, update_file",true
+s-9ffd56492b60,delemas,,,validation,true,4,2026-12-09T15:28:06.291Z,t99-retest-1,test,run_tests,true
+s-a7e28a8f05d5,delemas,,,validation,true,0,2026-12-09T15:28:32.256Z,t01-data,data,"read_file, update_file",false
+s-a7e28a8f05d5,delemas,,,validation,true,1,2026-12-09T15:28:39.341Z,t02-test,test,"read_file, update_file",false
+s-a7e28a8f05d5,delemas,,,validation,true,2,2026-12-09T15:28:49.334Z,t99-test,test,run_tests,false
+s-a7e28a8f05d5,delemas,,,validation,true,3,2026-12-09T15:28:53.735Z,t98-repair-1,test,"read_file, update_file",true
+s-a7e28a8f05d5,delemas,,,validation,true,4,2026-12-09T15:29:00.665Z,t99-retest-1,test,run_tests,true
+s-a7e28a8f05d5,delemas,,,validation,true,5,2026-12-09T15:29:05.101Z,t98-repair-2,test,"read_file, update_file",true
+s-a7e28a8f05d5,delemas,,,validation,true,6,2026-12-09T15:29:12.085Z,t99-retest-2,test,run_tests,true
+s-aa6212127293,capagent,,,validation,true,0,2026-12-09T15:29:59.947Z,t01-data,data,"read_file, update_file",false
+s-aa6212127293,capagent,,,validation,true,1,2026-12-09T15:30:02.687Z,t02-test,test,"read_file, update_file",false
+s-aa6212127293,capagent,,,validation,true,2,2026-12-09T15:30:07.168Z,t99-test,test,run_tests,false
+s-aa6212127293,capagent,,,validation,true,3,2026-12-09T15:30:09.888Z,t98-repair-1,test,"read_file, update_file",true
+s-aa6212127293,capagent,,,validation,true,4,2026-12-09T15:30:12.655Z,t99-retest-1,test,run_tests,true
+s-b7e444f4133d,capagent,,,validation,true,0,2026-12-09T15:29:44.050Z,t01-data,data,"read_file, update_file",false
+s-b7e444f4133d,capagent,,,validation,true,1,2026-12-09T15:29:48.497Z,t02-test,test,"read_file, update_file",false
+s-b7e444f4133d,capagent,,,validation,true,2,2026-12-09T15:29:52.874Z,t99-test,test,run_tests,false
+s-b7f844a8a2cf,capagent,anthropic,claude-sonnet-5-5,validation,true,0,2026-12-09T15:36:22.568Z,t01-data,data,"read_file, update_file",false
+s-b7f844a8a2cf,capagent,anthropic,claude-sonnet-5-5,validation,true,1,2026-12-09T15:36:27.027Z,t02-test,test,"read_file, update_file",false
+s-b7f844a8a2cf,capagent,anthropic,claude-sonnet-5-5,validation,true,2,2026-12-09T15:36:31.431Z,t99-test,test,run_tests,false
+s-e62bd5140d9b,delemas,,,validation,true,0,2026-12-09T15:32:48.764Z,t01-data,data,"read_file, update_file",false
+s-e62bd5140d9b,delemas,,,validation,true,1,2026-12-09T15:33:02.806Z,t02-test,test,"read_file, update_file",false
+s-e62bd5140d9b,delemas,,,validation,true,2,2026-12-09T15:33:12.781Z,t99-test,test,run_tests,false
+s-e804db74b3b5,capagent,,,validation,true,0,2026-12-09T15:33:29.019Z,t01-data,data,"read_file, update_file",false
+s-e804db74b3b5,capagent,,,validation,true,1,2026-12-09T15:33:31.719Z,t02-test,test,"read_file, update_file",false
+s-e804db74b3b5,capagent,,,validation,true,2,2026-12-09T15:33:34.389Z,t99-test,test,run_tests,false
+s-f4d5201a2329,capagent,,,validation,true,0,2026-12-09T15:30:42.870Z,t01-data,data,"read_file, update_file",false

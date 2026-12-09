@@ -1,0 +1,15 @@
+label,session_id,mechanism,scenario,instrumentation,model_path
+P5-CLAUDE-S1-capagent,s-b7f844a8a2cf,capagent,S1,timing on,scripted through the Claude adapter
+P5-CLAUDE-S1-delemas,s-30da340976b2,delemas,S1,timing on,scripted through the Claude adapter
+P5-FAIL-capagent,s-433f9a610afd,capagent,FAIL,timing on,scripted (no model stack)
+P5-FAIL-delemas,s-a7e28a8f05d5,delemas,FAIL,timing on,scripted (no model stack)
+P5-GEMINI-S1-capagent,s-541ac7493368,capagent,S1,timing on,scripted through the Gemini stack
+P5-GEMINI-S1-delemas,s-17351068d5ff,delemas,S1,timing on,scripted through the Gemini stack
+P5-OFF-S1-capagent,s-e804db74b3b5,capagent,S1,timing off,scripted (no model stack)
+P5-OFF-S1-delemas,s-e62bd5140d9b,delemas,S1,timing off,scripted (no model stack)
+P5-REPAIR-capagent,s-aa6212127293,capagent,REPAIR,timing on,scripted (no model stack)
+P5-REPAIR-delemas,s-9ffd56492b60,delemas,REPAIR,timing on,scripted (no model stack)
+P5-S1-capagent,s-b7e444f4133d,capagent,S1,timing on,scripted (no model stack)
+P5-S1-delemas,s-3645d3f2c4b7,delemas,S1,timing on,scripted (no model stack)
+P5-STOP-capagent,s-f4d5201a2329,capagent,STOP,timing on,scripted (no model stack)
+P5-STOP-delemas,s-cd89ebf5390d,delemas,STOP,timing on,scripted (no model stack)

@@ -1,0 +1,7 @@
+configuration_sha256,repository,requirement,delemas_sessions,capagent_sessions
+0f5051911990ace9f7d7e27f52f16bff5718c554f749b00010f916b8e6fe2f9b,thesis/campus-library,S1,1,1
+1e45bf2d4ec5d8eb5c238716ad2e92d69222dbae4e8ac78f3cf73b2f56b47b8f,thesis/campus-library,S1,1,1
+3233d61c3f7fe1b26c09592644b3eaa209b25506d542eae673c8a98f3fa159c9,thesis/campus-library,S1,2,2
+3233d61c3f7fe1b26c09592644b3eaa209b25506d542eae673c8a98f3fa159c9,thesis/campus-library-fail,S1-fail,1,1
+3233d61c3f7fe1b26c09592644b3eaa209b25506d542eae673c8a98f3fa159c9,thesis/campus-library-repair,S1-repair,1,1
+2c9898cf6ffac17d2c4e7848a8b67d6cba26cd00f56c770cb6bf2e905f030312,thesis/campus-library,S1,1,1

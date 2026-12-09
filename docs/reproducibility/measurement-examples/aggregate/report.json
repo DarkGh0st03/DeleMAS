@@ -1,0 +1,20 @@
+{
+ "exports_read": 14,
+ "sessions": 14,
+ "invalid_exports": [],
+ "groups": 12,
+ "group_by": [
+  "mechanism",
+  "provider",
+  "model",
+  "repository",
+  "requirement",
+  "run_class",
+  "outcome_group"
+ ],
+ "warnings": [
+  "synthetic (scripted or mocked) sessions present: not real model usage",
+  "some sessions have incomplete measurements (see sessions.csv)",
+  "groups with fewer than 5 sessions: descriptive only, no inference"
+ ]
+}

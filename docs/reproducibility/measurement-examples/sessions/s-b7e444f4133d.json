@@ -1,0 +1,1915 @@
+{
+ "schema": "delemas-session-export/v1",
+ "generated_at": "2026-12-09T15:41:24.060Z",
+ "synthetic": true,
+ "synthetic_note": "SYNTHETIC VALIDATION DATA: scripted or mocked model responses; token counts are not billable usage",
+ "manifest": {
+  "schema": "delemas-experiment-manifest/v1",
+  "session_id": "s-b7e444f4133d",
+  "experiment": {
+   "run_class": "validation",
+   "campaign_id": "p5-validation",
+   "requirement_id": "S1",
+   "repetition": 1,
+   "note": "scripted"
+  },
+  "created_at": "2026-12-09T15:29:43.054Z",
+  "implementation": {
+   "commit": "ac45c7c176c5fab2db95a19db0d456aa2230d8c7",
+   "digest": {
+    "algorithm": "sha256 over sorted (relative path, content) of application sources, lockfile and native build info",
+    "sha256": "be2c4f5c4e6b41cf8c9bea3233aa952a40f5d73c046a01642e2dded04ef6bae2",
+    "files": 219
+   }
+  },
+  "mechanism": {
+   "id": "capagent",
+   "capagent_upstream_revision": "b335d83cfb7e5ad069062d13386f9fa710cd31d6"
+  },
+  "model": {
+   "provider": null,
+   "model": null,
+   "responses": "scripted"
+  },
+  "repository": {
+   "owner": "thesis",
+   "name": "campus-library",
+   "base_revision": "103048e8368eeba20abf6e6434ae2654fe881740",
+   "characterization": {
+    "source": "Gitea recursive tree at the base revision (no file contents read)",
+    "tracked_files": 14,
+    "directories": 4,
+    "files_by_extension": {
+     "js": 5,
+     "json": 3,
+     "(none)": 2,
+     "gitignore": 1,
+     "md": 1,
+     "html": 1,
+     "css": 1
+    },
+    "repository_size_kib": 3793,
+    "lines_of_code": null,
+    "lines_of_code_note": "not measured in-session; use deploy/analysis/repo-characterize.mjs on a checkout"
+   }
+  },
+  "requirement": {
+   "request_id": "289a41f3-babf-4aad-8437-6bee0d9edeb4",
+   "sha256": "077691b87107367559ae8b19c1ac8620a16849fd7769d534b479f8ec9ee193d9",
+   "characters": 106,
+   "external_id": "S1",
+   "acceptance_spec": null
+  },
+  "project_profile": {
+   "sha256": "e1706731e9ff40070a65698b4c58a977e34f66ae477a6620f85a868820c6edd8",
+   "test_sources_version": 1,
+   "runner_image": "node:22.15.0-bookworm@sha256:a1f1274dadd49738bcd4cf552af43354bb781a7e9e3bc984cfeedc55aba2ddd8",
+   "phases": [
+    {
+     "name": "dependency_install"
+    },
+    {
+     "name": "tests"
+    }
+   ]
+  },
+  "optimizations": {
+   "batch_writes": true,
+   "batch_reads": true,
+   "did_resolver": "process",
+   "mcp_lifecycle": "per-operation",
+   "evm_receipt_poll_ms": null,
+   "a2a_poll_initial_ms": null,
+   "a2a_poll_max_ms": null
+  },
+  "instrumentation": {
+   "experiment_timing": true,
+   "auth_timing": true,
+   "secret_probe": false,
+   "collector": "in-memory owner stdout/stderr",
+   "native_stderr_and_runner_lines": "offline log ingestion only"
+  },
+  "scripted_overrides": {},
+  "limits": {
+   "session": {
+    "max_calls": 160,
+    "max_reported_tokens": 1000000,
+    "per_call_timeout_ms": 180000,
+    "max_stream_chunks": 128,
+    "max_response_bytes": 1000000
+   },
+   "phases": {
+    "planning": {
+     "maxCalls": 24,
+     "maxReportedTokens": 450000,
+     "maxPerCallTokens": 48000
+    },
+    "adaptive-execution": {
+     "maxCalls": 27,
+     "maxReportedTokens": 500000,
+     "maxPerCallTokens": 48000
+    },
+    "backend": {
+     "maxCalls": 480,
+     "maxReportedTokens": 1000000,
+     "maxPerCallTokens": 65536
+    },
+    "frontend": {
+     "maxCalls": 336,
+     "maxReportedTokens": 1000000,
+     "maxPerCallTokens": 65536
+    },
+    "test": {
+     "maxCalls": 240,
+     "maxReportedTokens": 1000000,
+     "maxPerCallTokens": 65536
+    },
+    "docs": {
+     "maxCalls": 120,
+     "maxReportedTokens": 500000,
+     "maxPerCallTokens": 65536
+    },
+    "data": {
+     "maxCalls": 120,
+     "maxReportedTokens": 500000,
+     "maxPerCallTokens": 65536
+    },
+    "devops": {
+     "maxCalls": 120,
+     "maxReportedTokens": 500000,
+     "maxPerCallTokens": 65536
+    }
+   },
+   "provider_retry": {
+    "delays_ms": [
+     2000,
+     4000,
+     8000
+    ],
+    "max_per_session": 24,
+    "retryable": {
+     "gemini": "HTTP 503 UNAVAILABLE",
+     "anthropic": "HTTP 529 overloaded_error"
+    }
+   },
+   "proposal_review_ms": 1500000,
+   "preliminary_root_seconds": 2700,
+   "max_approved_permissions": 128
+  },
+  "execution": {
+   "child_credentials_reserved": 7,
+   "max_verified_failures": 3,
+   "max_decisions": 8,
+   "operational_root_validity_seconds": 1679,
+   "worker_settings": null
+  },
+  "components": {
+   "@google/adk": "2.2.1",
+   "@google/genai": "2.28.0",
+   "@anthropic-ai/sdk": "1.14.0",
+   "@a2a-js/sdk": "1.3.0",
+   "@modelcontextprotocol/sdk": "1.26.0"
+  },
+  "capagent_build_info": [
+   "capagent_commit=b335d83cfb7e5ad069062d13386f9fa710cd31d6",
+   "cjson=v1.7.17 87d8f0961a01bf09bef98ff89bae9fdec42181ee",
+   "cflags=-std=gnu11 -O3 -DNDEBUG -O2 -Wall -fPIC -Werror=implicit-function-declaration -Werror=int-conversion -I /usr/local/include/node",
+   "openssl=node 3.0.16 (symbols resolved in the Node binary)"
+  ],
+  "environment": {
+   "node_version": "v22.15.0",
+   "platform": "linux",
+   "os_release": "6.18.44-fc-v1422",
+   "arch": "x64",
+   "cpu_model": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+   "cpu_count": 4,
+   "total_memory_bytes": 16868741120
+  },
+  "timestamps": {
+   "created_at": "2026-12-09T15:29:43.054Z",
+   "ended_at": null
+  },
+  "planner": {
+   "max_model_turns": 3,
+   "max_proposal_revisions": 0,
+   "scripted": true
+  }
+ },
+ "session": {
+  "id": "s-b7e444f4133d",
+  "phase": "completed",
+  "mode": "scripted",
+  "created_at": "2026-12-09T15:29:43.054Z",
+  "mechanism": "capagent",
+  "repository": {
+   "owner": "thesis",
+   "name": "campus-library",
+   "default_branch": "main"
+  },
+  "base_revision": "103048e8368eeba20abf6e6434ae2654fe881740",
+  "work_branch": "feature/s-b7e444f4133d",
+  "model_config": null,
+  "scripted_provider": null,
+  "approval": {
+   "at": "2026-12-09T15:29:43.418Z",
+   "permission_count": 9,
+   "proposal_digest": "17af6331b8668ef17e4f7da56dcac808aca0fcda8ceec37efe74d82ab0a1a155"
+  },
+  "result": {
+   "status": "owner_operational_draft_pr_independently_attested",
+   "pr_created": true,
+   "executed_tasks": 3,
+   "adaptive_status": "owner_adaptive_work_ready_for_pr",
+   "reason": null
+  },
+  "pull_request": {
+   "number": 809,
+   "draft": true
+  },
+  "provider_failure": null,
+  "acceptance": null,
+  "error_class": null
+ },
+ "summary": {
+  "schema": "delemas-session-summary/v1",
+  "session_id": "s-b7e444f4133d",
+  "mechanism": "capagent",
+  "provider": null,
+  "model_id": null,
+  "responses": "scripted",
+  "run_class": "validation",
+  "outcome": {
+   "schema": "delemas-outcome/v1",
+   "stage": "execution",
+   "workflow": {
+    "draft_pr": true,
+    "pull_request_number": 809,
+    "runner_runs": 1,
+    "runner_final_status": "pass",
+    "runner_fail_count": 0
+   },
+   "category": "completed_draft_pr",
+   "evidence": "completed"
+  },
+  "acceptance": {
+   "verdict": "not_assessed"
+  },
+  "durations": {
+   "wall": {
+    "total_ms": 13673,
+    "planning_ms": 198,
+    "approval_wait_ms": 166,
+    "execution_ms": 13299,
+    "finalization_ms": 8
+   },
+   "monotonic": {
+    "planning_ms": 197.174,
+    "approval_wait_ms": 106.096,
+    "signature_ms": 61.908,
+    "execution_handoff_ms": 13220.191,
+    "revocation_ms": 7.124
+   },
+   "notes": [
+    "approval_wait_ms is human waiting time (proposal ready -> Engineer submitted the approval)",
+    "phase durations are not additive: execution overlaps model calls, Gateway work and Runner runs",
+    "wall-clock values derive from ISO timestamps of the activity log; monotonic values need DELEMAS_EXPERIMENT_TIMING=1"
+   ]
+  },
+  "model": {
+   "usage_source": "none (no model)",
+   "logical_calls": null,
+   "physical_attempts": 0,
+   "successful_attempts": 0,
+   "failed_attempts": 0,
+   "budget_refusals": 0,
+   "retries": 0,
+   "retry_delay_ms": null,
+   "records_truncated": null,
+   "input_tokens": {
+    "sum": null,
+    "known": 0,
+    "unknown": 0
+   },
+   "output_tokens": {
+    "sum": null,
+    "known": 0,
+    "unknown": 0
+   },
+   "cached_tokens": {
+    "sum": null,
+    "known": 0,
+    "unknown": 0
+   },
+   "thinking_tokens": {
+    "sum": null,
+    "known": 0,
+    "unknown": 0
+   },
+   "reported_total_tokens": null,
+   "model_wait_ms": {
+    "count": 0,
+    "missing": 0,
+    "mean": null,
+    "median": null,
+    "sd": null,
+    "min": null,
+    "max": null,
+    "sum": null
+   },
+   "cost": {
+    "estimated_cost_usd": null,
+    "estimate_complete": false,
+    "attempts_estimated": 0,
+    "attempts_unknown_usage": 0,
+    "attempts_without_price": 0,
+    "attempts_synthetic": 0,
+    "note": "API list-price estimate; not an invoice"
+   }
+  },
+  "authorization": {
+   "proposed_permissions": 9,
+   "approved_permissions": 9,
+   "exercised_permissions_distinct": 9,
+   "exercised_note": "distinct (tool, resource) pairs with an allowed execution decision (Planning reads under the preliminary Root excluded); composite reads count once per decision",
+   "decisions": 11,
+   "allowed": 11,
+   "denied": 0,
+   "planning_decisions": 1,
+   "decisions_by_tool": {
+    "read_file": 5,
+    "create_branch": 1,
+    "update_file": 3,
+    "run_tests": 1,
+    "create_pull_request": 1
+   },
+   "rejections_before_decision": 0,
+   "verification_ms": {
+    "count": 11,
+    "missing": 0,
+    "mean": 0.788,
+    "median": 0.798,
+    "sd": 0.554,
+    "min": 0.05,
+    "max": 1.572,
+    "sum": 8.663
+   },
+   "opa_ms": {
+    "count": 11,
+    "missing": 0,
+    "mean": 3.184,
+    "median": 2.631,
+    "sd": 1.556,
+    "min": 2.154,
+    "max": 7.575,
+    "sum": 35.028
+   },
+   "revalidation_ms": {
+    "count": 1,
+    "missing": 0,
+    "mean": 1.542,
+    "median": 1.542,
+    "sd": null,
+    "min": 1.542,
+    "max": 1.542,
+    "sum": 1.542
+   },
+   "revalidations": 1,
+   "batch_verifications": 5,
+   "timing_note": "verification_ms and opa_ms are inclusive Gateway timings per decision; a batch shares one verification"
+  },
+  "credentials": {
+   "mechanism": "capagent",
+   "collected": true,
+   "roots_issued": 2,
+   "roots_revoked": 2,
+   "children_issued": 3,
+   "presentations_created": 8,
+   "root_credential_bytes": {
+    "count": 2,
+    "missing": 0,
+    "mean": 6017,
+    "median": 6017,
+    "sd": 2155.261,
+    "min": 4493,
+    "max": 7541,
+    "sum": 12034
+   },
+   "child_credential_bytes": {
+    "count": 3,
+    "missing": 0,
+    "mean": 3963.333,
+    "median": 4366,
+    "sd": 1243.882,
+    "min": 2568,
+    "max": 4956,
+    "sum": 11890
+   },
+   "presentation_bytes": {
+    "count": 8,
+    "missing": 0,
+    "mean": 2445.75,
+    "median": 1919,
+    "sd": 1492.397,
+    "min": 1451,
+    "max": 5629,
+    "sum": 19566
+   },
+   "disclosed_permissions": {
+    "count": 8,
+    "missing": 0,
+    "mean": 1.375,
+    "median": 1,
+    "sd": 0.744,
+    "min": 1,
+    "max": 3,
+    "sum": 11
+   },
+   "child_permissions": {
+    "count": 3,
+    "missing": 0,
+    "mean": 2.667,
+    "median": 2,
+    "sd": 2.082,
+    "min": 1,
+    "max": 5,
+    "sum": 8
+   },
+   "verifier_internal_samples": 9,
+   "capagent": {
+    "root_bundles": 1,
+    "root_individual_capabilities": 5,
+    "note": "one bundle (credential) holds one capability per (operation, exact or directory) group, up to 15 resource tokens each; a bundle is not one capability"
+   },
+   "delemas_disclosure_note": null,
+   "counting_note": "counts need DELEMAS_EXPERIMENT_TIMING=1; null means not collected, not zero. Each operation counted once: MCP worker calls plus wallet IPC operations not enclosed by one"
+  },
+  "tasks": {
+   "count": 3,
+   "repair_tasks": 0,
+   "recovery_attempts": 0,
+   "runner_runs": 1,
+   "runner_duration_ms": {
+    "count": 1,
+    "missing": 0,
+    "mean": 1679.676,
+    "median": 1679.676,
+    "sd": null,
+    "min": 1679.676,
+    "max": 1679.676,
+    "sum": 1679.676
+   }
+  },
+  "repository_change": {
+   "source": "Gitea pull request files API",
+   "files_changed": 3,
+   "files_added": 0,
+   "files_modified": 3,
+   "files_deleted": 0,
+   "additions": 3,
+   "deletions": 0,
+   "truncated": false
+  },
+  "completeness": {
+   "manifest": true,
+   "timeline": true,
+   "timing_events": true,
+   "dropped_events": 0,
+   "ambiguous_events": 0,
+   "model_records_truncated": null,
+   "complete": true
+  }
+ },
+ "model_invocations": [],
+ "authorization_decisions": [
+  {
+   "index": 0,
+   "at": "2026-12-09T15:29:43.216Z",
+   "phase": "planning",
+   "agent": "orchestrator",
+   "tool": "read_file",
+   "decision": "allow",
+   "reason": "verified_policy_allowed_gitea_execution",
+   "composite": false,
+   "permission_count": null,
+   "verification_ms": 1.2591339999926277,
+   "opa_ms": 3.0228169999900274,
+   "reverification_ms": null,
+   "provider_ms": 11.71396799996728,
+   "total_ms": 16.609958000015467,
+   "batch_verification": null,
+   "read_batch": false,
+   "write_batch": false,
+   "vp_size_bytes": 1463,
+   "chain_depth": 0,
+   "disclosed_permissions": 1
+  },
+  {
+   "index": 1,
+   "at": "2026-12-09T15:29:43.494Z",
+   "phase": "execution",
+   "agent": "orchestrator",
+   "tool": "create_branch",
+   "decision": "allow",
+   "reason": "verified_policy_allowed_gitea_execution",
+   "composite": false,
+   "permission_count": null,
+   "verification_ms": 0.6182210000115447,
+   "opa_ms": 2.154480999975931,
+   "reverification_ms": null,
+   "provider_ms": 461.1589410000015,
+   "total_ms": 464.62826600001426,
+   "batch_verification": null,
+   "read_batch": false,
+   "write_batch": false,
+   "vp_size_bytes": 1451,
+   "chain_depth": 0,
+   "disclosed_permissions": 1
+  },
+  {
+   "index": 2,
+   "at": "2026-12-09T15:29:44.653Z",
+   "phase": "execution",
+   "agent": "data",
+   "tool": "read_file",
+   "decision": "allow",
+   "reason": "verified_policy_allowed_gitea_execution",
+   "composite": false,
+   "permission_count": null,
+   "verification_ms": 1.0121449999860488,
+   "opa_ms": 3.0169350000214763,
+   "reverification_ms": null,
+   "provider_ms": 44.28387500002282,
+   "total_ms": 49.28236700000707,
+   "batch_verification": null,
+   "read_batch": false,
+   "write_batch": false,
+   "vp_size_bytes": 1953,
+   "chain_depth": 1,
+   "disclosed_permissions": 1
+  },
+  {
+   "index": 3,
+   "at": "2026-12-09T15:29:45.068Z",
+   "phase": "execution",
+   "agent": "data",
+   "tool": "update_file",
+   "decision": "allow",
+   "reason": "verified_policy_allowed_gitea_execution",
+   "composite": false,
+   "permission_count": null,
+   "verification_ms": 0.9981280000065453,
+   "opa_ms": 2.631491999956779,
+   "reverification_ms": null,
+   "provider_ms": 1614.9021269999794,
+   "total_ms": 1619.4724350000033,
+   "batch_verification": null,
+   "read_batch": false,
+   "write_batch": false,
+   "vp_size_bytes": 1957,
+   "chain_depth": 1,
+   "disclosed_permissions": 1
+  },
+  {
+   "index": 4,
+   "at": "2026-12-09T15:29:48.968Z",
+   "phase": "execution",
+   "agent": "test",
+   "tool": "read_file",
+   "decision": "allow",
+   "reason": "verified_policy_allowed_gitea_execution",
+   "composite": false,
+   "permission_count": null,
+   "verification_ms": 1.5720890000229701,
+   "opa_ms": 2.5588240000070073,
+   "reverification_ms": null,
+   "provider_ms": 49.046631999954116,
+   "total_ms": 53.791872999980114,
+   "batch_verification": "performed",
+   "read_batch": true,
+   "write_batch": false,
+   "vp_size_bytes": 5629,
+   "chain_depth": 1,
+   "disclosed_permissions": 3
+  },
+  {
+   "index": 5,
+   "at": "2026-12-09T15:29:49.073Z",
+   "phase": "execution",
+   "agent": "test",
+   "tool": "read_file",
+   "decision": "allow",
+   "reason": "verified_policy_allowed_gitea_execution",
+   "composite": false,
+   "permission_count": null,
+   "verification_ms": 0.06020599999465048,
+   "opa_ms": 2.487503000011202,
+   "reverification_ms": null,
+   "provider_ms": 46.156224000034854,
+   "total_ms": 49.49264100001892,
+   "batch_verification": "reused",
+   "read_batch": true,
+   "write_batch": false,
+   "vp_size_bytes": 5629,
+   "chain_depth": 1,
+   "disclosed_permissions": 3
+  },
+  {
+   "index": 6,
+   "at": "2026-12-09T15:29:49.167Z",
+   "phase": "execution",
+   "agent": "test",
+   "tool": "read_file",
+   "decision": "allow",
+   "reason": "verified_policy_allowed_gitea_execution",
+   "composite": false,
+   "permission_count": null,
+   "verification_ms": 0.049980999960098416,
+   "opa_ms": 3.181334999972023,
+   "reverification_ms": null,
+   "provider_ms": 65.88755500002299,
+   "total_ms": 69.83418200002052,
+   "batch_verification": "reused",
+   "read_batch": true,
+   "write_batch": false,
+   "vp_size_bytes": 5629,
+   "chain_depth": 1,
+   "disclosed_permissions": 3
+  },
+  {
+   "index": 7,
+   "at": "2026-12-09T15:29:49.620Z",
+   "phase": "execution",
+   "agent": "test",
+   "tool": "update_file",
+   "decision": "allow",
+   "reason": "verified_policy_allowed_write_set_item_staged",
+   "composite": false,
+   "permission_count": null,
+   "verification_ms": 1.4911580000189133,
+   "opa_ms": 4.006966000015382,
+   "reverification_ms": null,
+   "provider_ms": 0,
+   "total_ms": 6.0401339999516495,
+   "batch_verification": "performed",
+   "read_batch": false,
+   "write_batch": true,
+   "vp_size_bytes": 3765,
+   "chain_depth": 1,
+   "disclosed_permissions": 2
+  },
+  {
+   "index": 8,
+   "at": "2026-12-09T15:29:49.627Z",
+   "phase": "execution",
+   "agent": "test",
+   "tool": "update_file",
+   "decision": "allow",
+   "reason": "verified_policy_allowed_gitea_write_set_published",
+   "composite": false,
+   "permission_count": null,
+   "verification_ms": 0.055300000007264316,
+   "opa_ms": 7.575104000046849,
+   "reverification_ms": 1.542416000040248,
+   "provider_ms": 1511.2410719999461,
+   "total_ms": 1522.1961720000254,
+   "batch_verification": "reused",
+   "read_batch": false,
+   "write_batch": true,
+   "vp_size_bytes": 3765,
+   "chain_depth": 1,
+   "disclosed_permissions": 2
+  },
+  {
+   "index": 9,
+   "at": "2026-12-09T15:29:53.391Z",
+   "phase": "execution",
+   "agent": "test",
+   "tool": "run_tests",
+   "decision": "allow",
+   "reason": "verified_policy_allowed_runner_execution",
+   "composite": false,
+   "permission_count": null,
+   "verification_ms": 0.7980400000233203,
+   "opa_ms": 2.2093909999821335,
+   "reverification_ms": null,
+   "provider_ms": 1777.7095839999965,
+   "total_ms": 1781.6668579999823,
+   "batch_verification": null,
+   "read_batch": false,
+   "write_batch": false,
+   "vp_size_bytes": 1885,
+   "chain_depth": 1,
+   "disclosed_permissions": 1
+  },
+  {
+   "index": 10,
+   "at": "2026-12-09T15:29:55.800Z",
+   "phase": "execution",
+   "agent": "orchestrator",
+   "tool": "create_pull_request",
+   "decision": "allow",
+   "reason": "verified_policy_allowed_gitea_execution",
+   "composite": false,
+   "permission_count": null,
+   "verification_ms": 0.7486170000047423,
+   "opa_ms": 2.1831700000329874,
+   "reverification_ms": null,
+   "provider_ms": 687.0008620000444,
+   "total_ms": 690.8069399999804,
+   "batch_verification": null,
+   "read_batch": false,
+   "write_batch": false,
+   "vp_size_bytes": 1463,
+   "chain_depth": 0,
+   "disclosed_permissions": 1
+  }
+ ],
+ "credential_operations": [
+  {
+   "at": "2026-12-09T15:29:43.193Z",
+   "source": "credential_lifecycle_timing",
+   "mechanism": "capagent",
+   "operation": "issue_root",
+   "ok": true,
+   "duration_ms": 3.106,
+   "permissions": 3,
+   "disclosed_permissions": null,
+   "credential_bytes": 4493,
+   "evidence_bytes": null,
+   "scope": "owner (wallet IPC + chain)"
+  },
+  {
+   "at": "2026-12-09T15:29:43.197Z",
+   "source": "native_crypto_ipc_timing",
+   "mechanism": null,
+   "operation": "store_credential",
+   "ok": true,
+   "duration_ms": 2.906,
+   "permissions": null,
+   "disclosed_permissions": null,
+   "credential_bytes": null,
+   "evidence_bytes": null,
+   "scope": "wallet IPC round trip",
+   "t_ms": 1796830183197.138
+  },
+  {
+   "at": "2026-12-09T15:29:43.197Z",
+   "source": "credential_lifecycle_timing",
+   "mechanism": "capagent",
+   "operation": "deliver_root",
+   "ok": true,
+   "duration_ms": 3.163,
+   "permissions": null,
+   "disclosed_permissions": null,
+   "credential_bytes": null,
+   "evidence_bytes": null,
+   "scope": "owner (wallet IPC + chain)"
+  },
+  {
+   "at": "2026-12-09T15:29:43.215Z",
+   "source": "native_crypto_ipc_timing",
+   "mechanism": null,
+   "operation": "create_presentation",
+   "ok": true,
+   "duration_ms": 2.419,
+   "permissions": null,
+   "disclosed_permissions": 1,
+   "credential_bytes": null,
+   "evidence_bytes": 1463,
+   "scope": "wallet IPC round trip",
+   "t_ms": 1796830183215.182
+  },
+  {
+   "at": "2026-12-09T15:29:43.444Z",
+   "source": "credential_lifecycle_timing",
+   "mechanism": "capagent",
+   "operation": "revoke_root",
+   "ok": true,
+   "duration_ms": 0.139,
+   "permissions": null,
+   "disclosed_permissions": null,
+   "credential_bytes": null,
+   "evidence_bytes": null,
+   "scope": "owner (wallet IPC + chain)"
+  },
+  {
+   "at": "2026-12-09T15:29:43.445Z",
+   "source": "credential_lifecycle_timing",
+   "mechanism": "capagent",
+   "operation": "issue_root",
+   "ok": true,
+   "duration_ms": 1.386,
+   "permissions": 9,
+   "disclosed_permissions": null,
+   "credential_bytes": 7541,
+   "evidence_bytes": null,
+   "scope": "owner (wallet IPC + chain)"
+  },
+  {
+   "at": "2026-12-09T15:29:43.447Z",
+   "source": "native_crypto_ipc_timing",
+   "mechanism": null,
+   "operation": "store_credential",
+   "ok": true,
+   "duration_ms": 1.292,
+   "permissions": null,
+   "disclosed_permissions": null,
+   "credential_bytes": null,
+   "evidence_bytes": null,
+   "scope": "wallet IPC round trip",
+   "t_ms": 1796830183447.445
+  },
+  {
+   "at": "2026-12-09T15:29:43.447Z",
+   "source": "credential_lifecycle_timing",
+   "mechanism": "capagent",
+   "operation": "deliver_root",
+   "ok": true,
+   "duration_ms": 1.473,
+   "permissions": null,
+   "disclosed_permissions": null,
+   "credential_bytes": null,
+   "evidence_bytes": null,
+   "scope": "owner (wallet IPC + chain)"
+  },
+  {
+   "at": "2026-12-09T15:29:43.494Z",
+   "source": "native_crypto_ipc_timing",
+   "mechanism": null,
+   "operation": "create_presentation",
+   "ok": true,
+   "duration_ms": 1.414,
+   "permissions": null,
+   "disclosed_permissions": 1,
+   "credential_bytes": null,
+   "evidence_bytes": 1451,
+   "scope": "wallet IPC round trip",
+   "t_ms": 1796830183494.046
+  },
+  {
+   "at": "2026-12-09T15:29:44.355Z",
+   "source": "mcp_crypto_timing",
+   "mechanism": null,
+   "operation": "issue_child",
+   "ok": true,
+   "duration_ms": 277.724,
+   "permissions": 2,
+   "disclosed_permissions": null,
+   "credential_bytes": 4366,
+   "evidence_bytes": null,
+   "scope": "MCP worker call, inclusive of the wallet IPC",
+   "t_ms": 1796830184355.2
+  },
+  {
+   "at": "2026-12-09T15:29:44.652Z",
+   "source": "mcp_crypto_timing",
+   "mechanism": null,
+   "operation": "create_presentation",
+   "ok": true,
+   "duration_ms": 259.988,
+   "permissions": null,
+   "disclosed_permissions": 1,
+   "credential_bytes": null,
+   "evidence_bytes": 1953,
+   "scope": "MCP worker call, inclusive of the wallet IPC",
+   "t_ms": 1796830184652.869
+  },
+  {
+   "at": "2026-12-09T15:29:45.068Z",
+   "source": "mcp_crypto_timing",
+   "mechanism": null,
+   "operation": "create_presentation",
+   "ok": true,
+   "duration_ms": 288.764,
+   "permissions": null,
+   "disclosed_permissions": 1,
+   "credential_bytes": null,
+   "evidence_bytes": 1957,
+   "scope": "MCP worker call, inclusive of the wallet IPC",
+   "t_ms": 1796830185068.067
+  },
+  {
+   "at": "2026-12-09T15:29:48.724Z",
+   "source": "mcp_crypto_timing",
+   "mechanism": null,
+   "operation": "issue_child",
+   "ok": true,
+   "duration_ms": 207.403,
+   "permissions": 5,
+   "disclosed_permissions": null,
+   "credential_bytes": 4956,
+   "evidence_bytes": null,
+   "scope": "MCP worker call, inclusive of the wallet IPC",
+   "t_ms": 1796830188724.145
+  },
+  {
+   "at": "2026-12-09T15:29:48.962Z",
+   "source": "mcp_crypto_timing",
+   "mechanism": null,
+   "operation": "create_presentation",
+   "ok": true,
+   "duration_ms": 215.535,
+   "permissions": null,
+   "disclosed_permissions": 3,
+   "credential_bytes": null,
+   "evidence_bytes": 5629,
+   "scope": "MCP worker call, inclusive of the wallet IPC",
+   "t_ms": 1796830188962.435
+  },
+  {
+   "at": "2026-12-09T15:29:49.619Z",
+   "source": "mcp_crypto_timing",
+   "mechanism": null,
+   "operation": "create_presentation",
+   "ok": true,
+   "duration_ms": 265.29,
+   "permissions": null,
+   "disclosed_permissions": 2,
+   "credential_bytes": null,
+   "evidence_bytes": 3765,
+   "scope": "MCP worker call, inclusive of the wallet IPC",
+   "t_ms": 1796830189619.419
+  },
+  {
+   "at": "2026-12-09T15:29:53.130Z",
+   "source": "mcp_crypto_timing",
+   "mechanism": null,
+   "operation": "issue_child",
+   "ok": true,
+   "duration_ms": 234.839,
+   "permissions": 1,
+   "disclosed_permissions": null,
+   "credential_bytes": 2568,
+   "evidence_bytes": null,
+   "scope": "MCP worker call, inclusive of the wallet IPC",
+   "t_ms": 1796830193130.323
+  },
+  {
+   "at": "2026-12-09T15:29:53.390Z",
+   "source": "mcp_crypto_timing",
+   "mechanism": null,
+   "operation": "create_presentation",
+   "ok": true,
+   "duration_ms": 212.897,
+   "permissions": null,
+   "disclosed_permissions": 1,
+   "credential_bytes": null,
+   "evidence_bytes": 1885,
+   "scope": "MCP worker call, inclusive of the wallet IPC",
+   "t_ms": 1796830193390.401
+  },
+  {
+   "at": "2026-12-09T15:29:55.799Z",
+   "source": "native_crypto_ipc_timing",
+   "mechanism": null,
+   "operation": "create_presentation",
+   "ok": true,
+   "duration_ms": 1.815,
+   "permissions": null,
+   "disclosed_permissions": 1,
+   "credential_bytes": null,
+   "evidence_bytes": 1463,
+   "scope": "wallet IPC round trip",
+   "t_ms": 1796830195799.924
+  },
+  {
+   "at": "2026-12-09T15:29:56.723Z",
+   "source": "credential_lifecycle_timing",
+   "mechanism": "capagent",
+   "operation": "revoke_root",
+   "ok": true,
+   "duration_ms": 0.042,
+   "permissions": null,
+   "disclosed_permissions": null,
+   "credential_bytes": null,
+   "evidence_bytes": null,
+   "scope": "owner (wallet IPC + chain)"
+  }
+ ],
+ "tasks": [
+  {
+   "index": 0,
+   "at": "2026-12-09T15:29:44.050Z",
+   "task_id": "t01-data",
+   "agent": "data",
+   "operations": "read_file, update_file",
+   "repair": false
+  },
+  {
+   "index": 1,
+   "at": "2026-12-09T15:29:48.497Z",
+   "task_id": "t02-test",
+   "agent": "test",
+   "operations": "read_file, update_file",
+   "repair": false
+  },
+  {
+   "index": 2,
+   "at": "2026-12-09T15:29:52.874Z",
+   "task_id": "t99-test",
+   "agent": "test",
+   "operations": "run_tests",
+   "repair": false
+  }
+ ],
+ "runner_runs": [
+  {
+   "at": "2026-12-09T15:29:55.089Z",
+   "status": "pass",
+   "failed_phase": null,
+   "duration_ms": 1679.676,
+   "clock": "monotonic (console, inclusive of the Runner request)",
+   "phases": [
+    {
+     "phase": "dependency_install",
+     "status": "pass",
+     "passed": null,
+     "failed": null,
+     "errors": null
+    },
+    {
+     "phase": "tests",
+     "status": "pass",
+     "passed": null,
+     "failed": null,
+     "errors": null
+    }
+   ]
+  }
+ ],
+ "failure_events": [],
+ "timeline": [
+  {
+   "mark": "session_created",
+   "at": "2026-12-09T15:29:43.054Z",
+   "t_ms": 0
+  },
+  {
+   "mark": "planning_started",
+   "at": "2026-12-09T15:29:43.055Z",
+   "t_ms": 0.716
+  },
+  {
+   "mark": "snapshot_ready",
+   "at": "2026-12-09T15:29:43.159Z",
+   "t_ms": 104.525
+  },
+  {
+   "mark": "proposal_ready",
+   "at": "2026-12-09T15:29:43.251Z",
+   "t_ms": 197.174
+  },
+  {
+   "mark": "approval_received",
+   "at": "2026-12-09T15:29:43.357Z",
+   "t_ms": 303.27
+  },
+  {
+   "mark": "signature_recorded",
+   "at": "2026-12-09T15:29:43.419Z",
+   "t_ms": 365.178
+  },
+  {
+   "mark": "execution_handoff_started",
+   "at": "2026-12-09T15:29:43.429Z",
+   "t_ms": 375.355
+  },
+  {
+   "mark": "execution_handoff_returned",
+   "at": "2026-12-09T15:29:56.650Z",
+   "t_ms": 13595.546
+  },
+  {
+   "mark": "pr_lookup_done",
+   "at": "2026-12-09T15:29:56.715Z",
+   "t_ms": 13661.166
+  },
+  {
+   "mark": "revocation_started",
+   "at": "2026-12-09T15:29:56.719Z",
+   "t_ms": 13665.385
+  },
+  {
+   "mark": "revocation_done",
+   "at": "2026-12-09T15:29:56.727Z",
+   "t_ms": 13672.509
+  }
+ ],
+ "gateway_prepares": [
+  {
+   "at": "2026-12-09T15:29:43.477Z",
+   "request_id": "req_5cee45e6-65bf-46b8-84e9-d0e7a4ac8f7e",
+   "task_id": "dispatch_w1skrxPf_tKSB7jAUAQqAw",
+   "agent": "orchestrator",
+   "tool": "create_branch",
+   "operation": "create_branch",
+   "prepare_ms": 0.20270199998049065
+  },
+  {
+   "at": "2026-12-09T15:29:44.382Z",
+   "request_id": "req_f316e8a0-2a1c-47b6-8ec2-5ba43cd44027",
+   "task_id": "dispatch_t8P25XzPEl7Atf4NNzpq4Q",
+   "agent": "data",
+   "tool": "read_file",
+   "operation": "read_file",
+   "prepare_ms": 0.3184420000179671
+  },
+  {
+   "at": "2026-12-09T15:29:44.738Z",
+   "request_id": "req_faaf3e78-738b-4e25-a711-90d8d072a32e",
+   "task_id": "dispatch_t8P25XzPEl7Atf4NNzpq4Q",
+   "agent": "data",
+   "tool": "update_file",
+   "operation": "update_file",
+   "prepare_ms": 0.2596849999972619
+  },
+  {
+   "at": "2026-12-09T15:29:48.741Z",
+   "request_id": "req_a02ba0c7-157a-4a64-8f65-75cefa0ca301",
+   "task_id": "dispatch_HqzY3OP5HTr6BtlDLbGNsw",
+   "agent": "test",
+   "tool": "read_file",
+   "operation": "read_file",
+   "prepare_ms": 0.1979179999907501
+  },
+  {
+   "at": "2026-12-09T15:29:48.742Z",
+   "request_id": "req_e2204865-9a75-410e-a477-dd2f6abfc985",
+   "task_id": "dispatch_HqzY3OP5HTr6BtlDLbGNsw",
+   "agent": "test",
+   "tool": "read_file",
+   "operation": "read_file",
+   "prepare_ms": 0.2482989999698475
+  },
+  {
+   "at": "2026-12-09T15:29:48.743Z",
+   "request_id": "req_c4f604ed-1f7c-45fc-9214-98057803d69c",
+   "task_id": "dispatch_HqzY3OP5HTr6BtlDLbGNsw",
+   "agent": "test",
+   "tool": "read_file",
+   "operation": "read_file",
+   "prepare_ms": 0.13335399999050424
+  },
+  {
+   "at": "2026-12-09T15:29:49.294Z",
+   "request_id": "req_a1664b00-7bb1-4b33-826d-8a4b34dffcc0",
+   "task_id": "dispatch_HqzY3OP5HTr6BtlDLbGNsw",
+   "agent": "test",
+   "tool": "update_file",
+   "operation": "update_file",
+   "prepare_ms": 0.2808400000212714
+  },
+  {
+   "at": "2026-12-09T15:29:49.295Z",
+   "request_id": "req_b0f2ea8c-b266-4b67-8051-96a41e0e1ac4",
+   "task_id": "dispatch_HqzY3OP5HTr6BtlDLbGNsw",
+   "agent": "test",
+   "tool": "update_file",
+   "operation": "update_file",
+   "prepare_ms": 0.2488030000240542
+  },
+  {
+   "at": "2026-12-09T15:29:53.149Z",
+   "request_id": "req_d9bf4bf8-caf2-43d6-9d07-7372d4ab03d8",
+   "task_id": "dispatch_Mc-LtBhX_3HX5y94N7kRGw",
+   "agent": "test",
+   "tool": "run_tests",
+   "operation": "run_tests",
+   "prepare_ms": 0.3010989999747835
+  },
+  {
+   "at": "2026-12-09T15:29:55.764Z",
+   "request_id": "req_33da177a-c42e-46ee-9bb6-dc8f1ed6b447",
+   "task_id": "dispatch_rzd5n-MkHenvqFEHbfdFkQ",
+   "agent": "orchestrator",
+   "tool": "create_pull_request",
+   "operation": "create_pull_request",
+   "prepare_ms": 0.4194650000426918
+  }
+ ],
+ "timing_events": [
+  {
+   "event": "credential_lifecycle_timing",
+   "at": "2026-12-09T15:29:43.193Z",
+   "t_ms": 1796830183193.888,
+   "pid": 1,
+   "mechanism": "capagent",
+   "op": "issue_root",
+   "ms": 3.106,
+   "ok": true,
+   "permissions": 3,
+   "credential_bytes": 4493,
+   "received_at": "2026-12-09T15:29:43.193Z"
+  },
+  {
+   "event": "native_crypto_ipc_timing",
+   "at": "2026-12-09T15:29:43.197Z",
+   "t_ms": 1796830183197.138,
+   "pid": 1,
+   "operation": "store_credential",
+   "ok": true,
+   "round_trip_ms": 2.906,
+   "request_bytes": 4508,
+   "response_bytes": 82,
+   "received_at": "2026-12-09T15:29:43.197Z"
+  },
+  {
+   "event": "credential_lifecycle_timing",
+   "at": "2026-12-09T15:29:43.197Z",
+   "t_ms": 1796830183197.292,
+   "pid": 1,
+   "mechanism": "capagent",
+   "op": "deliver_root",
+   "ms": 3.163,
+   "ok": true,
+   "received_at": "2026-12-09T15:29:43.197Z"
+  },
+  {
+   "event": "native_crypto_ipc_timing",
+   "at": "2026-12-09T15:29:43.215Z",
+   "t_ms": 1796830183215.182,
+   "pid": 1,
+   "operation": "create_presentation",
+   "ok": true,
+   "round_trip_ms": 2.419,
+   "request_bytes": 296,
+   "response_bytes": 1580,
+   "disclosed_permissions": 1,
+   "evidence_bytes": 1463,
+   "received_at": "2026-12-09T15:29:43.215Z"
+  },
+  {
+   "event": "capagent_verification_timing",
+   "kind": "admission",
+   "permissions": 1,
+   "parse_us": 85.701,
+   "verify_us": 383.245,
+   "binding_us": 186.328,
+   "deserialize_us": 100.171,
+   "cap_verify_us": 50.133,
+   "replay_us": 94.758,
+   "received_at": "2026-12-09T15:29:43.217Z"
+  },
+  {
+   "event": "credential_lifecycle_timing",
+   "at": "2026-12-09T15:29:43.444Z",
+   "t_ms": 1796830183444.391,
+   "pid": 1,
+   "mechanism": "capagent",
+   "op": "revoke_root",
+   "ms": 0.139,
+   "ok": true,
+   "received_at": "2026-12-09T15:29:43.444Z"
+  },
+  {
+   "event": "credential_lifecycle_timing",
+   "at": "2026-12-09T15:29:43.445Z",
+   "t_ms": 1796830183445.904,
+   "pid": 1,
+   "mechanism": "capagent",
+   "op": "issue_root",
+   "ms": 1.386,
+   "ok": true,
+   "permissions": 9,
+   "credential_bytes": 7541,
+   "received_at": "2026-12-09T15:29:43.445Z"
+  },
+  {
+   "event": "native_crypto_ipc_timing",
+   "at": "2026-12-09T15:29:43.447Z",
+   "t_ms": 1796830183447.445,
+   "pid": 1,
+   "operation": "store_credential",
+   "ok": true,
+   "round_trip_ms": 1.292,
+   "request_bytes": 7556,
+   "response_bytes": 98,
+   "received_at": "2026-12-09T15:29:43.447Z"
+  },
+  {
+   "event": "credential_lifecycle_timing",
+   "at": "2026-12-09T15:29:43.447Z",
+   "t_ms": 1796830183447.543,
+   "pid": 1,
+   "mechanism": "capagent",
+   "op": "deliver_root",
+   "ms": 1.473,
+   "ok": true,
+   "received_at": "2026-12-09T15:29:43.447Z"
+  },
+  {
+   "event": "orchestrator_decision_timing",
+   "at": "2026-12-09T15:29:43.473Z",
+   "t_ms": 1796830183473.574,
+   "pid": 1,
+   "decision_kind": "branch",
+   "next_epoch": 1,
+   "completed_tasks": 0,
+   "outcome": "accepted",
+   "action": "task",
+   "agent_id": "orchestrator",
+   "permissions": 1,
+   "total_ms": 0.828,
+   "model_ms": 0.788,
+   "validation_ms": 0.042,
+   "response_chars": 232,
+   "received_at": "2026-12-09T15:29:43.473Z"
+  },
+  {
+   "event": "native_crypto_ipc_timing",
+   "at": "2026-12-09T15:29:43.494Z",
+   "t_ms": 1796830183494.046,
+   "pid": 1,
+   "operation": "create_presentation",
+   "ok": true,
+   "round_trip_ms": 1.414,
+   "request_bytes": 280,
+   "response_bytes": 1568,
+   "disclosed_permissions": 1,
+   "evidence_bytes": 1451,
+   "received_at": "2026-12-09T15:29:43.494Z"
+  },
+  {
+   "event": "capagent_verification_timing",
+   "kind": "admission",
+   "permissions": 1,
+   "parse_us": 27.445,
+   "verify_us": 345.984,
+   "binding_us": 221.687,
+   "deserialize_us": 105.947,
+   "cap_verify_us": 87.306,
+   "replay_us": 48.446,
+   "received_at": "2026-12-09T15:29:43.495Z"
+  },
+  {
+   "event": "orchestrator_decision_timing",
+   "at": "2026-12-09T15:29:44.040Z",
+   "t_ms": 1796830184040.829,
+   "pid": 1,
+   "decision_kind": "adaptive",
+   "next_epoch": 2,
+   "completed_tasks": 1,
+   "outcome": "accepted",
+   "action": "delegate",
+   "agent_id": "data",
+   "permissions": 2,
+   "total_ms": 1.507,
+   "model_ms": 1.378,
+   "validation_ms": 0.13,
+   "response_chars": 460,
+   "received_at": "2026-12-09T15:29:44.040Z"
+  },
+  {
+   "event": "mcp_crypto_timing",
+   "at": "2026-12-09T15:29:44.355Z",
+   "t_ms": 1796830184355.2,
+   "pid": 1,
+   "operation": "issue_child",
+   "ok": true,
+   "spawn_connect_ms": 237.669,
+   "list_tools_ms": 3.931,
+   "call_ms": 27.199,
+   "close_ms": 8.761,
+   "total_ms": 277.724,
+   "permissions": 2,
+   "credential_bytes": 4366,
+   "received_at": "2026-12-09T15:29:44.355Z"
+  },
+  {
+   "event": "mcp_crypto_timing",
+   "at": "2026-12-09T15:29:44.652Z",
+   "t_ms": 1796830184652.869,
+   "pid": 1,
+   "operation": "create_presentation",
+   "ok": true,
+   "spawn_connect_ms": 230.793,
+   "list_tools_ms": 8.119,
+   "call_ms": 11.223,
+   "close_ms": 9.615,
+   "total_ms": 259.988,
+   "disclosed_permissions": 1,
+   "evidence_bytes": 1953,
+   "received_at": "2026-12-09T15:29:44.652Z"
+  },
+  {
+   "event": "capagent_verification_timing",
+   "kind": "admission",
+   "permissions": 1,
+   "parse_us": 45.166,
+   "verify_us": 651.311,
+   "binding_us": 439.561,
+   "deserialize_us": 288.656,
+   "cap_verify_us": 93.269,
+   "replay_us": 67.432,
+   "received_at": "2026-12-09T15:29:44.654Z"
+  },
+  {
+   "event": "adk_tool_timing",
+   "role": "data",
+   "tool": "read_file",
+   "task_ref": "a626ab2b733f7f60",
+   "success": true,
+   "error_kind": null,
+   "duration_ms": 354,
+   "received_at": "2026-12-09T15:29:44.736Z"
+  },
+  {
+   "event": "adk_llm_timing",
+   "role": "data",
+   "turn": 1,
+   "task_ref": "a626ab2b733f7f60",
+   "duration_ms": 355,
+   "input_tokens": null,
+   "output_tokens": null,
+   "thinking_tokens": null,
+   "finish_reason": null,
+   "function_call_parts": 1,
+   "text_parts": 0,
+   "estimated_billable_output_tokens": null,
+   "received_at": "2026-12-09T15:29:44.737Z"
+  },
+  {
+   "event": "mcp_crypto_timing",
+   "at": "2026-12-09T15:29:45.068Z",
+   "t_ms": 1796830185068.067,
+   "pid": 1,
+   "operation": "create_presentation",
+   "ok": true,
+   "spawn_connect_ms": 264.95,
+   "list_tools_ms": 7.28,
+   "call_ms": 7.975,
+   "close_ms": 8.466,
+   "total_ms": 288.764,
+   "disclosed_permissions": 1,
+   "evidence_bytes": 1957,
+   "received_at": "2026-12-09T15:29:45.068Z"
+  },
+  {
+   "event": "capagent_verification_timing",
+   "kind": "admission",
+   "permissions": 1,
+   "parse_us": 35.436,
+   "verify_us": 597.199,
+   "binding_us": 391.624,
+   "deserialize_us": 255.875,
+   "cap_verify_us": 90.311,
+   "replay_us": 58.866,
+   "received_at": "2026-12-09T15:29:45.069Z"
+  },
+  {
+   "event": "adk_tool_timing",
+   "role": "data",
+   "tool": "update_file",
+   "task_ref": "a626ab2b733f7f60",
+   "success": true,
+   "error_kind": null,
+   "duration_ms": 2056,
+   "received_at": "2026-12-09T15:29:46.794Z"
+  },
+  {
+   "event": "adk_llm_timing",
+   "role": "data",
+   "turn": 2,
+   "task_ref": "a626ab2b733f7f60",
+   "duration_ms": 2057,
+   "input_tokens": null,
+   "output_tokens": null,
+   "thinking_tokens": null,
+   "finish_reason": null,
+   "function_call_parts": 1,
+   "text_parts": 0,
+   "estimated_billable_output_tokens": null,
+   "received_at": "2026-12-09T15:29:46.795Z"
+  },
+  {
+   "event": "adk_role_timing",
+   "role": "data",
+   "duration_ms": 2417,
+   "model_turns": 2,
+   "successful_tools": 2,
+   "successful_reads": 1,
+   "distinct_read_paths": 1,
+   "duplicate_reads": 0,
+   "failed_reads": 0,
+   "successful_writes": 1,
+   "failed_writes": 0,
+   "received_at": "2026-12-09T15:29:46.795Z"
+  },
+  {
+   "event": "a2a_timing",
+   "phase": "terminal",
+   "wall_ms": 4084,
+   "submit_http_ms": 9,
+   "polling_http_ms": 12,
+   "polls": 4,
+   "received_at": "2026-12-09T15:29:48.460Z"
+  },
+  {
+   "event": "orchestrator_decision_timing",
+   "at": "2026-12-09T15:29:48.485Z",
+   "t_ms": 1796830188485.247,
+   "pid": 1,
+   "decision_kind": "adaptive",
+   "next_epoch": 3,
+   "completed_tasks": 2,
+   "outcome": "accepted",
+   "action": "delegate",
+   "agent_id": "test",
+   "permissions": 5,
+   "total_ms": 1.51,
+   "model_ms": 1.226,
+   "validation_ms": 0.285,
+   "response_chars": 955,
+   "received_at": "2026-12-09T15:29:48.485Z"
+  },
+  {
+   "event": "mcp_crypto_timing",
+   "at": "2026-12-09T15:29:48.724Z",
+   "t_ms": 1796830188724.145,
+   "pid": 1,
+   "operation": "issue_child",
+   "ok": true,
+   "spawn_connect_ms": 191.019,
+   "list_tools_ms": 3.541,
+   "call_ms": 6.658,
+   "close_ms": 6.079,
+   "total_ms": 207.403,
+   "permissions": 5,
+   "credential_bytes": 4956,
+   "received_at": "2026-12-09T15:29:48.724Z"
+  },
+  {
+   "event": "mcp_crypto_timing",
+   "at": "2026-12-09T15:29:48.962Z",
+   "t_ms": 1796830188962.435,
+   "pid": 1,
+   "operation": "create_presentation",
+   "ok": true,
+   "spawn_connect_ms": 193.146,
+   "list_tools_ms": 5.935,
+   "call_ms": 9.526,
+   "close_ms": 6.838,
+   "total_ms": 215.535,
+   "disclosed_permissions": 3,
+   "evidence_bytes": 5629,
+   "received_at": "2026-12-09T15:29:48.962Z"
+  },
+  {
+   "event": "capagent_verification_timing",
+   "kind": "admission",
+   "permissions": 3,
+   "parse_us": 29.634,
+   "verify_us": 999.185,
+   "binding_us": 600.829,
+   "deserialize_us": 393.324,
+   "cap_verify_us": 105.327,
+   "replay_us": 94.01,
+   "received_at": "2026-12-09T15:29:48.969Z"
+  },
+  {
+   "event": "adk_tool_timing",
+   "role": "test",
+   "tool": "read_files",
+   "task_ref": "a29092a27f591b3b",
+   "success": true,
+   "error_kind": null,
+   "batch_size": 3,
+   "duration_ms": 549,
+   "received_at": "2026-12-09T15:29:49.291Z"
+  },
+  {
+   "event": "adk_llm_timing",
+   "role": "test",
+   "turn": 1,
+   "task_ref": "a29092a27f591b3b",
+   "duration_ms": 550,
+   "input_tokens": null,
+   "output_tokens": null,
+   "thinking_tokens": null,
+   "finish_reason": null,
+   "function_call_parts": 1,
+   "text_parts": 0,
+   "estimated_billable_output_tokens": null,
+   "received_at": "2026-12-09T15:29:49.291Z"
+  },
+  {
+   "event": "mcp_crypto_timing",
+   "at": "2026-12-09T15:29:49.619Z",
+   "t_ms": 1796830189619.419,
+   "pid": 1,
+   "operation": "create_presentation",
+   "ok": true,
+   "spawn_connect_ms": 236.359,
+   "list_tools_ms": 3.818,
+   "call_ms": 7.808,
+   "close_ms": 17.189,
+   "total_ms": 265.29,
+   "disclosed_permissions": 2,
+   "evidence_bytes": 3765,
+   "received_at": "2026-12-09T15:29:49.619Z"
+  },
+  {
+   "event": "capagent_verification_timing",
+   "kind": "admission",
+   "permissions": 2,
+   "parse_us": 30.063,
+   "verify_us": 746.515,
+   "binding_us": 418.897,
+   "deserialize_us": 281.716,
+   "cap_verify_us": 92.27199999999999,
+   "replay_us": 138.177,
+   "received_at": "2026-12-09T15:29:49.621Z"
+  },
+  {
+   "event": "capagent_verification_timing",
+   "kind": "revalidation",
+   "permissions": 2,
+   "parse_us": 49.989,
+   "verify_us": 526.371,
+   "binding_us": 322.097,
+   "deserialize_us": 206.55200000000002,
+   "cap_verify_us": 77.497,
+   "replay_us": 376.92099999999994,
+   "received_at": "2026-12-09T15:29:50.656Z"
+  },
+  {
+   "event": "adk_tool_timing",
+   "role": "test",
+   "tool": "write_files",
+   "task_ref": "a29092a27f591b3b",
+   "success": true,
+   "error_kind": null,
+   "batch_size": 2,
+   "attempt_consumed": true,
+   "duration_ms": 1925,
+   "received_at": "2026-12-09T15:29:51.218Z"
+  },
+  {
+   "event": "adk_llm_timing",
+   "role": "test",
+   "turn": 2,
+   "task_ref": "a29092a27f591b3b",
+   "duration_ms": 1927,
+   "input_tokens": null,
+   "output_tokens": null,
+   "thinking_tokens": null,
+   "finish_reason": null,
+   "function_call_parts": 1,
+   "text_parts": 0,
+   "estimated_billable_output_tokens": null,
+   "received_at": "2026-12-09T15:29:51.218Z"
+  },
+  {
+   "event": "adk_role_timing",
+   "role": "test",
+   "duration_ms": 2482,
+   "model_turns": 2,
+   "successful_tools": 5,
+   "successful_reads": 3,
+   "distinct_read_paths": 3,
+   "duplicate_reads": 0,
+   "failed_reads": 0,
+   "successful_writes": 2,
+   "failed_writes": 0,
+   "received_at": "2026-12-09T15:29:51.219Z"
+  },
+  {
+   "event": "a2a_timing",
+   "phase": "terminal",
+   "wall_ms": 4097,
+   "submit_http_ms": 24,
+   "polling_http_ms": 10,
+   "polls": 4,
+   "received_at": "2026-12-09T15:29:52.832Z"
+  },
+  {
+   "event": "orchestrator_decision_timing",
+   "at": "2026-12-09T15:29:52.861Z",
+   "t_ms": 1796830192861.246,
+   "pid": 1,
+   "decision_kind": "adaptive",
+   "next_epoch": 4,
+   "completed_tasks": 3,
+   "outcome": "accepted",
+   "action": "delegate",
+   "agent_id": "test",
+   "permissions": 1,
+   "total_ms": 1.227,
+   "model_ms": 1.148,
+   "validation_ms": 0.081,
+   "response_chars": 299,
+   "received_at": "2026-12-09T15:29:52.861Z"
+  },
+  {
+   "event": "mcp_crypto_timing",
+   "at": "2026-12-09T15:29:53.130Z",
+   "t_ms": 1796830193130.323,
+   "pid": 1,
+   "operation": "issue_child",
+   "ok": true,
+   "spawn_connect_ms": 207.209,
+   "list_tools_ms": 5.387,
+   "call_ms": 9.037,
+   "close_ms": 13.115,
+   "total_ms": 234.839,
+   "permissions": 1,
+   "credential_bytes": 2568,
+   "received_at": "2026-12-09T15:29:53.130Z"
+  },
+  {
+   "event": "mcp_crypto_timing",
+   "at": "2026-12-09T15:29:53.390Z",
+   "t_ms": 1796830193390.401,
+   "pid": 1,
+   "operation": "create_presentation",
+   "ok": true,
+   "spawn_connect_ms": 192.516,
+   "list_tools_ms": 3.502,
+   "call_ms": 10.673,
+   "close_ms": 6.134,
+   "total_ms": 212.897,
+   "disclosed_permissions": 1,
+   "evidence_bytes": 1885,
+   "received_at": "2026-12-09T15:29:53.390Z"
+  },
+  {
+   "event": "capagent_verification_timing",
+   "kind": "admission",
+   "permissions": 1,
+   "parse_us": 39.836,
+   "verify_us": 436.186,
+   "binding_us": 294.418,
+   "deserialize_us": 187.513,
+   "cap_verify_us": 70.563,
+   "replay_us": 68.186,
+   "received_at": "2026-12-09T15:29:53.391Z"
+  },
+  {
+   "event": "adk_tool_timing",
+   "role": "test",
+   "tool": "run_tests",
+   "task_ref": "d7b9b953d032090e",
+   "success": true,
+   "error_kind": null,
+   "duration_ms": 2025,
+   "received_at": "2026-12-09T15:29:55.174Z"
+  },
+  {
+   "event": "adk_llm_timing",
+   "role": "test",
+   "turn": 1,
+   "task_ref": "d7b9b953d032090e",
+   "duration_ms": 2025,
+   "input_tokens": null,
+   "output_tokens": null,
+   "thinking_tokens": null,
+   "finish_reason": null,
+   "function_call_parts": 1,
+   "text_parts": 0,
+   "estimated_billable_output_tokens": null,
+   "received_at": "2026-12-09T15:29:55.174Z"
+  },
+  {
+   "event": "adk_role_timing",
+   "role": "test",
+   "duration_ms": 2029,
+   "model_turns": 1,
+   "successful_tools": 1,
+   "successful_reads": 0,
+   "distinct_read_paths": 0,
+   "duplicate_reads": 0,
+   "failed_reads": 0,
+   "successful_writes": 0,
+   "failed_writes": 0,
+   "received_at": "2026-12-09T15:29:55.174Z"
+  },
+  {
+   "event": "a2a_timing",
+   "phase": "terminal",
+   "wall_ms": 2392,
+   "submit_http_ms": 8,
+   "polling_http_ms": 8,
+   "polls": 3,
+   "received_at": "2026-12-09T15:29:55.534Z"
+  },
+  {
+   "event": "orchestrator_decision_timing",
+   "at": "2026-12-09T15:29:55.596Z",
+   "t_ms": 1796830195596.871,
+   "pid": 1,
+   "decision_kind": "adaptive",
+   "next_epoch": 5,
+   "completed_tasks": 4,
+   "outcome": "accepted",
+   "action": "ready_for_pr",
+   "agent_id": null,
+   "permissions": null,
+   "total_ms": 1.788,
+   "model_ms": 1.708,
+   "validation_ms": 0.082,
+   "response_chars": 97,
+   "received_at": "2026-12-09T15:29:55.596Z"
+  },
+  {
+   "event": "orchestrator_decision_timing",
+   "at": "2026-12-09T15:29:55.695Z",
+   "t_ms": 1796830195695.14,
+   "pid": 1,
+   "decision_kind": "pull_request",
+   "next_epoch": 5,
+   "completed_tasks": 4,
+   "outcome": "accepted",
+   "action": "task",
+   "agent_id": "orchestrator",
+   "permissions": 1,
+   "total_ms": 4.525,
+   "model_ms": 4.443,
+   "validation_ms": 0.083,
+   "response_chars": 253,
+   "received_at": "2026-12-09T15:29:55.695Z"
+  },
+  {
+   "event": "native_crypto_ipc_timing",
+   "at": "2026-12-09T15:29:55.799Z",
+   "t_ms": 1796830195799.924,
+   "pid": 1,
+   "operation": "create_presentation",
+   "ok": true,
+   "round_trip_ms": 1.815,
+   "request_bytes": 286,
+   "response_bytes": 1580,
+   "disclosed_permissions": 1,
+   "evidence_bytes": 1463,
+   "received_at": "2026-12-09T15:29:55.799Z"
+  },
+  {
+   "event": "capagent_verification_timing",
+   "kind": "admission",
+   "permissions": 1,
+   "parse_us": 48.775,
+   "verify_us": 433.334,
+   "binding_us": 228.143,
+   "deserialize_us": 143.615,
+   "cap_verify_us": 52.794,
+   "replay_us": 69.37,
+   "received_at": "2026-12-09T15:29:55.801Z"
+  },
+  {
+   "event": "credential_lifecycle_timing",
+   "at": "2026-12-09T15:29:56.723Z",
+   "t_ms": 1796830196723.704,
+   "pid": 1,
+   "mechanism": "capagent",
+   "op": "revoke_root",
+   "ms": 0.042,
+   "ok": true,
+   "received_at": "2026-12-09T15:29:56.723Z"
+  },
+  {
+   "event": "runner_phase_timing",
+   "at": "2026-12-09T15:29:55.087Z",
+   "request_id": "req_d9bf4bf8-caf2-43d6-9d07-7372d4ab03d8",
+   "tested_commit_sha": "f744fbd406d5575fb1f671163e40fabb750a3570",
+   "status": "pass",
+   "download_ms": 10.909,
+   "create_ms": 73.003,
+   "start_ms": 153.252,
+   "copy_ms": 23.424,
+   "extract_ms": 85.98,
+   "remove_archive_ms": 87.171,
+   "phases": [
+    {
+     "phase": "dependency_install",
+     "command_ms": 505.422
+    },
+    {
+     "phase": "tests",
+     "command_ms": 526.328
+    }
+   ],
+   "phases_ms": 1031.75,
+   "total_ms": 1663.061,
+   "received_at": "2026-12-09T15:29:55.088Z",
+   "log_at": "2026-12-09T15:29:55.088Z",
+   "ingested": true
+  }
+ ],
+ "integrity": {
+  "algorithm": "sha256 over canonical JSON (sorted keys)",
+  "sections": {
+   "manifest": "a5f87f7986d095b0d3d703e091c394d2a377842b2730a27cc700728b6dc2ba73",
+   "session": "13e1be3dc56f9eff2381a8ae76b7be442bd00d683a7042dea9307806c6d7b06f",
+   "summary": "f31d425cb0c993972e0c2cd0206bd806dacdc14a9aabc7ce02a25cb9fbc77f30",
+   "model_invocations": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "authorization_decisions": "d054b42615327e95caa1ea5af9af4c87898741591ccd0cf9aded7f7ca32e6ed4",
+   "credential_operations": "6fef808ce03ce7784f7a37f35b2591f9c39cfdf03ca251f57cb0ae6e9e79d89e",
+   "tasks": "46bb849b3e80954995adb53fcba5316b1302c2d969ed1013f15812100a91489f",
+   "runner_runs": "4fa41e3a6649e53f892b86ed4203a81a0d2898c02bf1967093c63c087811bc3b",
+   "failure_events": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "timeline": "17eae8cefccfefee4043534106db5b3a90c442b4d5d959aba905c65b99a786ae",
+   "gateway_prepares": "c9bce33a73ef6188fbfe24db149a6afb9f902482e5fdc0ab0e70b96dd98905a8",
+   "timing_events": "6b677c8ba1e57633113cb4345f0ffe180800b429685cc6e2e554980dfe0463ac"
+  },
+  "bundle_sha256": "1cb09c8beefcc9d489a9af0c33765764a1228eebb5be58bda9f318960a9bdddb"
+ }
+}

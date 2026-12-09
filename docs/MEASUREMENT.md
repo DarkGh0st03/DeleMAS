@@ -18,8 +18,8 @@ and the mandatory accountability records are the same with or without it.
 | Frozen DeleMAS baseline (`main`, unchanged by this work) | `2304d9238f735a9b7ea5e34d652b45025ad8573f` |
 | Branch | `experiment/capagent-comparison` |
 | Start of this work | `ab81275f9d8d9af8f334f9e72e12feaac2fbf76c` |
-| Commits | pricing configuration; experiment record (manifest, collector, outcome classes, export); offline tools and Console card; scripted sessions through the Gemini model stack; runtime facts at start; expected negatives; benchmark byte units; documentation |
-| Validation image | built from `f47ce557` (the later commits change offline analysis and documentation only; see section 11) |
+| Commits | pricing configuration; experiment record (manifest, collector, outcome classes, export); offline tools and Console card; scripted sessions through the Gemini model stack; runtime facts at start; expected negatives; benchmark byte units; documentation; seven measurement fixes found by the validation battery (section 11) |
+| Validation images | battery on the image built from `ac45c7c1`; confirmation sessions and screenshots on the image built from `57d01bb5`, the last code commit (later commits change documentation and examples only) |
 
 ## 2. Architecture
 
@@ -340,7 +340,77 @@ Limitations:
 
 ## 11. Validation results
 
-(see below; filled in from the scripted validation battery)
+All without a model provider or a paid call, on an isolated local installation
+(its own Compose project, ports and volumes).
+
+**Unit and suite tests.** Node suites: console 165, plan-contracts 55,
+gateway 310, agent-runtime 255, orchestrator-runtime 436, orchestrator 81,
+runner 50, mcp-shared 42; all pass. The experiment tests cover labels
+(strict, `final` never automatic), collector attribution and sanitization,
+outcome classes, acceptance, durations by clock, logical calls versus physical
+attempts, synthetic usage never priced, unknown usage never free, thinking
+tokens not added twice, credential counting across MCP and IPC records,
+CapAgent bundle counting, export integrity and tampering, secret refusal,
+CSV quoting, configuration digest (independent of the mechanism, dependent on
+the model), log ingestion, aggregation (invalid bundles listed, failures kept,
+expected negatives grouped apart), benchmark units, and a full session
+lifecycle through the session manager. Pricing tests check one Gemini and one
+Claude fixture by hand (0.002115 and 0.0072 USD) and the Haiku prompt tier.
+
+**Scripted sessions.** 14 sessions on the image built from `ac45c7c1` and 3
+confirmation sessions on the image built from `57d01bb5`:
+
+| Block | Sessions | Outcome class | Gateway decisions (all allowed, verified attribution) |
+|---|---|---|---|
+| timing on, no model stack | S1, REPAIR, FAIL (labelled expected negative), STOP × DeleMAS and CapAgent | `completed_draft_pr`, `completed_draft_pr` (2 Runner runs, 1 FAIL, repair Tasks counted), `recovery_exhaustion` (3 FAIL), `user_interruption` | 11, 15, 18, 1 (DeleMAS) / 3 (CapAgent) |
+| timing off | S1 × both | `completed_draft_pr`; marked incomplete (no fine-grained timing) | 11 |
+| scripted through the Claude adapter | S1 × both | `completed_draft_pr`; 13 logical calls, 13 attempts, usage `synthetic`, cost `not_billable_synthetic`, thinking tokens unknown (not 0) | 11 |
+| scripted through the Gemini stack | S1 × both | same as above with provider `gemini` | 11 |
+| confirmation on the final image | S1 × both, FAIL DeleMAS | as above | 11, 11, 18 |
+
+**Instrumentation does not change authorization.** The normalized Gateway
+decision sequence (agent, tool, resource, decision, reason, attribution,
+execution outcome, provider result, Task) of every session was compared with a
+reference recorded before this work (Phase 3 for the plain scripted scenarios,
+Phase 4 for the Claude adapter) and with the timing-off run: 16 of 17 are
+identical. The remaining one is the CapAgent STOP scenario, which stops the
+session 1.5 s after approval: CapAgent had reached 3 decisions at that point
+in this run and 1 in the reference; the common prefix is identical. That is
+how far the session got before the stop, not a different decision.
+
+**Export and aggregation.** The 14 sessions were exported through the API and
+through `experiment-export.mjs` with the container logs: 70 log lines
+(native verifier and Runner) ingested, 0 ambiguous, 0 unattributed; every
+bundle verified; `pairing.csv` shows one DeleMAS and one CapAgent session for
+each configuration digest. The aggregation warns that the data is synthetic
+and that every group has fewer than 5 sessions. Example output:
+[`reproducibility/measurement-examples/`](reproducibility/measurement-examples/).
+
+**Defects found by the battery and fixed** (all in measurement code, none in
+authorization):
+
+- Planning reads (under the preliminary Root) were counted as exercised
+  approved permissions; with timing off the Planning tag is absent, so Planning
+  decisions are now identified by the approval time.
+- Credential operations were counted only from wallet IPC records; in the
+  running stack worker operations appear only as MCP records, so Child
+  issuances were missing.
+- A verified Runner FAIL after repairs was classified `other`; it is now
+  `recovery_exhaustion` (or `runner_failure` without repairs).
+- Timing-off sessions were reported as complete.
+- The completed path did not record the end of the Root revocation.
+- The session row carried the model usage object instead of the model id.
+- The benchmark normalizer read CapAgent credential sizes from the timing
+  column (0 µs instead of bytes).
+
+**Console.** The experiment card shows outcome, framework, model, run class,
+durations, model calls, tokens, estimated cost, approved and exercised
+permissions, Tasks and repairs, recovery runs, verification median,
+acceptance and completeness, labels synthetic sessions, and links to the
+JSON export; the composer has an optional "Experiment labels" section.
+
+**Not done here.** Rust, Solidity, OPA and the CapAgent binding are unchanged
+by this work and are covered by CI. No real-provider session was run.
 
 ## 12. Scalability: open decisions (proposal only)
 
