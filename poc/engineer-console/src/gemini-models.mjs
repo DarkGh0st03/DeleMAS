@@ -292,8 +292,8 @@ export async function createSessionModels({config, apiKey, record, createProvide
   const retryState = createProviderRetryState();
   const models = [];
   const reasoning = `${config.reasoning.parameter}=${config.reasoning.value}`;
-  const forPhase = phase => {
-    const provider = new ObservedModel({delegate: create(), phase, layer: "provider", record,
+  const forPhase = (phase, rawProvider) => {
+    const provider = new ObservedModel({delegate: rawProvider ?? create(), phase, layer: "provider", record,
       provider: config.provider, reasoning});
     // Inside the budget claim: the retries share its call slot, deadline and STOP.
     const retrying = new TransientProviderRetryModel({delegate: provider, phase, record, state: retryState,
@@ -311,6 +311,8 @@ export async function createSessionModels({config, apiKey, record, createProvide
     planning: () => forPhase("planning"),
     execution: () => ({...Object.fromEntries(SPECIALIST_ROLES.map(role => [role, forPhase(role)])),
       orchestrator: forPhase("adaptive-execution")}),
+    /** Free scripted sessions only: the same stack around a given provider model. */
+    wrap: (phase, rawProvider) => forPhase(phase, rawProvider),
     summary: () => ({provider: config.provider, model: config.model, ...sessionBudget.publicSummary(),
       provider_attempts: retryState.attempts, provider_retries: retryState.retries,
       provider_recovered_calls: retryState.recovered, max_provider_retries: retryState.maxRetries}),

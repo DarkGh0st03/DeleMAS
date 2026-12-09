@@ -21,6 +21,7 @@ import {APPLICATION_ROLES, SPECIALIST_ROLES, TEST_ROLE, roleEnvKey}
 import {repositoryDefaultPolicy, validatePolicy, profileChanges} from "./policy.mjs";
 import {ScriptedPlannerModel} from "./scripted-planner-model.mjs";
 import {preflightModel, createSessionModels, workerSettingsFor} from "./gemini-models.mjs";
+import {ScriptedClaudeClient, SCRIPTED_USAGE_NOTE} from "./scripted-claude-client.mjs";
 import {resolveModelSelection, trustedModelCatalog} from "../../packages/plan-contracts/src/model-catalog.mjs";
 import {describeProviderFailure} from "./provider-retry.mjs";
 import {DEFAULT_DELEGATION_MECHANISM, assertDelegationMechanism}
@@ -38,6 +39,13 @@ export const MAX_APPROVED_PERMISSIONS = 128;
  */
 const LIVE_MODES = new Set(["live", "gemini"]);
 export const isLiveMode = mode => LIVE_MODES.has(mode);
+/**
+ * Free scripted sessions of a TEST installation can route every scripted
+ * answer through the real Claude adapter and model stack (no key, no
+ * network): DELEMAS_SCRIPTED_PROVIDER=anthropic, optional
+ * DELEMAS_SCRIPTED_MODEL (a Claude model of the catalog).
+ */
+const scriptedThroughClaude = session => session?.scripted_provider === "anthropic-adapter-offline";
 const PROVIDER_LABELS = {gemini: "Gemini", anthropic: "Claude"};
 const providerLabel = session => PROVIDER_LABELS[session?.model_config?.provider] ?? "Gemini";
 
@@ -597,6 +605,15 @@ export class EngineerSessions {
           agent_id: "orchestrator", depends_on: ["t99-test"], permissions: [plan.pullRequest],
           instruction: "Crea la Draft PR sul commit testato; non fare mai merge"});
       else delete operational.workflow.draftPullRequest;
+      if (scriptedThroughClaude(session)) {
+        if (!live.models) throw Error("The session's models are not available");
+        const settings = workerSettingsFor(live.models.config);
+        for (const role of SPECIALIST_ROLES)
+          w[role].adk = {...w[role].adk, model: live.models.wrapScripted(role, w[role].adk.model), ...settings[role]};
+        for (const step of ["createBranch", "adaptive", "draftPullRequest"])
+          if (operational.workflow[step])
+            operational.workflow[step].model = live.models.wrapScripted("adaptive-execution", operational.workflow[step].model);
+      }
     } else {
       if (!live.models) throw Error("The session's models are not available");
       // The stored configuration must still be the one bound at Planning.
@@ -672,6 +689,18 @@ export class EngineerSessions {
     this.#mark(session, "revocation_started");
     await this.#shutdown(session.id);
     this.#log(session, "Operational Root revoked at the end of execution");
+  }
+
+  /** Test installations only: the session's model stack around scripted answers. */
+  async #scriptedClaudeStack(session, sessionRef) {
+    const config = session.model_config;
+    const stack = await createSessionModels({config, apiKey: undefined, workBranch: session.work_branch,
+      record: entry => this.#recordModelCall(sessionRef.current, entry),
+      createProvider: () => { throw Error("Scripted Claude sessions provide each model explicitly"); }});
+    const {AnthropicClaudeModel} = await import("../../packages/agent-runtime/src/anthropic-adk-model.mjs");
+    return {...stack, wrapScripted: (phase, scripted) => stack.wrap(phase, new AnthropicClaudeModel({
+      model: config.model, effort: config.reasoning.value, maxOutputTokens: config.max_output_tokens,
+      client: new ScriptedClaudeClient({scripted, model: config.model})}))};
   }
 
   #recordModelCall(session, entry) {
@@ -873,6 +902,9 @@ export class EngineerSessions {
       if (geminiConsent !== true && costConsent !== true)
         throw Error(`Using ${PROVIDER_LABELS[modelConfig.provider]} requires explicit consent to its costs`);
     }
+    if (FREE_MODES.has(mode) && projectEnv("SCRIPTED_PROVIDER") === "anthropic")
+      modelConfig = resolveModelSelection(trustedModelCatalog(), {provider: "anthropic",
+        model: projectEnv("SCRIPTED_MODEL") || "claude-sonnet-5-5"});
     const id = "s-" + randomBytes(6).toString("hex");
     this.#origin.set(id, monotonicMs());
     mkdirSync(this.#path(id), {recursive: true, mode: 0o700});
@@ -881,6 +913,8 @@ export class EngineerSessions {
       id, phase: "planning", mode: isLiveMode(mode) ? "live" : mode,
       created_at: new Date().toISOString(), created_by: username,
       ...(modelConfig ? {model_config: modelConfig} : {}),
+      ...(modelConfig && !isLiveMode(mode) ? {scripted_provider: "anthropic-adapter-offline",
+        scripted_usage: SCRIPTED_USAGE_NOTE} : {}),
       delegation_mechanism: mechanism,
       ...(mechanism === "capagent" ? {delegation_mechanism_revision: this.#core.capagent.revision} : {}),
       request_id: request.id, requirement: request.requirement,
@@ -1085,6 +1119,12 @@ export class EngineerSessions {
         // Validation option: Planning reads as one composite Gateway request.
         readMode: projectEnv("SCRIPTED_PLANNER_READS") === "composite" ? "composite" : "single"});
       this.#log(session, "Planner: SIMULATED (no AI, no cost)");
+      if (scriptedThroughClaude(session)) {
+        models = await this.#scriptedClaudeStack(session, sessionRef);
+        model = models.wrapScripted("planning", model);
+        this.#log(session, `Scripted answers go through the Claude adapter and model stack (${session.model_config.model}, ` +
+          "offline, synthetic token counts)");
+      }
     }
 
     const roleDid = role => local[`ROLE_DID_${role}`];
