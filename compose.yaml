@@ -24,6 +24,10 @@ x-app-build: &app-build
     context: .
     dockerfile: deploy/Dockerfile
     target: app
+    # Experimental manifests record the source commit the image was built
+    # from (not a secret). Set it with: DELEMAS_SOURCE_COMMIT=$(git rev-parse HEAD)
+    args:
+      DELEMAS_SOURCE_COMMIT: ${DELEMAS_SOURCE_COMMIT:-unrecorded}
 
 x-app-image: &app-image
   image: delemas-app:local

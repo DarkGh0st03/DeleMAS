@@ -308,6 +308,7 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
           const session = sessions.start({request, mode: body.mode,
             delegationMechanism: body.delegation_mechanism,
             ...(selection !== undefined ? {modelSelection: {...selection}} : {}),
+            ...(body.experiment !== undefined ? {experiment: body.experiment} : {}),
             geminiConsent: body.gemini_consent === true, costConsent: body.cost_consent === true, username,
             userRecord: auth.userRecord(username)});
           return send(res, 202, {session});
@@ -323,6 +324,24 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
         const prNumber = session.pull_request?.number;
         const preview = prNumber && staging ? staging.previewStatus(session.repository.name, prNumber) : undefined;
         return send(res, 200, {session, ...(preview ? {preview} : {})});
+      }
+      // Experimental measurements: summary, versioned export, acceptance record.
+      // Measurement only: none of them can change a session's authority.
+      const experimentMatch = /^\/api\/sessions\/(s-[a-f0-9]{12})\/(experiment|export|acceptance)$/u.exec(path);
+      if (experimentMatch) {
+        if (!sessions) throw new HttpError(503, "Sessions are only available when running with Docker");
+        const [, sid, what] = experimentMatch;
+        try {
+          if (what === "experiment" && method === "GET") return send(res, 200, {summary: sessions.experimentSummary(sid)});
+          if (what === "export" && method === "GET")
+            return send(res, 200, sessions.exportSession(sid),
+              {"content-disposition": `attachment; filename="delemas-session-${sid}.json"`});
+          if (what === "acceptance" && method === "POST")
+            return send(res, 200, {acceptance: sessions.setAcceptance(sid, await readJson(req))});
+        } catch (error) {
+          throw new HttpError(/not found/iu.test(error.message) ? 404 : 409, error.message);
+        }
+        throw new HttpError(405, "Method not allowed");
       }
       const actionMatch = /^\/api\/sessions\/(s-[a-f0-9]{12})\/(approve|stop)$/u.exec(path);
       if (actionMatch && method === "POST") {

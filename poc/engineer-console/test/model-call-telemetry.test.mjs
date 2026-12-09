@@ -72,7 +72,7 @@ test("Claude session stack: provider-tagged records per physical attempt, 529 re
   assert.equal(ok.input_tokens, 110); assert.equal(ok.cached_tokens, 20); assert.equal(ok.thinking_tokens, null);
   assert.equal(ok.stop_reason, "end_turn");
   assert.deepEqual(ok.provider_usage, {input_tokens: 90, output_tokens: 10, cache_creation_input_tokens: 0,
-    cache_read_input_tokens: 20, service_tier: null});
+    cache_read_input_tokens: 20, cache_creation_5m_input_tokens: null, cache_creation_1h_input_tokens: null, service_tier: null});
   assert.equal(ok.reasoning, "effort=low");
   assert.deepEqual(records.filter(r => r.event).map(r => [r.event, r.provider]),
     [["provider_retry", "anthropic"], ["provider_recovered", "anthropic"]]);

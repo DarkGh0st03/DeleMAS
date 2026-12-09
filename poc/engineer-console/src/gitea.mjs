@@ -79,8 +79,35 @@ export class GiteaAdmin {
     return {
       owner: this.#org, name: repo.name, default_branch: repo.default_branch,
       head_sha: branch?.commit?.id ?? null,
-      protected_branches: (protections ?? []).map(p => p.branch_name ?? p.rule_name)
+      protected_branches: (protections ?? []).map(p => p.branch_name ?? p.rule_name),
+      // Repository size as reported by Gitea (KiB); measurement only.
+      size: Number.isSafeInteger(repo.size) ? repo.size : null
     };
+  }
+
+  /**
+   * Measurement only: counts of the files and lines changed by a pull
+   * request (Gitea PR files API). Names and contents are not returned.
+   */
+  async pullRequestChange(name, number) {
+    validateRepoName(name);
+    if (!Number.isSafeInteger(number) || number < 1) throw Error("Invalid pull request number");
+    const out = {source: "Gitea pull request files API", files_changed: 0, files_added: 0, files_modified: 0,
+      files_deleted: 0, additions: 0, deletions: 0, truncated: false};
+    for (let page = 1; page <= 20; page++) {
+      const files = await this.#call("GET", `/repos/${encodeURIComponent(this.#org)}/${encodeURIComponent(name)}` +
+        `/pulls/${number}/files?limit=50&page=${page}`);
+      if (!Array.isArray(files) || !files.length) return out;
+      for (const f of files) {
+        out.files_changed++;
+        if (f.status === "added") out.files_added++; else if (f.status === "deleted") out.files_deleted++; else out.files_modified++;
+        out.additions += Number.isSafeInteger(f.additions) ? f.additions : 0;
+        out.deletions += Number.isSafeInteger(f.deletions) ? f.deletions : 0;
+      }
+      if (files.length < 50) return out;
+    }
+    out.truncated = true;
+    return out;
   }
 
   /**

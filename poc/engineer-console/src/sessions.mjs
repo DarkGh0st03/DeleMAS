@@ -10,6 +10,7 @@
 import {createServer as createNetServer} from "node:net";
 import {randomBytes, generateKeyPairSync, createPrivateKey, createPublicKey} from "node:crypto";
 import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync, chmodSync} from "node:fs";
+import {writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {readEnvFile, projectEnv} from "./env.mjs";
 import {MAX_PRELIMINARY_ROOT_SECONDS} from "../../packages/plan-contracts/src/planning-limits.mjs";
@@ -23,7 +24,13 @@ import {ScriptedPlannerModel} from "./scripted-planner-model.mjs";
 import {preflightModel, createSessionModels, workerSettingsFor} from "./gemini-models.mjs";
 import {ScriptedClaudeClient, SCRIPTED_USAGE_NOTE} from "./scripted-claude-client.mjs";
 import {resolveModelSelection, trustedModelCatalog} from "../../packages/plan-contracts/src/model-catalog.mjs";
-import {describeProviderFailure} from "./provider-retry.mjs";
+import {describeProviderFailure, PROVIDER_RETRY_DELAYS_MS, SESSION_MAX_PROVIDER_RETRIES} from "./provider-retry.mjs";
+import {SESSION_MODEL_LIMITS, PRIVATE_GEMINI_SESSION_LIMITS} from "../../apps/orchestrator/src/gemini-session-budget.mjs";
+import {ExperimentCollector} from "./experiment/collector.mjs";
+import {buildManifest, validateExperimentLabels, profileFacts, snapshotCharacterization} from "./experiment/manifest.mjs";
+import {validateAcceptance} from "./experiment/outcome.mjs";
+import {buildExport} from "./experiment/export.mjs";
+import {summarizeSession} from "./experiment/metrics.mjs";
 import {DEFAULT_DELEGATION_MECHANISM, assertDelegationMechanism}
   from "../../packages/plan-contracts/src/delegation-mechanisms.mjs";
 
@@ -293,8 +300,12 @@ export class EngineerSessions {
   // Measurement only (DELEMAS_EXPERIMENT_TIMING=1): monotonic origin of each session of this process.
   #origin = new Map();
 
-  #preflight;
-  constructor({config, core, gitea, store, opa, staging, modelPreflight = preflightModel}) {
+  #preflight; #collector;
+  constructor({config, core, gitea, store, opa, staging, modelPreflight = preflightModel,
+    experimentCollector = new ExperimentCollector()}) {
+    // Measurement only: observes the opt-in timing lines; never part of a decision.
+    this.#collector = experimentCollector;
+    if (timingEnabled()) this.#collector.install();
     this.#config = config; this.#core = core; this.#gitea = gitea;
     // Free provider check before Planning (offline tests inject a stand-in).
     this.#preflight = modelPreflight;
@@ -460,6 +471,9 @@ export class EngineerSessions {
     const maxVerifiedFailures = scripted ? 3 : 4;
     const childCount = scripted ? Math.min(24, plan.tasks.length + 2 * (maxVerifiedFailures - 1)) : 24;
     const childIndices = Array.from({length: childCount}, () => String(this.#nextStatus++));
+    if (session.experiment_manifest) session.experiment_manifest.execution = {
+      child_credentials_reserved: childCount, max_verified_failures: maxVerifiedFailures,
+      max_decisions: Math.min(childCount + 1, 25)};
     const workerPorts = {};
     const ports = await freePorts(roles.length);
     roles.forEach((role, i) => { workerPorts[role] = ports[i]; });
@@ -551,9 +565,16 @@ export class EngineerSessions {
     const runTests = runner.run.bind(runner);
     runner.run = async (request, signal) => {
       this.#log(session, "Tests started in the Runner on commit " + String(request?.commit_sha).slice(0, 12));
+      const started = monotonicMs();
       try {
         const result = await runTests(request, signal);
         const failed = (result.phases ?? []).find(p => p.status === "fail")?.phase;
+        // Structured Runner observation (counts and status only).
+        (session.runner_runs ??= []).length < 64 && session.runner_runs.push({at: new Date().toISOString(),
+          status: result.status === "pass" ? "pass" : "fail", failed_phase: failed ?? null,
+          duration_ms: Math.round((monotonicMs() - started) * 1000) / 1000, clock: "monotonic (console, inclusive of the Runner request)",
+          phases: (result.phases ?? []).slice(0, 16).map(p => ({phase: p.phase, status: p.status,
+            passed: p.passed ?? null, failed: p.failed ?? null, errors: p.errors ?? null}))});
         this.#log(session, "Runner result: " + result.status.toUpperCase() +
           (failed ? " (first failed phase: " + failed + ")" : ""));
         for (const line of failedTestLines(result)) this.#log(session, line);
@@ -584,6 +605,11 @@ export class EngineerSessions {
     const validity = Math.floor((Date.parse(receipt.expires_at) - Date.now()) / 1000) - 120;
     if (!(validity >= 300)) throw Error("The signed approval is too close to its expiry: repeat the Planning");
     operational.rootReservation.validitySeconds = Math.min(validity, 7200);
+    if (session.experiment_manifest?.execution) {
+      session.experiment_manifest.execution.operational_root_validity_seconds = operational.rootReservation.validitySeconds;
+      session.experiment_manifest.execution.worker_settings = isLiveMode(session.mode) || session.scripted_provider
+        ? workerSettingsFor(live.models?.config ?? session.model_config) : null;
+    }
 
     if (scripted) {
       const files = role => plan.tasks.filter(t => t.agent_id === role && (t.path || t.op === "write_set"))
@@ -689,6 +715,69 @@ export class EngineerSessions {
     this.#mark(session, "revocation_started");
     await this.#shutdown(session.id);
     this.#log(session, "Operational Root revoked at the end of execution");
+  }
+
+  /**
+   * Measurement only: end the session's event collection and persist its
+   * events and the final measurement facts in separate files (asynchronous,
+   * never blocking or failing a session; session.json is not touched).
+   */
+  #finalizeExperiment(id) {
+    try {
+      if (!this.#collector.isCollecting(id)) return;
+      const bundle = this.#collector.end(id);
+      const final = {schema: "delemas-experiment-final/v1", ended_at: new Date().toISOString(),
+        timing_events: bundle.events.length, collected: bundle.collected,
+        dropped_events: bundle.dropped_events, ambiguous_events: bundle.ambiguous_events};
+      const dir = this.#path(id);
+      writeFile(join(dir, "experiment-events.json"), JSON.stringify({...final, events: bundle.events}) + "\n", {mode: 0o600})
+        .catch(() => {});
+      this.#repositoryChange(id).then(change => writeFile(join(dir, "experiment-final.json"),
+        JSON.stringify({...final, repository_change: change}, null, 1) + "\n", {mode: 0o600})).catch(() => {});
+    } catch { /* measurement never interferes */ }
+  }
+
+  /** Files and lines changed by the session's Draft PR (counts only), when one exists. */
+  async #repositoryChange(id) {
+    const session = this.get(id);
+    if (!session?.pull_request?.number || typeof this.#gitea.pullRequestChange !== "function") return null;
+    try { return await this.#gitea.pullRequestChange(session.repository.name, session.pull_request.number); }
+    catch { return null; }
+  }
+
+  #experimentData(id) {
+    const session = this.get(id);
+    if (!session) throw Error("Session not found");
+    const read = name => { try { return JSON.parse(readFileSync(this.#path(id, name), "utf8")); } catch { return null; } };
+    const events = read("experiment-events.json");
+    const final = read("experiment-final.json");
+    if (final?.repository_change) session.repository_change = final.repository_change;
+    return {session, eventsBundle: events ?? {events: [], collected: false}};
+  }
+
+  /** Session-level experimental summary (console card). */
+  experimentSummary(id) {
+    const {session, eventsBundle} = this.#experimentData(id);
+    const {tables, ...summary} = summarizeSession(session, eventsBundle);
+    return summary;
+  }
+
+  /** Versioned export bundle of one session (no secrets, integrity checksums). */
+  exportSession(id) {
+    const {session, eventsBundle} = this.#experimentData(id);
+    return buildExport({session, eventsBundle});
+  }
+
+  /** Engineer-reviewed or independently tested requirement acceptance (separate from the workflow outcome). */
+  setAcceptance(id, body) {
+    const session = this.get(id);
+    if (!session) throw Error("Session not found");
+    if (LIVE_PHASES.has(session.phase)) throw Error("Acceptance can be recorded only after the session has ended");
+    const record = validateAcceptance(body);
+    const stored = JSON.parse(readFileSync(this.#path(id, "session.json"), "utf8"));
+    stored.acceptance = record;
+    this.#save(stored);
+    return record;
   }
 
   /** Test installations only: the session's model stack around scripted answers. */
@@ -833,7 +922,7 @@ export class EngineerSessions {
 
   async #shutdown(id) {
     const live = this.#live.get(id);
-    if (!live) { this.#closeAudits(id); return; }
+    if (!live) { this.#closeAudits(id); this.#finalizeExperiment(id); return; }
     this.#live.delete(id);
     clearInterval(live.auditTimer);
     try { live.models?.cancel(); } catch { /* already fenced */ }
@@ -841,6 +930,7 @@ export class EngineerSessions {
     finally {
       await new Promise(ok => live.gatewayServer.close(() => ok()));
       this.#closeAudits(id);
+      this.#finalizeExperiment(id);
     }
   }
 
@@ -881,7 +971,9 @@ export class EngineerSessions {
   }
 
   /** Start Planning for a saved requirement. Returns immediately. */
-  start({request, mode, geminiConsent, costConsent, modelSelection, username, userRecord, delegationMechanism}) {
+  start({request, mode, geminiConsent, costConsent, modelSelection, username, userRecord, delegationMechanism, experiment}) {
+    // Experiment labels: metadata only, validated before anything starts.
+    const labels = validateExperimentLabels(experiment);
     // Delegation mechanism of the session: chosen by the Engineer before
     // Planning, validated here, persisted with the session and never changed.
     const mechanism = delegationMechanism ?? DEFAULT_DELEGATION_MECHANISM;
@@ -922,10 +1014,20 @@ export class EngineerSessions {
       work_branch: "feature/" + id, log: [], gateway_decisions: [], proposal: null, error: null,
       ...(timingEnabled() ? {timeline: [{mark: "session_created", at: new Date().toISOString(), t_ms: 0}]} : {})
     };
+    // Experimental manifest (effective configuration; no secrets, no decision input).
+    try {
+      session.experiment_manifest = buildManifest({session, request, labels, limits: {
+        session: SESSION_MODEL_LIMITS, phases: PRIVATE_GEMINI_SESSION_LIMITS,
+        provider_retry: {delays_ms: [...PROVIDER_RETRY_DELAYS_MS], max_per_session: SESSION_MAX_PROVIDER_RETRIES,
+          retryable: {gemini: "HTTP 503 UNAVAILABLE", anthropic: "HTTP 529 overloaded_error"}},
+        proposal_review_ms: PROPOSAL_REVIEW_MS, preliminary_root_seconds: MAX_PRELIMINARY_ROOT_SECONDS,
+        max_approved_permissions: MAX_APPROVED_PERMISSIONS}});
+    } catch { session.experiment_manifest = null; /* measurement never blocks a session */ }
+    this.#collector.begin(id);
     this.#save(session);
     this.#runPlanning(session, userRecord).catch(error => {
       // A Planning that failed before becoming live leaves nothing to shut down.
-      if (!this.#live.has(session.id)) this.#closeAudits(session.id);
+      if (!this.#live.has(session.id)) { this.#closeAudits(session.id); this.#finalizeExperiment(session.id); }
       session.phase = "failed";
       session.error = session.provider_failure
         ? providerFailureMessage(session.provider_failure, "Planning")
@@ -936,6 +1038,7 @@ export class EngineerSessions {
   }
 
   async #runPlanning(session, userRecord) {
+    this.#mark(session, "planning_started");
     // 0. Paid mode: free, read-only check of key and model before anything starts.
     if (isLiveMode(session.mode)) {
       const c = session.model_config;
@@ -1006,6 +1109,10 @@ export class EngineerSessions {
       directories: tree.directories, files: tree.files
     };
     this.#log(session, `Snapshot of ${tree.files.length} files and ${tree.directories.length} directories at commit ${session.base_sha.slice(0, 12)}`);
+    this.#mark(session, "snapshot_ready");
+    if (session.experiment_manifest) {
+      session.experiment_manifest.repository.characterization = snapshotCharacterization(tree, repo);
+    }
 
     // 3. Real Gateway for this repository (in-process HTTP on loopback).
     const local = readEnvFile(join(this.#config.configDir, "local.env"));
@@ -1200,6 +1307,15 @@ export class EngineerSessions {
       expires_at: checkpoint.expires_at
     };
     session.phase = "awaiting_review";
+    if (session.experiment_manifest) {
+      session.experiment_manifest.project_profile = profileFacts(session.project_profile, session.project_profile_sha256);
+      session.experiment_manifest.planner = isLiveMode(session.mode)
+        ? {max_model_turns: 24, max_proposal_revisions: 2, max_model_call_ms: 180000,
+           max_output_tokens: session.model_config.roles.planning.max_output_tokens, max_planning_ms: 600000,
+           reasoning: session.model_config.reasoning}
+        : {max_model_turns: 3, max_proposal_revisions: 0, scripted: true};
+    }
+    this.#mark(session, "proposal_ready");
     this.#live.set(session.id, {mechanism: mechanismOf(session), host, gatewayServer, gatewayBaseUrl, revisions, checkpointStore,
       snapshot, dirs, preliminaryRoot, operationalSessionStore, trustedAgentRegistry, models, sessionRef,
       engineerKeyFile, engineerPublicPem});

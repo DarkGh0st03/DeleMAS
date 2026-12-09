@@ -108,6 +108,9 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 FROM ${NODE_IMAGE} AS app
 ENV NODE_ENV=production
 WORKDIR /app
+# Source commit recorded in experimental manifests (build argument, not a secret).
+ARG DELEMAS_SOURCE_COMMIT=unrecorded
+RUN printf '%s\n' "${DELEMAS_SOURCE_COMMIT}" > /app/BUILD_COMMIT
 COPY --chown=node:node poc poc
 COPY --chown=node:node blockchain/did-client blockchain/did-client
 COPY --chown=node:node deploy deploy

@@ -135,6 +135,11 @@ async function* boundedResponses(source,signal){
 // reported usage, NEVER a guaranteed monetary spending limit.
 const SESSION_MAX_CALLS=160;
 const SESSION_MAX_REPORTED_TOKENS=1_000_000;
+/** Read-only copy of the session ceilings for experiment manifests. */
+export const SESSION_MODEL_LIMITS=Object.freeze({
+ max_calls:SESSION_MAX_CALLS,max_reported_tokens:SESSION_MAX_REPORTED_TOKENS,
+ per_call_timeout_ms:180000,max_stream_chunks:128,max_response_bytes:1_000_000
+});
 export class SessionModelUsageBudget{
  #calls=0;#tokens=0;#active;#blocked=false;
  #ownerCancellation=new AbortController();
