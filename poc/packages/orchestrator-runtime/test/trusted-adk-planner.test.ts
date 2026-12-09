@@ -325,8 +325,9 @@ test("ADK rejects out-of-scope arguments before invoking the trusted provider",a
     readPort:{async invoke(){providerCalls++;return {};}}
   }).proposeAuthority(),/no verified read-only grounded proposal/);
   assert.equal(providerCalls,0);
-  // The ADK FunctionTool schema rejects invalid path enums before our read()
-  // callback is invoked. Absence of a read event is correct, not a bypass.
+  // A path outside the trusted snapshot is refused at the read boundary
+  // before any provider call (formerly at the schema enum). No verified read
+  // exists, so the draft is ungrounded and rejected.
   assert.ok(!events.some(e=>e.kind==="read"&&e.status==="verified"));
   assert.ok(!JSON.stringify(events).includes("private/secret.env"));
   assert.ok(!events.some(e=>e.kind==="proposal"));
@@ -709,4 +710,131 @@ test("live ADK Planning reads a host-pinned extra specialist Card",async()=>{
  assert.equal(readCount,1);
  assert.deepEqual(result.proposal.requested_permissions.map(p=>p.operation),["read_file"]);
  assert.ok(JSON.stringify(model.requests[0]?.config?.tools??[]).includes("auditor"));
+});
+
+// ---- Pre-pilot scalability refinement: bounded path parameters and recoverable size refusals ----
+import {toClaudeRequest} from "../../agent-runtime/src/anthropic-adk-model.mjs";
+const SECOND="src/billing/totals.ts";
+const BIG_SNAPSHOT={...SNAPSHOT,files:[FILE,SECOND]};
+type Turn={call:{name:string;args:Record<string,unknown>}}|{text:string};
+/** Scripted multi-turn model that records every request it receives. */
+class Sequence extends BaseLlm {
+  requests:LlmRequest[]=[];
+  readonly turns:Turn[];
+  constructor(turns:Turn[]){super({model:"offline-planner-sequence"});this.turns=turns;}
+  override async *generateContentAsync(r:LlmRequest):AsyncGenerator<LlmResponse,void>{
+    this.requests.push(r);
+    const t=this.turns[this.requests.length-1]!;
+    if("text" in t){yield {content:{role:"model",parts:[{text:t.text}]}};return;}
+    yield {content:{role:"model",parts:[{functionCall:{id:"c"+this.requests.length,...t.call}}]}};
+  }
+  override connect(_r:LlmRequest):Promise<BaseLlmConnection>{return Promise.reject(Error("No network model"));}
+}
+/** Function responses the model saw, in order. */
+function responses(model:Sequence):any[]{
+  const last=model.requests.at(-1)!;
+  return (last.contents??[]).flatMap(c=>(c.parts??[]).flatMap(p=>
+    (p as any).functionResponse?[(p as any).functionResponse.response]:[]));
+}
+const okRead=(content:(path:string)=>string,revision=SNAPSHOT.base_revision)=>({
+  calls:[] as Array<{tool:string;args:any}>,
+  async invoke(tool:string,args:any){
+    this.calls.push({tool,args});
+    return {provider:"gitea",performed:true,tool,branch:"main",path:args.path,revision,content:content(args.path)};
+  },
+  async invokeComposite(actions:any[]){
+    this.calls.push({tool:"read_files",args:actions.map(a=>a.arguments.path)});
+    return {decision:"allow",pinned_revision:SNAPSHOT.base_revision,executions:actions.map(a=>({
+      provider:"gitea",performed:true,tool:"read_file",branch:"main",path:a.arguments.path,
+      revision,encoding:"utf-8",content:content(a.arguments.path)}))};
+  }
+});
+
+test("repository paths reach the model once: no path enums in tool declarations, for either provider",async()=>{
+  const model=new Sequence([{call:{name:"read_file",args:{branch:"main",path:FILE}}},{text:JSON.stringify(draft())}]);
+  const port=okRead(()=>"export const invoices=[];");
+  const result=await new TrustedAdkReadOnlyPlanner({...cfg,snapshot:BIG_SNAPSHOT,model,readPort:port,
+    maxOutputTokens:12288}).proposeAuthority();
+  assert.equal(result.status,"unapproved_authority_proposal");
+  const first=model.requests[0]!;
+  const tools=JSON.stringify((first.config as any).tools);
+  assert.ok(!tools.includes(SECOND)&&!tools.includes(FILE),"no snapshot path in any tool declaration");
+  const declarations=(first.config as any).tools.flatMap((t:any)=>t.functionDeclarations??[]);
+  const readFile=declarations.find((d:any)=>d.name==="read_file");
+  assert.equal(readFile.parameters.properties.path.enum,undefined);
+  assert.equal(Number(readFile.parameters.properties.path.maxLength),1024);
+  const contents=JSON.stringify(first.contents);
+  assert.equal(contents.split(SECOND).length-1,1,"the snapshot file list appears once, in the first message");
+  const claude=toClaudeRequest(first,{model:"claude-sonnet-5-5",effort:"medium",maxOutputTokens:null}) as any;
+  const claudeTools=JSON.stringify(claude.tools);
+  assert.ok(!claudeTools.includes(SECOND)&&claudeTools.includes("maxLength"));
+});
+
+test("a path outside the trusted snapshot is refused before the provider and Planning can recover",async()=>{
+  const events:Array<Record<string,unknown>>=[];
+  const model=new Sequence([
+    {call:{name:"read_file",args:{branch:"main",path:"private/secret.env"}}},
+    {call:{name:"read_files",args:{branch:"main",paths:[FILE,"private/other.env"]}}},
+    {call:{name:"read_file",args:{branch:"main",path:FILE}}},
+    {text:JSON.stringify(draft())}]);
+  const port=okRead(()=>"export const invoices=[];");
+  const result=await new TrustedAdkReadOnlyPlanner({...cfg,snapshot:BIG_SNAPSHOT,model,readPort:port,
+    onObservation(e){events.push({...e});}}).proposeAuthority();
+  assert.deepEqual(port.calls,[{tool:"read_file",args:{branch:"main",path:FILE}}],"no provider call for unknown paths");
+  const seen=responses(model);
+  assert.equal(seen[0].error,"path_not_in_trusted_snapshot");
+  assert.deepEqual(seen[1].unknown_path_indexes,[1]);
+  assert.equal(seen[1].files,undefined,"no partial batch content");
+  assert.equal(result.verified_source_reads,1);
+  assert.ok(!JSON.stringify(events).includes("secret.env")&&!JSON.stringify(events).includes("other.env"));
+  assert.equal(events.filter(e=>e.status==="refused_recoverable").length,2);
+  assert.ok(!events.some(e=>e.status==="denied"));
+  // The compiled proposal is still bound to the trusted snapshot: an unknown path cannot be proposed.
+  assert.ok(result.proposal.requested_permissions.every((p:any)=>BIG_SNAPSHOT.files.some(f=>String(p.resource).endsWith(f))));
+});
+
+test("an oversized file read returns no content and Planning continues; the read limit is unchanged",async()=>{
+  const events:Array<Record<string,unknown>>=[];
+  const model=new Sequence([
+    {call:{name:"read_file",args:{branch:"main",path:SECOND}}},
+    {call:{name:"read_files",args:{branch:"main",paths:[FILE,SECOND]}}},
+    {call:{name:"read_file",args:{branch:"main",path:FILE}}},
+    {text:JSON.stringify(draft())}]);
+  const huge="x".repeat(24001);
+  const port=okRead(path=>path===SECOND?huge:"export const invoices=[];");
+  const result=await new TrustedAdkReadOnlyPlanner({...cfg,snapshot:BIG_SNAPSHOT,model,readPort:port,
+    onObservation(e){events.push({...e});}}).proposeAuthority();
+  const seen=responses(model);
+  assert.equal(seen[0].error,"file_exceeds_planning_read_limit");
+  assert.deepEqual([seen[0].size_bytes,seen[0].limit_bytes,seen[0].content_returned],[24001,24000,false]);
+  assert.equal(seen[0].content,undefined);
+  assert.equal(seen[1].error,"file_exceeds_planning_read_limit");
+  assert.deepEqual(seen[1].oversized,[{path:SECOND,size_bytes:24001}]);
+  assert.equal(seen[1].files,undefined,"the batch stays atomic: no content for the other file either");
+  assert.ok(!JSON.stringify(model.requests.at(-1)!.contents).includes("x".repeat(1000)),"oversized content never reaches the model");
+  assert.equal(result.verified_source_reads,1,"an oversized read is not a verified source read");
+  assert.ok(events.some(e=>e.status==="refused_recoverable"&&e.reason==="file_exceeds_planning_read_limit"&&e.size_bytes===24001));
+  // A file of exactly the limit is still accepted.
+  const exact=new Sequence([{call:{name:"read_file",args:{branch:"main",path:FILE}}},{text:JSON.stringify(draft())}]);
+  const ok=await new TrustedAdkReadOnlyPlanner({...cfg,snapshot:BIG_SNAPSHOT,model:exact,
+    readPort:okRead(()=>"y".repeat(24000))}).proposeAuthority();
+  assert.equal(ok.verified_source_reads,1);
+});
+
+test("an oversized read never masks an authorization or evidence failure",async()=>{
+  const model=new Sequence([{call:{name:"read_file",args:{branch:"main",path:FILE}}},{text:JSON.stringify(draft())}]);
+  await assert.rejects(()=>new TrustedAdkReadOnlyPlanner({...cfg,snapshot:BIG_SNAPSHOT,model,
+    readPort:okRead(()=>"x".repeat(30000),"b".repeat(40))}).proposeAuthority(),
+    /no verified read-only grounded proposal/u,"wrong revision stays fatal even when the content is oversized");
+  const batch=new Sequence([{call:{name:"read_files",args:{branch:"main",paths:[FILE,SECOND]}}},{text:JSON.stringify(draft())}]);
+  const port=okRead(()=>"x".repeat(30000));
+  port.invokeComposite=async(actions:any[])=>({decision:"allow",pinned_revision:SNAPSHOT.base_revision,
+    executions:actions.map((a:any,i:number)=>({provider:"gitea",performed:true,tool:"read_file",branch:"main",
+      path:a.arguments.path,revision:i===1?"b".repeat(40):SNAPSHOT.base_revision,encoding:"utf-8",content:"x".repeat(30000)}))});
+  await assert.rejects(()=>new TrustedAdkReadOnlyPlanner({...cfg,snapshot:BIG_SNAPSHOT,model:batch,readPort:port}).proposeAuthority(),
+    /no verified read-only grounded proposal/u,"batch evidence is verified before sizes are judged");
+  const denied=new Sequence([{call:{name:"read_file",args:{branch:"main",path:FILE}}},{text:JSON.stringify(draft())}]);
+  await assert.rejects(()=>new TrustedAdkReadOnlyPlanner({...cfg,snapshot:BIG_SNAPSHOT,model:denied,
+    readPort:{async invoke(){throw Error("Gateway denied");}}}).proposeAuthority(),
+    /no verified read-only grounded proposal/u,"a Gateway refusal stays fatal");
 });

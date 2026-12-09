@@ -109,8 +109,8 @@ export interface PlanningReadPort {
 /** Evidence metadata only. No model prompts, tool contents or credentials. */
 export type PlanningObservation =
   | {kind:"model_turn";status:"started"|"completed";turn:number}
-  | {kind:"read";status:"verified"|"denied";tool:ReadTool;
-     path?:string;reason?:string}
+  | {kind:"read";status:"verified"|"denied"|"refused_recoverable";tool:ReadTool;
+     path?:string;reason?:string;size_bytes?:number;limit_bytes?:number}
   | {kind:"model_usage";turn:number;source:"provider_reported";
      input_tokens?:number;output_tokens?:number;total_tokens?:number;
      thought_tokens?:number}
@@ -292,6 +292,14 @@ class BudgetedModel extends BaseLlm {
   }
 }
 
+/** Planning read bounds (unchanged values). */
+const PLANNING_FILE_BYTES=24000,PLANNING_TOTAL_BYTES=524288;
+/** Longest trusted snapshot path (trusted-engineer-authority path rule). */
+const PLANNING_PATH_MAX=1024;
+const UNKNOWN_PATH_DETAIL="Not read: the path is not one of the trusted snapshot files at this revision. Use an exact path from the 'files' list of the first message.";
+const OVERSIZED_DETAIL="Not read: the file exceeds the Planning read limit, so no content is returned. Plan from the other files and the snapshot listing; the file can still be requested in the proposal if it must change.";
+const VOLUME_DETAIL="Not read: the cumulative Planning read volume is exhausted. Produce the proposal from the content already read.";
+
 export class TrustedAdkReadOnlyPlanner {
   readonly config:TrustedAdkPlannerConfig;
   #attempted=false;
@@ -342,6 +350,20 @@ export class TrustedAdkReadOnlyPlanner {
     // revision-pinned Gitea listings, not from model-proposed paths.
     let calls=0,bytes=0,readCount=0,denied=false;
     let cardReadCount=0;
+    // The repository paths reach the model once, in the first message. Tool
+    // schemas carry a bounded string (the trusted snapshot's path bound, or
+    // the discovery ledger's 240) instead of repeating every path as enums;
+    // membership in the trusted catalog is decided at the read boundary.
+    const pathParameter=discovery.enabled?z.string().min(1).max(240):
+      z.string().min(1).max(PLANNING_PATH_MAX);
+    // A recoverable refusal grants nothing and keeps Planning alive; it is
+    // never an authorization failure (those stay fatal through refuse()).
+    const recoverable=(tool:string,reason:string,fields:Record<string,unknown>)=>{
+      cfg.onObservation?.(Object.freeze({kind:"read",status:"refused_recoverable",tool,reason,
+        ...(typeof fields.size_bytes==="number"?{size_bytes:fields.size_bytes}:{}),
+        ...(typeof fields.limit_bytes==="number"?{limit_bytes:fields.limit_bytes}:{})}));
+      return {ok:false,error:reason,...fields};
+    };
     const read=async(tool:ReadTool,args:Record<string,unknown>)=>{
       const refuse=(reason:string)=>{
         denied=true;
@@ -356,6 +378,14 @@ export class TrustedAdkReadOnlyPlanner {
       if(planningDeadline.aborted){
         return refuse("planning_deadline");
       }
+      // A path that is not an exact trusted snapshot file is refused before
+      // any provider call, exactly as the former path enum rejected it at the
+      // schema boundary: nothing is read, nothing becomes trusted, and the
+      // model may correct the path (the snapshot is in its first message).
+      if(!discovery.enabled&&tool==="read_file"&&args.branch===sourceBranch&&
+         !files.has(args.path as string))
+        return recoverable(tool,"path_not_in_trusted_snapshot",{
+          detail:UNKNOWN_PATH_DETAIL});
       if(++calls>64)return refuse("read_budget");
       if((tool==="read_file"&&(!files.has(args.path as string)||args.branch!==sourceBranch))||
          (tool==="list_directory"&&(!directories.has(args.path as string)||args.branch!==sourceBranch))||
@@ -403,8 +433,18 @@ export class TrustedAdkReadOnlyPlanner {
         }
         if(typeof result.content!=="string")throw Error("missing read content");
         const size=Buffer.byteLength(result.content,"utf8");
+        // The read was authorized and verified at the pinned revision; only
+        // its size exceeds the Planning bound. No content is returned (never
+        // a truncated file presented as complete) and Planning continues.
+        if(size>PLANNING_FILE_BYTES)
+          return recoverable(tool,"file_exceeds_planning_read_limit",{
+            path:args.path,size_bytes:size,limit_bytes:PLANNING_FILE_BYTES,
+            content_returned:false,detail:OVERSIZED_DETAIL});
+        if(bytes+size>PLANNING_TOTAL_BYTES)
+          return recoverable(tool,"planning_read_volume_exhausted",{
+            path:args.path,used_bytes:bytes,limit_bytes:PLANNING_TOTAL_BYTES,
+            content_returned:false,detail:VOLUME_DETAIL});
         bytes+=size;
-        if(size>24000||bytes>524288)throw Error("read content too large");
         readCount++;
         verified(args.path as string);
         return {ok:true,revision:result.revision,path:args.path,content:result.content};
@@ -427,8 +467,16 @@ export class TrustedAdkReadOnlyPlanner {
       if(!Array.isArray(paths)||paths.length<2||paths.length>12||
          branch!==sourceBranch||
          new Set(paths).size!==paths.length||
-         paths.some(path=>typeof path!=="string"||!files.has(path)))
+         paths.some(path=>typeof path!=="string"))
         return refused("outside_planning_scope");
+      // Same boundary as read_file: unknown paths are refused before any
+      // provider call (formerly a schema enum rejection), and recoverable.
+      const unknown=paths.flatMap((path,i)=>files.has(path)?[]:[i]);
+      if(unknown.length){
+        if(discovery.enabled)return refused("outside_planning_scope");
+        return recoverable("read_file","path_not_in_trusted_snapshot",{
+          unknown_path_indexes:unknown,detail:UNKNOWN_PATH_DETAIL});
+      }
       if(calls+paths.length>64)return refused("read_budget");
       calls+=paths.length;
       try{
@@ -443,6 +491,8 @@ export class TrustedAdkReadOnlyPlanner {
           throw Error("Composite read result differs from pinned trusted source");
         const results:{path:string;content:string}[]=[];
         let readBytes=0;
+        // Every execution's evidence is verified first; sizes are judged
+        // only afterwards, so a size refusal never hides an evidence failure.
         for(let i=0;i<paths.length;i++){
           const file=obj(raw.executions[i]);
           if(file.provider!=="gitea"||file.performed!==true||
@@ -451,11 +501,21 @@ export class TrustedAdkReadOnlyPlanner {
              file.encoding!=="utf-8"||typeof file.content!=="string")
             throw Error("Composite read evidence mismatched");
           const size=Buffer.byteLength(file.content,"utf8");
-          if(size>24000)throw Error("Composite file content too large");
           readBytes+=size;
-          results.push({path:paths[i],content:file.content});
+          results.push({path:paths[i]!,content:file.content});
         }
-        if(bytes+readBytes>524288)throw Error("Composite cumulative read exceeded");
+        // The batch stays atomic: with an oversized file no content at all is
+        // returned, and the model may repeat the batch without that file.
+        const oversized=results.map(r=>({path:r.path,size_bytes:Buffer.byteLength(r.content,"utf8")}))
+          .filter(r=>r.size_bytes>PLANNING_FILE_BYTES);
+        if(oversized.length)
+          return recoverable("read_file","file_exceeds_planning_read_limit",{
+            oversized,limit_bytes:PLANNING_FILE_BYTES,content_returned:false,
+            detail:OVERSIZED_DETAIL});
+        if(bytes+readBytes>PLANNING_TOTAL_BYTES)
+          return recoverable("read_file","planning_read_volume_exhausted",{
+            used_bytes:bytes,limit_bytes:PLANNING_TOTAL_BYTES,content_returned:false,
+            detail:VOLUME_DETAIL});
         bytes+=readBytes;
         readCount+=results.length;
         for(const path of paths)cfg.onObservation?.(Object.freeze({
@@ -520,18 +580,15 @@ export class TrustedAdkReadOnlyPlanner {
         name:"read_file",
         description:discovery.enabled
           ?"Read an exact file listed by the trusted SHA-pinned directory discovery or already enumerated in the Engineer snapshot. The original Root and Gateway remain authoritative."
-          :"Read an explicitly authorized snapshot file at the trusted SHA.",
-        parameters:z.object({branch:z.enum([sourceBranch]),
-          path:discovery.enabled?z.string().min(1).max(240):
-            z.enum(sp.files as [string,...string[]])}).strict(),
+          :"Read one file at the trusted SHA. The path must be exactly one of the snapshot 'files' given in the first message; any other path is refused without reading.",
+        parameters:z.object({branch:z.enum([sourceBranch]),path:pathParameter}).strict(),
         execute:async(args)=>read("read_file",args)
       })]:[]),
       ...((sp.files.length>=2||discovery.enabled)&&cfg.readPort.invokeComposite?[new FunctionTool({
         name:"read_files",
-        description:"Read 2-12 distinct files from the verified Planning catalog with one multipermission Gateway VP; no write permission.",
+        description:"Read 2-12 distinct files from the verified Planning catalog (exact snapshot 'files' paths) with one multipermission Gateway VP; no write permission.",
         parameters:z.object({branch:z.enum([sourceBranch]),
-          paths:z.array(discovery.enabled?z.string().min(1).max(240):
-            z.enum(sp.files as [string,...string[]])).min(2).max(12)}).strict(),
+          paths:z.array(pathParameter).min(2).max(12)}).strict(),
         execute:async(args)=>readBatch(args.paths,args.branch)
       })]:[])
     ];
