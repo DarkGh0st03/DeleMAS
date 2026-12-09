@@ -123,6 +123,7 @@ export function sessionRow(bundle) {
     base_revision: m.repository?.base_revision ?? null, requirement_id: m.requirement?.external_id ?? null,
     requirement_sha256: m.requirement?.sha256 ?? null, configuration_sha256: configurationDigest(m),
     implementation_digest: m.implementation?.digest?.sha256 ?? null,
+    expected_outcome: m.experiment?.expected_outcome ?? null,
     outcome: s.outcome.category, draft_pr: s.outcome.workflow.draft_pr, runner_final: s.outcome.workflow.runner_final_status,
     acceptance: s.acceptance?.verdict ?? "not_assessed",
     total_ms_wall: d.total_ms, planning_ms_wall: d.planning_ms, approval_wait_ms_wall: d.approval_wait_ms,

@@ -47,6 +47,17 @@ export const METRICS = [
 ];
 const SUCCESS = new Set(["completed_draft_pr"]);
 
+/**
+ * Coarse outcome group. A session labelled as an expected negative (for
+ * example a deliberately unauthorised request) is never mixed with ordinary
+ * failures: stopping is its expected result, completing is reported apart.
+ */
+function outcomeGroup(r) {
+  const completed = SUCCESS.has(r.outcome);
+  if (r.expected_outcome === "negative") return completed ? "negative_completed_unexpectedly" : "expected_negative";
+  return completed ? "completed_draft_pr" : "not_completed";
+}
+
 const rows = [], invalid = [];
 for (const f of files) {
   let bundle;
@@ -57,7 +68,7 @@ for (const f of files) {
   if (!integrity.ok) { invalid.push({file: f, reason: "integrity: " + integrity.reason}); continue; }
   const r = sessionRow(bundle);
   rows.push({...r, configuration: r.configuration_sha256, requirement: r.requirement_id ?? r.requirement_sha256,
-    outcome_group: SUCCESS.has(r.outcome) ? "completed_draft_pr" : "not_completed"});
+    outcome_group: outcomeGroup(r)});
 }
 const groups = new Map();
 for (const r of rows) {

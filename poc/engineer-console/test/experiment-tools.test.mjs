@@ -15,7 +15,7 @@ import {parseLogLines, attributeToSessions} from "../src/experiment/ingest.mjs";
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const run = (script, ...args) => execFileSync(process.execPath, [join(root, "deploy/analysis", script), ...args], {encoding: "utf8"});
 
-function writeSession(dir, id, {mechanism, phase = "completed", pr = 3, verification = 40, created = "2026-12-09T10:00:00.000Z"}) {
+function writeSession(dir, id, {mechanism, phase = "completed", pr = 3, verification = 40, created = "2026-12-09T10:00:00.000Z", expected}) {
   const session = {id, phase, mode: "scripted", created_at: created, delegation_mechanism: mechanism,
     repository: {owner: "thesis", name: "campus-library"}, base_sha: "a".repeat(40), requirement: "secret-free requirement text",
     proposal: {permissions: [{id: "permission-1", operation: "read_file", resource: "r"}]},
@@ -27,7 +27,7 @@ function writeSession(dir, id, {mechanism, phase = "completed", pr = 3, verifica
     gateway_decisions: [{at: "2026-12-09T10:00:40.000Z", tool: "read_file", decision: "allow", resource: "r", verification_ms: verification, opa_ms: 2}],
     ...(pr && phase === "completed" ? {pull_request: {number: pr}} : {}), ...(phase === "failed" ? {error: "x"} : {})};
   session.experiment_manifest = buildManifest({session, request: {id: "req", requirement: session.requirement},
-    labels: validateExperimentLabels({campaign_id: "synthetic", run_class: "validation"}), limits: {}, envVars: {}});
+    labels: validateExperimentLabels({campaign_id: "synthetic", run_class: "validation", ...(expected ? {expected_outcome: expected} : {})}), limits: {}, envVars: {}});
   mkdirSync(join(dir, "sessions", id), {recursive: true});
   writeFileSync(join(dir, "sessions", id, "session.json"), JSON.stringify(session));
   writeFileSync(join(dir, "sessions", id, "experiment-events.json"), JSON.stringify({collected: true, dropped_events: 0,
@@ -94,4 +94,14 @@ test("state-directory export and aggregation: bundles, CSVs, integrity, grouping
   const rows = readFileSync(join(agg2, "sessions.csv"), "utf8");
   assert.match(rows, /infrastructure_failure/u);
   assert.match(readFileSync(join(agg2, "summary.csv"), "utf8"), /outcome_group/u);
+  // A session labelled as an expected negative is grouped apart from ordinary failures.
+  writeSession(state, "s-00000000000c", {mechanism: "capagent", phase: "failed", expected: "negative"});
+  const out3 = mkdtempSync(join(tmpdir(), "exp-out3-"));
+  run("experiment-export.mjs", state, out3);
+  const agg3 = mkdtempSync(join(tmpdir(), "exp-agg3-"));
+  JSON.parse(run("aggregate.mjs", agg3, join(out3, "sessions")).trim());
+  const rows3 = readFileSync(join(agg3, "sessions.csv"), "utf8");
+  assert.match(rows3, /,negative,/u);
+  assert.match(rows3, /expected_negative/u);
+  assert.equal(/expected_negative/u.test(rows), false);
 });
