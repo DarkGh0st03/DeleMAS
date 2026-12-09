@@ -375,6 +375,12 @@ directory would shrink it by about 37% (short paths) to 65% (long paths)
 model must reconstruct exact paths, so it should be decided after measuring
 real path errors in the pilots.
 
+**Not yet observable in pilots.** The Planner emits each recoverable refusal
+as an observation (`refused_recoverable`, with the reason and sizes but never
+the path), but the console does not pass an observation sink to the Planner,
+so these refusals do not reach the session record or the experiment export.
+Counting them in pilots needs that connection first.
+
 **Validation.** No model provider or paid call was used.
 - Unit tests: 6 new Planner and checkpoint tests (unknown paths refused before
   the provider and recoverable, for single and batch reads; oversized single
