@@ -36,6 +36,30 @@ export class FakeGitea{
  }
  head(branch:string){return this.branches.get(branch);}
  fileAt(sha:string,path:string){return this.commits.get(sha)?.files.get(path);}
+ readonly #trees=new Map<string,{path:string;mode:string;type:string;sha:string}[]>();
+ /** Entries of one directory of a commit; the commit sha lists the root. */
+ #treeListing(sha:string){
+  if(this.#trees.has(sha))return this.#trees.get(sha)!;
+  const c=this.commits.get(sha);
+  if(!c)return undefined;
+  const build=(dir:string):string=>{
+   const names=new Map<string,{path:string;mode:string;type:string;sha:string}>();
+   for(const [path,f] of c.files){
+    if(dir&&!path.startsWith(dir+"/"))continue;
+    const rest=dir?path.slice(dir.length+1):path,[head,...tail]=rest.split("/");
+    if(tail.length){if(!names.has(head!))names.set(head!,{path:head!,mode:"040000",type:"tree",
+     sha:build(dir?dir+"/"+head:head!)});}
+    else names.set(head!,{path:head!,mode:f.mode,type:"blob",sha:blob(f.content)});
+   }
+   const list=[...names.values()].sort((a,b)=>a.path<b.path?-1:1);
+   const id=sha1("tree "+sha+":"+dir);
+   this.#trees.set(id,list);
+   return id;
+  };
+  const root=build("");
+  this.#trees.set(sha,this.#trees.get(root)!);
+  return this.#trees.get(sha)!;
+ }
  /** Advance a branch with an unrelated commit (concurrent writer). */
  advance(branch:string,path="concurrent.txt",content="x\n"){
   const base=this.branches.get(branch)!;
@@ -136,10 +160,15 @@ export class FakeGitea{
    return json({total_commits:commits.length,commits});
   }
   if((r=/^\/git\/trees\/([a-f0-9]{40})$/u.exec(rest))){
-   const c=this.commits.get(r[1]!);
-   if(!c)return json({},404);
-   return json({sha:r[1],truncated:false,tree:[...c.files].map(([path,f])=>({path,mode:f.mode,
-    type:f.mode==="120000"?"blob":"blob",sha:blob(f.content)}))});
+   // Like Gitea: a commit or tree sha lists ONE directory (non-recursive),
+   // subdirectories as "tree" entries with their own sha, paged with
+   // per_page (capped at 1000) and `truncated` while entries remain.
+   const listing=this.#treeListing(r[1]!);
+   if(!listing)return json({},404);
+   const per=Math.min(Number(url.searchParams.get("per_page")??1000),1000),page=Number(url.searchParams.get("page")??1);
+   const start=per*(page-1);
+   return json({sha:r[1],tree:listing.slice(start,start+per),truncated:start+per<listing.length,
+    page,total_count:listing.length});
   }
   return json({},404);
  };
