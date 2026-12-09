@@ -89,6 +89,21 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     cp services/delemas-engineer-node/target/release/libdelemas_engineer_node.so /out/delemas-engineer.node; \
     cp services/delemas-core-node/target/release/libdelemas_core_node.so /out/delemas-core.node
 
+# ------------------------------------------------------- capagent-build ----
+# Comparison platform only. Builds the Node-API binding over the ORIGINAL,
+# UNMODIFIED CapAgent library (Yan-ice/CapAgent, pinned revision), fetched at
+# build time and never committed or redistributed by this repository. See
+# services/capagent-node/README.md and docs/CAPAGENT_INTEGRATION.md.
+FROM ${NODE_IMAGE} AS capagent-build
+ARG CAPAGENT_COMMIT=b335d83cfb7e5ad069062d13386f9fa710cd31d6
+WORKDIR /capagent
+COPY services/capagent-node services/capagent-node
+RUN --mount=type=secret,id=extra_ca,required=false \
+    set -eu; \
+    if [ -f /run/secrets/extra_ca ]; then git config --global http.sslCAInfo /run/secrets/extra_ca; fi; \
+    CAPAGENT_COMMIT="$CAPAGENT_COMMIT" NODE_INCLUDE=/usr/local/include/node \
+      services/capagent-node/build.sh /out
+
 # ------------------------------------------------------------------ app ----
 FROM ${NODE_IMAGE} AS app
 ENV NODE_ENV=production
@@ -107,6 +122,10 @@ COPY --from=rust-build --chown=node:node /out/delemas-engineer.node \
      poc/packages/orchestrator-runtime/src/native/delemas-engineer.node
 COPY --from=rust-build --chown=node:node /out/delemas-core.node \
      poc/apps/gateway/src/native/delemas-core.node
+COPY --from=capagent-build --chown=node:node /out/capagent.node \
+     poc/packages/capagent-mechanism/native/capagent.node
+COPY --from=capagent-build --chown=node:node /out/BUILD_INFO \
+     poc/packages/capagent-mechanism/native/BUILD_INFO
 # Mount points prepared with the runtime user as owner, so named volumes
 # initialised from this image are writable by uid 1000.
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker

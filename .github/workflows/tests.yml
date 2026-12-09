@@ -45,6 +45,38 @@ jobs:
       - name: Private MCP helpers
         run: npm --prefix poc run mcp-shared:test
 
+  capagent:
+    # Comparison platform: the original CapAgent library, fetched at the pinned
+    # revision and compiled here (never committed), then the binding tests and
+    # the CapAgent tests of the Gateway and Orchestrator runtime with it.
+    name: CapAgent binding and mechanism tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.15.0
+          cache: npm
+          cache-dependency-path: poc/package-lock.json
+      - name: Install pinned dependencies
+        run: npm --prefix poc ci --ignore-scripts --no-audit --no-fund
+      - name: Build the binding over CapAgent b335d83
+        run: |
+          services/capagent-node/build.sh "$RUNNER_TEMP/capagent-node"
+          cat "$RUNNER_TEMP/capagent-node/BUILD_INFO"
+          mkdir -p poc/packages/capagent-mechanism/native
+          cp "$RUNNER_TEMP/capagent-node/capagent.node" poc/packages/capagent-mechanism/native/
+      - name: Binding against the original library
+        run: CAPAGENT_NODE="$RUNNER_TEMP/capagent-node/capagent.node" node --test services/capagent-node/test/binding.test.mjs
+      - name: Gateway and Orchestrator runtime with CapAgent
+        working-directory: poc
+        run: |
+          node --experimental-strip-types --disable-warning=ExperimentalWarning --test \
+            apps/gateway/test/capagent-*.test.ts apps/gateway/test/trusted-verifier-registry.test.ts \
+            apps/gateway/test/mechanism-confinement.test.ts \
+            packages/orchestrator-runtime/test/capagent-write-set-order.test.ts
+
   opa:
     name: OPA policy tests
     runs-on: ubuntu-24.04
