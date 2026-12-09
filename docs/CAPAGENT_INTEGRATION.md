@@ -1,0 +1,187 @@
+# CapAgent integration and mechanism selection
+
+This document describes the **experimental comparison platform** on branch
+`experiment/capagent-comparison`. The platform runs the same
+software-engineering workflow of DeleMAS with one of two delegation
+mechanisms, chosen by the Engineer for each session:
+
+| Mechanism | Identifier | What carries delegated authority |
+|---|---|---|
+| DeleMAS (default) | `delemas` | Delegation Credentials with accumulator-based selective disclosure, verified by the Rust core ([mechanism specification](DELEGATION_CREDENTIAL_MECHANISM.md)) |
+| CapAgent | `capagent` | CapAgent capability chains, derived and verified by the original CapAgent library |
+
+The standalone DeleMAS implementation on `main` is the reference for the
+application infrastructure. This branch adds CapAgent next to it and leaves
+the DeleMAS mechanism unchanged: `src/`, the Rust crates in `services/` and
+the OPA policy are identical to `main`.
+
+## 1. Upstream CapAgent
+
+- **Publication.** J. Yan, G. Chen, Y. Meng and H. Zhu, *Governing AI Agent
+  with Capability and Delegation Chain*, ACM CCS 2026, pp. 4851–4865,
+  DOI [10.1145/3830454.3846604](https://doi.org/10.1145/3830454.3846604).
+- **Implementation.** [Yan-ice/CapAgent](https://github.com/Yan-ice/CapAgent),
+  revision `b335d83cfb7e5ad069062d13386f9fa710cd31d6`. At the time of writing
+  this is the head of the repository's only branch; the repository has no tags
+  or releases.
+- **Dependency.** cJSON v1.7.17 (`87d8f0961a01bf09bef98ff89bae9fdec42181ee`).
+- **Licence.** The upstream repository does not declare a software licence.
+  This branch therefore neither commits nor redistributes CapAgent sources or
+  binaries. `services/capagent-node/build.sh` fetches the pinned revision,
+  refuses a modified tree, and compiles it locally when the image is built.
+  Do not publish images that contain the compiled library.
+
+All credit for the CapAgent mechanism belongs to its authors. Everything else
+under the `capagent` name in this repository is integration code written for
+the comparison. Section 3 classifies every component.
+
+## 2. Mechanism selection
+
+The Engineer chooses the framework in the console before Planning starts.
+The choice is a property of the **session**, not of the installation.
+
+- **Validation.** The console API accepts `delegation_mechanism` only with
+  the start of Planning. The server accepts exactly `delemas` or `capagent`;
+  the absence of the field means `delemas`. A CapAgent session is refused when
+  the CapAgent binding is not available.
+- **Immutability.** The mechanism is written into the session record when the
+  session is created (`delegation_mechanism`, plus the CapAgent revision for
+  CapAgent sessions). No API changes it afterwards. The live execution context
+  created at Planning keeps its own copy, and execution refuses to start if the
+  stored session carries a different value.
+- **No process-wide selector.** Earlier prototypes fixed one backend for the
+  whole installation through an environment variable. Here both mechanisms are
+  started at boot and each session uses its own.
+
+| Concern | DeleMAS session | CapAgent session |
+|---|---|---|
+| Root issuance and revocation | Engineer Rust core (`createTrustedEngineerCredentialPort`) | `createCapAgentEngineerPort`, derived from the provider's reference root C0 |
+| Child issuance | Orchestrator's Rust wallet (`issue_child`) | Orchestrator's CapAgent wallet (`issue_child`) |
+| Wallets | one Rust wallet process per role, socket `wallet-<role>.sock` | one CapAgent wallet process per role, socket `capagent-wallet-<role>.sock` |
+| Presentation | signed VP (`create_presentation`) | one CapAgent request per required permission (`create_presentation`) |
+| Gateway verifier | `DirectCoreRustVerifier` (mode `core-rust`) | `CapAgentVerifier` (mode `capagent`), built by the trusted owner |
+| Revocation / lifecycle | Bitstring Status List, per credential | provider withdraws the Root's C0; Children expire |
+| Diagnostics | `vc_verification_timing` | `capagent_verification_timing`, `DELEMAS_CAPAGENT_DEBUG` (status codes only) |
+
+**Isolation.**
+- The two wallet sets are separate processes on separate owner-private
+  sockets. Agents find their wallet through the session's mechanism
+  (`roleWalletSocket(role, mechanism)`). There is no fallback from CapAgent to
+  a DeleMAS wallet or to the Engineer socket.
+- CapAgent wallets receive only their role's caller token and the public role
+  identifiers. They hold no EVM key, no DID material and no governance key.
+- The CapAgent provider (the C0 reference roots) and the verifier factory live
+  in the trusted console process, next to the Gateway.
+
+**Evidence confinement.**
+- Each Gateway instance belongs to one session and is built with exactly one
+  verifier.
+- `trusted-verifier-registry.ts` admits exactly two concrete classes and pins
+  each Gateway instance to the class of its configured mode. A
+  `core-rust` Gateway refuses a `CapAgentVerifier` and vice versa.
+- The CapAgent verifier rejects any presentation that is not a CapAgent
+  presentation before calling the library. The Rust core rejects anything that
+  is not a DeleMAS VP.
+- The Gateway admissions pin every decision to the session's operational
+  Root, as in DeleMAS.
+
+## 3. Component classification
+
+| Component | Class | Notes |
+|---|---|---|
+| CapAgent `core/` (generate, derive, request, verify; HKDF chain; restriction modes) | **1. Original CapAgent mechanism** | Unmodified, pinned revision, compiled with the authors' flags (`-std=gnu11`, `-O3 -DNDEBUG`, then `-O2`) |
+| `src/`, `services/delemas-*`, accumulator, status lists, DID resolution, VP holder signature | **2. DeleMAS-specific mechanism** | Unchanged from `main`; not executed in CapAgent sessions |
+| `services/capagent-node` (Node-API binding) | **3. CapAgent integration adapter** | Calls only the public API (`include/capability.h`, `include/crypto/keypair.h`) |
+| `poc/packages/capagent-mechanism/src/encoding.mjs` | 3. Integration adapter | Expresses `(resource, operation)` permissions with CapAgent's own `lock`, `whitelist` and `prefix` modes; builds the complete parameter map |
+| `CapAgentProvider`, `createCapAgentEngineerPort`, `CapAgentWallet` | 3. Integration adapter | Provider-side root keys (paper §4), Engineer Root derivation, the same wallet wire as DeleMAS |
+| Credential envelope (`id`, `issuer`, `credentialSubject.per`, `capagent.capabilities`) | 3. Integration adapter | Lets journals and admissions stay unchanged; only the capabilities carry authority |
+| Credential ids and holder names locked in the capability (`rcid`, `rsub`, `ccid`, `csub`) | 3. Integration adapter | Identification with CapAgent's native `lock`; **not** holder authentication |
+| `CapAgentVerifier` | 3. Integration adapter around the original `cap_verify` | One `cap_verify` per required permission; depth equality; result mapped to the Gateway's verified attribution |
+| Request-uid replay rejection | 3. Integration adapter | Same behaviour as the authors' MCP adapter; their REST adapter has none |
+| `revalidateAdmittedMultiple` (strict second check of write-sets) | 3. Integration adapter | Same presentation, same context, once, before the requests expire; does not consume uids again |
+| Exact disclosure of Planning reads | 3. Integration adapter (mechanism-dependent) | A CapAgent request carries the actual access; the DeleMAS directory-grant disclosure is unchanged |
+| `capagent-role-wallet.mjs` | 4. Common infrastructure | Same owner-private wire as the DeleMAS wallets |
+| `delegation-mechanisms.mjs`, `trusted-verifier-registry.ts`, session mechanism metadata, console selector | 4. Common infrastructure | Selection boundary |
+| Gateway Prepare/Execute, one-shot challenge, OPA, admissions, journals, durable audit, effect receipts, Runner, Gitea CAS, composite reads, write-sets, repair, console | 4. Common infrastructure | Shared by both mechanisms, unchanged |
+| Leaf validity check (`enforceLeafExpiry`) | **5. Protocol-conformance correction** | Paper Alg. 3, line 5 (`IsValid(T_i)` for every node). The public artifact does not check the leaf; the integration always does and reports it separately (`library_status`, `leaf_expired`) |
+| Complete parameter map supplied by the Gateway | 5. Protocol-conformance correction | The public artifact checks only parameters present in the request; the paper rejects a request without a required parameter. The Gateway always supplies every parameter |
+| Timing decorators, `capagent_verification_timing`, `bench/level1.mjs`, Gateway bench scripts | **6. Measurement instrumentation** | Opt-in (`DELEMAS_AUTH_TIMING=1`, `DELEMAS_EXPERIMENT_TIMING=1`); forward-only, no control-flow effect |
+
+Behaviours of the public artifact that are **not** changed:
+- the `onetime` flag is defined but not used by the library, and the
+  integration does not add it;
+- `GrantRegistry.revoke` only deletes local copies, and the integration does
+  not present it as revocation;
+- the derivable flag is enforced by the library's verifier, as in the
+  artifact.
+
+## 4. Differences between the mechanisms
+
+These differences are part of the comparison and are not hidden.
+
+| Aspect | DeleMAS | CapAgent (as integrated) |
+|---|---|---|
+| Permission representation | `operation` on a hierarchical resource URI, accumulated in the credential | one capability per (operation, exact or directory) group; exact resources as 96-bit tokens in a whitelist of at most 15 per capability; directories as `prefix` |
+| Identity and holder binding | VP signed by the holder's key; DIDs resolved on-chain | bearer capabilities; requests are signed as by the authors' clients, but the signature is not part of the access decision (paper §4.3); ids and holder names are locked values, not authentication |
+| Delegation-chain verification | issuer-authenticated commitments with recursive parent binding, public material | HKDF chain recomputed from the provider's reference root C0, a secret of the verifier side |
+| Depth | trusted depth policy in the Rust verifier | `derivable` flag (Root derivable, Child not) and the adapter's depth equality |
+| Revocation | per credential, checked for every credential of the chain at each verification | no revocation protocol; the provider withdraws a Root's C0 (all or nothing); Children expire |
+| Selective disclosure | yes, also for ancestor permissions | no: a request carries its restriction chain |
+| Cardinality hiding | yes (randomized accumulator initialization) | no |
+| Replay protection | Gateway challenge consumed once (both mechanisms) | the same, plus the request-uid registry (adapter) |
+| Provider trust | public verification material and published status | the verifier side holds C0; whoever controls the provider can derive every capability |
+| Computational cost | pairing-based membership checks, signatures, resolver and status reads | HMAC/HKDF chain recomputation and JSON (de)serialization in C |
+
+Both mechanisms share the Engineer's Ed25519 approval of the proposed scope,
+OPA, the Gateway admissions, the durable audit trail and the authenticated
+effect receipts.
+
+## 5. Operation
+
+```bash
+docker compose build                      # also fetches and compiles CapAgent
+docker compose up -d
+```
+
+The console's environment page lists "CapAgent framework (comparison
+baseline)". The composer shows a **Delegation framework** selector,
+**DeleMAS | CapAgent**, with DeleMAS preselected. The selected framework is
+shown in the session list, the session header, the permission review, the
+session summary and the Gateway decisions. It is also stored in the session
+record, which is the console's session export (`GET /api/sessions/<id>`).
+
+Tests of the binding against the original library:
+
+```bash
+services/capagent-node/build.sh /tmp/capagent-node
+CAPAGENT_NODE=/tmp/capagent-node/capagent.node node --test services/capagent-node/test/binding.test.mjs
+```
+
+With the binding copied to `poc/packages/capagent-mechanism/native/capagent.node`
+(ignored by Git), the Gateway and Orchestrator runtime suites also run the
+CapAgent tests; without it they are skipped.
+
+## 6. Limitations
+
+- **Bearer capabilities.** Capabilities live in owner-private processes and
+  sockets. Every process that holds a copy can create requests with it.
+- **Provider secrets in memory.** C0 is held in the console process. A
+  console restart loses all CapAgent Roots: their capabilities can no longer
+  be verified, and those sessions read as interrupted, as DeleMAS sessions do.
+- **No per-Child revocation.** CapAgent Children cannot be invalidated
+  individually. Task fencing and expiry apply to both mechanisms.
+- **Shared caller tokens.** Each role uses the same caller token for its
+  DeleMAS and its CapAgent wallet; the wallets are separated by socket.
+- **Status entries.** The Root and Child requests keep their DeleMAS status
+  entries (common journals), which CapAgent ignores.
+- **Single model provider.** Real sessions use the existing Gemini
+  configuration only.
+
+## 7. Integration points for the next phases
+
+| Next phase | Where it plugs in | Current limit to revisit (not changed here) |
+|---|---|---|
+| Repository scale | Planning snapshot (`gitea.mjs` `repositoryTree`), discovery ledger, proposal and grant sizes | 4096 snapshot paths; 64 KiB per console file read; 256 permissions per signed grant; 128 permissions per presentation; 15 reads, 8 writes and 16 effects per Task; 24 Children per session; CapAgent: 15 exact resources per capability, 128 KiB wallet requests |
+| Hierarchical permission approval | review dialog (`openReview`) and `selectAuthorityOnlyGrant` | The approved set must stay the exact set of signed permissions; a directory node in the interface must not become a directory grant. The same dialog serves both mechanisms |
+| Multiple LLM providers | `createSessionGeminiModels`, session creation (`start`) | The model must be chosen before Planning and stored with the session, like the mechanism |
+| Experimental measurements | session record, `credential_lifecycle_timing` (now with `mechanism`), Gateway timing, model-call telemetry | Add provider, model, repository revision, configuration and approved permissions to one exported record per session |

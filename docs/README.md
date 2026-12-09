@@ -8,6 +8,7 @@ These documents describe the implementation on `main`. The root
 | Document | Content |
 |---|---|
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Layers, authorization path of one operation, configuration, deployment, security assumptions, Root retirement |
+| [`CAPAGENT_INTEGRATION.md`](CAPAGENT_INTEGRATION.md) | Comparison platform (this branch): CapAgent integration, per-session mechanism selection, component classification, differences between the mechanisms |
 | [`BATCH_READ_DESIGN.md`](BATCH_READ_DESIGN.md) | Read batches: one presentation for all the signed reads of a Task, and their invariants (Italian) |
 | [`WRITE_SET_DESIGN.md`](WRITE_SET_DESIGN.md) | Atomic write sets: one presentation and one publication for 2–8 writes, and their invariants (Italian) |
 

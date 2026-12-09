@@ -19,6 +19,28 @@ DeleMAS was developed in the context of a Master's thesis in Computer
 Engineering at the University of Salerno. It is a **research prototype**,
 intended to be studied, run and evaluated, not deployed in production.
 
+> **This is the experimental comparison branch
+> (`experiment/capagent-comparison`).** It extends the standalone DeleMAS
+> implementation on [`main`](https://github.com/DarkGh0st03/DeleMAS/tree/main)
+> into a research platform that runs the same workflow with one of two
+> delegation mechanisms, chosen for each session in the Engineer Console:
+>
+> - **DeleMAS** (default): the Delegation Credentials of `main`, unchanged.
+> - **CapAgent**: capability chains of
+>   [CapAgent](https://github.com/Yan-ice/CapAgent) (J. Yan, G. Chen, Y. Meng
+>   and H. Zhu, *Governing AI Agent with Capability and Delegation Chain*,
+>   ACM CCS 2026), original library at revision `b335d83`, integrated as a
+>   comparison baseline.
+>
+> The platform supports the comparative evaluation of the thesis. The CapAgent
+> library is fetched and compiled at build time and is not redistributed by
+> this repository. The integration, the component classification (original
+> mechanism, adapters, protocol-conformance corrections, common
+> infrastructure, instrumentation) and the differences between the two
+> mechanisms are described in
+> [`docs/CAPAGENT_INTEGRATION.md`](docs/CAPAGENT_INTEGRATION.md). For the
+> reference implementation of DeleMAS, use `main`.
+
 - [Motivation](#motivation)
 - [Key features](#key-features)
 - [Architecture](#architecture)
@@ -343,15 +365,20 @@ More detail and troubleshooting are in [`docs/LOCAL_SETUP.md`](docs/LOCAL_SETUP.
      Draft-only pull requests.
    - The test profile sets the Docker image and the test commands. A
      repository may supply its own profile in `.github/test-profile.json`.
-3. **Submit a requirement** and choose the mode:
+3. **Choose the delegation framework** in the composer: **DeleMAS**
+   (default) or **CapAgent**. The choice is made before Planning, is fixed for
+   the whole session and is shown in the session list, the session page, the
+   permission review and the summary. CapAgent is offered when its binding is
+   available (see the environment page).
+4. **Submit a requirement** and choose the mode:
    - **Gemini** uses real models.
    - **Simulated (no AI)**, available with the scripted override, runs the
      same authorization, Gateway, policy, Runner and pull-request path with
      deterministic agents at no cost.
-4. **Review and sign the permissions.**
-5. **Follow the execution.** The session page shows the Tasks, every Gateway
+5. **Review and sign the permissions.**
+6. **Follow the execution.** The session page shows the Tasks, every Gateway
    decision with its reason, the model calls and the test runs.
-6. **Review the Draft Pull Request** in Gitea at http://127.0.0.1:3000, with
+7. **Review the Draft Pull Request** in Gitea at http://127.0.0.1:3000, with
    an optional running preview, and decide whether to merge. To read the
    local Gitea administrator login:
 
@@ -372,6 +399,7 @@ the cause.
 
 | Document | Content |
 |---|---|
+| [`docs/CAPAGENT_INTEGRATION.md`](docs/CAPAGENT_INTEGRATION.md) | Comparison platform: CapAgent integration, mechanism selection, component classification, differences between the mechanisms |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers, authorization path, configuration, security assumptions |
 | [`docs/DELEGATION_CREDENTIAL_MECHANISM.md`](docs/DELEGATION_CREDENTIAL_MECHANISM.md) | Credential representation, accumulator, issuer commitment, algorithms, revocation, security analysis |
 | [`docs/DELEGATION_DEPTH_POLICY.md`](docs/DELEGATION_DEPTH_POLICY.md) | Trusted delegation-depth policy |
@@ -417,6 +445,13 @@ web repositories, mostly with deterministic scripted agents, plus a limited
 number of real-model sessions. Behaviour on larger repositories, other
 ecosystems or other models has not been measured.
 
+**CapAgent sessions** (comparison platform). CapAgent capabilities are bearer
+secrets; the provider's reference roots live in the console process and are
+lost when it restarts; Children cannot be revoked individually; CapAgent
+provides no selective disclosure or cardinality hiding. These are properties
+of the compared mechanism, kept as they are. See §6 of
+[`docs/CAPAGENT_INTEGRATION.md`](docs/CAPAGENT_INTEGRATION.md).
+
 Details: [`docs/POC_LIMITATIONS.md`](docs/POC_LIMITATIONS.md).
 
 ## Acknowledgments and attribution
@@ -440,6 +475,16 @@ Details: [`docs/POC_LIMITATIONS.md`](docs/POC_LIMITATIONS.md).
   List, `did:ethr` (ERC-1056), A2A and the Model Context Protocol.
 - **Vendored ERC-1056 registry.** The registry in `blockchain/src/vendor/`
   is the ERC-1056 registry by Pelle Braendgaard (uPort), MIT licence.
+
+- **CapAgent** (comparison platform only). The CapAgent mechanism and its
+  implementation, [Yan-ice/CapAgent](https://github.com/Yan-ice/CapAgent), are
+  the work of J. Yan, G. Chen, Y. Meng and H. Zhu (ACM CCS 2026,
+  DOI 10.1145/3830454.3846604). This branch uses the original library at
+  revision `b335d83cfb7e5ad069062d13386f9fa710cd31d6`, fetched and compiled at
+  build time and not redistributed; the upstream repository declares no
+  software licence. The binding, encoder, wallets, verifier adapter and the
+  declared protocol-conformance corrections are integration code written for
+  the comparison.
 
 **Developed for DeleMAS**
 
