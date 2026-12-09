@@ -61,3 +61,19 @@ test("session history: old and new formats, inferred no-write Tasks, no secrets"
   assert.equal(csv.length, 4, "header + 3 sessions");
   assert.match(csv[0], /^id,created_at,mode,outcome/u);
 });
+
+test("session history shows framework, provider, model and reasoning; never a Claude key", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hist-model-"));
+  mkdirSync(join(dir, "sessions", "s-dddddddddddd"), {recursive: true});
+  writeFileSync(join(dir, "sessions", "s-dddddddddddd", "session.json"), JSON.stringify({
+    id: "s-dddddddddddd", created_at: "2026-12-09T10:00:00Z", phase: "completed", mode: "live",
+    delegation_mechanism: "capagent", requirement: "use sk-ant-api03-ABCDEFGHIJKLMNOP now",
+    model_config: {provider: "anthropic", model: "claude-sonnet-5-5", reasoning: {parameter: "effort", value: "low"}},
+    model_calls: [{role: "planner", model: "claude-sonnet-5-5", tools: []}]}));
+  const out = run(dir);
+  assert.match(out, /framework\s+capagent/u);
+  assert.match(out, /model_provider\s+anthropic/u);
+  assert.match(out, /model\s+claude-sonnet-5-5/u);
+  assert.match(out, /reasoning\s+effort=low/u);
+  assert.doesNotMatch(out, /sk-ant-api03/u);
+});

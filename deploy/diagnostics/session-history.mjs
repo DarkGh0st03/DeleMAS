@@ -10,7 +10,8 @@
  * approvals, receipts, audit trails) is opened.
  *
  * Printed per session, where recorded: id, date, mode, outcome, repository
- * and base revision, requirement (shortened), model ids, signed permission
+ * and base revision, requirement (shortened), delegation framework, model
+ * provider / model / reasoning setting (Phase 4 sessions), model ids, signed permission
  * count, the Tasks the Orchestrator assigned (role and operations), Gateway
  * decisions, published write-sets, write_files calls, run_tests results,
  * Draft PR, error, and update Tasks that ended without any write (a possible
@@ -36,7 +37,7 @@ const limitAt = args.indexOf("--limit");
 const limit = limitAt >= 0 ? Number(args[limitAt + 1]) : Infinity;
 
 // Defensive redaction for free text (requirements, errors, previews).
-const SECRET = /AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[0-9A-Za-z]{20,}|eyJ[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]+|-----BEGIN [A-Z ]+-----/gu;
+const SECRET = /AIza[0-9A-Za-z_-]{20,}|sk-ant-[0-9A-Za-z_-]{8,}|gh[pousr]_[0-9A-Za-z]{20,}|eyJ[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]+|-----BEGIN [A-Z ]+-----/gu;
 const clean = (v, n = 160) => v === undefined || v === null || v === "" ? "-"
   : String(v).replace(SECRET, "[redacted]").replace(/\s+/gu, " ").trim().slice(0, n);
 const arr = v => Array.isArray(v) ? v : [];
@@ -82,6 +83,10 @@ function summarize(s) {
     id: s.id ?? "-", created_at: s.created_at ?? "-", mode: s.mode ?? "-", outcome: s.phase ?? "-",
     repository: s.repository ? `${s.repository.owner ?? "?"}/${s.repository.name ?? "?"}` : "-",
     base_sha: (s.base_sha ?? "-").slice(0, 12), requirement: clean(s.requirement),
+    framework: s.delegation_mechanism ?? (s.id ? "delemas" : "-"),
+    model_provider: s.model_config?.provider ?? (s.mode === "gemini" ? "gemini" : "-"),
+    model: s.model_config?.model ?? "-",
+    reasoning: s.model_config ? `${s.model_config.reasoning?.parameter}=${s.model_config.reasoning?.value}` : "-",
     models: [...new Set(calls.map(c => c?.model).filter(Boolean))].join(" ") || (calls.length ? "-" : "not recorded"),
     signed_permissions: signed ?? "-",
     tasks: tasks.map(t => `${t.role}[${t.ops || "?"}]`).join("; ") || "-",

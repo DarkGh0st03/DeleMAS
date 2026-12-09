@@ -11,7 +11,7 @@ const el = (tag, className, text) => {
   return node;
 };
 
-let me = {username: null, gemini: false};
+let me = {username: null, gemini: false, models: null};
 let selectedRepo = null;          // {repository, policy, policy_source}
 let currentSession = null;        // id shown in the session view
 let sessionData = null;
@@ -53,8 +53,9 @@ function showLogin() {
   $("login-view").hidden = false; $("app-view").hidden = true;
   for (const d of document.querySelectorAll("dialog[open]")) d.close();
 }
-async function showApp(username, gemini) {
-  me = {username, gemini: !!gemini};
+async function showApp(username, gemini, models) {
+  me = {username, gemini: !!gemini, models: models ?? null};
+  renderModelSelect();
   $("login-view").hidden = true; $("app-view").hidden = false;
   $("whoami").textContent = username;
   $("avatar").textContent = (username || "?").slice(0, 1).toUpperCase();
@@ -72,7 +73,7 @@ $("login-form").addEventListener("submit", async (event) => {
       {username: form.get("username"), password: form.get("password")});
     event.target.reset(); message("login-error", "");
     const who = await api("GET", "/api/me");
-    await showApp(data.username, who.gemini_available);
+    await showApp(data.username, who.gemini_available, who.models);
   } catch (error) { message("login-error", error.message, "error"); }
 });
 $("logout").addEventListener("click", async () => {
@@ -374,7 +375,9 @@ async function loadSessionList() {
     const li = el("li");
     li.appendChild(el("span", "s-dot " + phaseClass(s.phase)));
     li.appendChild(el("span", "s-text", s.requirement));
-    li.appendChild(el("span", "s-meta", s.repository.name + " · " + frameworkName(s) + " · " + (PHASES[s.phase] || s.phase) + " · " +
+    li.appendChild(el("span", "s-meta", s.repository.name + " · " + frameworkName(s) + " · " +
+      (s.model_config ? (PROVIDERS[s.model_config.provider] || s.model_config.provider) + " " + s.model_config.model
+        : s.mode === "scripted" ? "simulated" : "Gemini") + " · " + (PHASES[s.phase] || s.phase) + " · " +
       s.created_at.replace("T", " ").slice(5, 16) + (s.pull_request ? " · PR #" + s.pull_request.number : "")));
     li.title = s.requirement;
     li.addEventListener("click", () => { location.hash = "#/session/" + s.id; });
@@ -386,10 +389,71 @@ async function loadSessionList() {
 }
 
 // ---------- composer ----------
-// Sessions use Gemini. Sending the prompt is the Engineer's explicit start of
-// a paid session, bounded by the per-session call and token limits. (The free
-// simulated modes exist only for automated tests and the offline sandbox.)
-const sessionMode = () => pref("devMode") || "gemini";
+// Sessions use a real model (Gemini or Claude) chosen below. Sending the
+// prompt is the Engineer's explicit start of a paid session, bounded by the
+// per-session call and token limits. (The free simulated modes exist only for
+// automated tests and the offline sandbox.)
+const sessionMode = () => pref("devMode") || "live";
+const isLive = mode => mode === "live" || mode === "gemini";
+// Provider and model of the next session, from the server's trusted catalog
+// (no keys: only whether each provider is configured). The server validates
+// the choice and keeps it fixed for the whole session.
+const PROVIDERS = {gemini: "Gemini", anthropic: "Claude"};
+const REASONING_LABELS = {thinking_level: "thinking", effort: "effort"};
+function renderModelSelect() {
+  const select = $("model-select"), catalog = me.models;
+  select.replaceChildren();
+  if (!catalog) { $("model-select-box").hidden = true; return; }
+  $("model-select-box").hidden = false;
+  const saved = pref("model");
+  for (const provider of catalog.providers) {
+    const group = document.createElement("optgroup");
+    group.label = provider.display_name + (provider.available ? "" : " (key not configured)");
+    for (const m of catalog.models.filter(x => x.provider === provider.id)) {
+      const option = el("option", "", m.display_name + (m.status === "validated" ? "" : " · offline-validated"));
+      option.value = m.provider + "/" + m.id;
+      option.disabled = !provider.available;
+      group.appendChild(option);
+    }
+    select.appendChild(group);
+  }
+  const options = [...select.options];
+  const fallback = catalog.default.provider + "/" + catalog.default.model;
+  const pick = options.find(o => o.value === saved && !o.disabled) ?? options.find(o => o.value === fallback && !o.disabled)
+    ?? options.find(o => !o.disabled) ?? options.find(o => o.value === fallback);
+  if (pick) select.value = pick.value;
+  renderReasoningSelect();
+}
+const selectedModelEntry = () => {
+  const [provider, id] = ($("model-select").value || "").split("/");
+  return me.models?.models.find(m => m.provider === provider && m.id === id) ?? null;
+};
+const providerAvailable = provider => !!me.models?.providers.find(p => p.id === provider)?.available;
+function renderReasoningSelect() {
+  const select = $("reasoning-select"), m = selectedModelEntry();
+  select.replaceChildren();
+  if (!m) { select.disabled = true; return; }
+  for (const value of m.reasoning.values) {
+    const option = el("option", "", (REASONING_LABELS[m.reasoning.parameter] || m.reasoning.parameter) + " " + value +
+      (value === m.reasoning.default ? " (default)" : ""));
+    option.value = value; select.appendChild(option);
+  }
+  select.value = m.reasoning.default;
+  select.disabled = m.reasoning.values.length < 2;
+}
+$("model-select").addEventListener("change", () => {
+  store.set("delemas.model", $("model-select").value); renderReasoningSelect(); updateComposerAvailability();
+});
+const selectedModel = () => {
+  const m = selectedModelEntry();
+  return m ? {provider: m.provider, model: m.id, reasoning: $("reasoning-select").value || m.reasoning.default} : null;
+};
+const modelName = s => {
+  const c = s?.model_config;
+  if (c) return (PROVIDERS[c.provider] || c.provider) + " · " + c.model + " · " +
+    (REASONING_LABELS[c.reasoning.parameter] || c.reasoning.parameter) + " " + c.reasoning.value;
+  return s?.mode === "scripted" ? "no model (simulated)" : "Gemini · gemini-3.8-flash (earlier session)";
+};
 // Delegation framework of the next session (DeleMAS by default). The server
 // validates it and keeps it fixed for the whole session.
 const FRAMEWORKS = {delemas: "DeleMAS", capagent: "CapAgent"};
@@ -410,17 +474,26 @@ async function updateFrameworkAvailability() {
     if (!ok && capagent.checked) document.querySelector('#framework-select input[value="delemas"]').checked = true;
   } catch { /* keep the current state; the server validates the choice */ }
 }
+function composerReady() {
+  if (!isLive(sessionMode())) return true;
+  const m = selectedModelEntry();
+  return !!m && providerAvailable(m.provider);
+}
 function updateComposerAvailability() {
-  const ready = me.gemini || sessionMode() !== "gemini";
   const hint = $("composer-hint");
-  if (ready) {
+  const m = selectedModelEntry();
+  if (composerReady()) {
     hint.replaceChildren("Press ", el("kbd", "", "Ctrl"), " + ", el("kbd", "", "Enter"), " to start");
-  } else hint.textContent = "Gemini is not configured: set GEMINI_API_KEY in the .env file";
+  } else if (!m) hint.textContent = "No model is available: set a provider key in the .env file";
+  else {
+    const p = me.models.providers.find(x => x.id === m.provider);
+    hint.textContent = (PROVIDERS[m.provider] || m.provider) + " is not configured: set " + p.credential_env + " in the .env file";
+  }
   updateSend();
 }
 function updateSend() {
   const text = $("prompt").value.trim();
-  $("send").disabled = !selectedRepo || text.length < 10 || !(me.gemini || sessionMode() !== "gemini");
+  $("send").disabled = !selectedRepo || text.length < 10 || !composerReady();
 }
 $("prompt").addEventListener("input", () => {
   const t = $("prompt"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 260) + "px";
@@ -439,8 +512,10 @@ $("composer").addEventListener("submit", async (event) => {
   try {
     const {request} = await api("POST", "/api/requests",
       {repository: selectedRepo.repository.name, requirement: $("prompt").value});
+    const mode = sessionMode();
     const {session} = await api("POST", "/api/requests/" + request.id + "/planning",
-      {mode: sessionMode(), gemini_consent: true, delegation_mechanism: selectedFramework()});
+      {mode, delegation_mechanism: selectedFramework(),
+       ...(isLive(mode) ? {cost_consent: true, model: selectedModel()} : {})});
     $("prompt").value = ""; message("composer-msg", "");
     location.hash = "#/session/" + session.id;
   } catch (error) { message("composer-msg", error.message, "error"); updateSend(); }
@@ -674,7 +749,7 @@ $("policy-reset").addEventListener("click", async () => {
 // =====================================================================
 // Session view: live activity, steps, approval pop-up, Draft PR
 // =====================================================================
-const MODES = {gemini: "Gemini",
+const MODES = {live: "Real model", gemini: "Real model",
   scripted: "Simulated (no AI)"};
 const STEPS = ["Planning", "Approval", "Execution", "Tests", "Draft PR"];
 
@@ -721,6 +796,8 @@ function renderHeader(s) {
   meta.appendChild(el("code", "", s.work_branch));
   meta.append(" · " + (MODES[s.mode] || s.mode) + " · ");
   meta.appendChild(el("span", "pill framework", frameworkName(s)));
+  meta.append(" ");
+  meta.appendChild(el("span", "pill model", modelName(s)));
   meta.append(" · " + s.id);
   $("sv-gateway-note").textContent = isCapAgent(s)
     ? "(CapAgent verification of the capability request + OPA)" : "(Rust verification of the VP + OPA)";
@@ -854,6 +931,7 @@ function renderStats(s) {
   stat(dl, "Allowed", allowed, "ok");
   stat(dl, "Denied", denied, denied ? "fail" : "");
   stat(dl, "Framework", frameworkName(s) + (s.delegation_mechanism_revision ? " " + s.delegation_mechanism_revision.slice(0, 7) : ""));
+  stat(dl, "Model", modelName(s));
   stat(dl, "Signed permissions", s.approval ? s.approval.permission_count + "/" + s.proposal.permissions.length : "—");
   stat(dl, "Duration", minutes + " min");
   if (calls.length) { stat(dl, "AI calls", calls.length); stat(dl, "Tokens", tokens.toLocaleString("en-US")); }
@@ -906,9 +984,11 @@ const PHASE_LABELS = {"planning": "Orchestrator Planning", "adaptive-execution":
 function renderGemini(s) {
   const calls = s.model_calls ?? [];
   $("sv-gemini-box").hidden = !calls.length;
+  $("sv-model-note").textContent = "(" + modelName(s) + "; diagnostics only: no prompts, no keys)";
   appendRows($("sv-gemini"), calls, c => {
     const tr = el("tr");
     tr.appendChild(el("td", "", time(c.at))); tr.appendChild(el("td", "", PHASE_LABELS[c.phase] || c.phase));
+    tr.appendChild(el("td", "", c.model || ""));
     tr.appendChild(el("td", c.ok ? "allow" : "deny", c.ok ? "ok" : (c.layer === "budget" ? "discarded (limit)" : "error")));
     tr.appendChild(el("td", "", (c.ms / 1000).toFixed(1) + " s"));
     tr.appendChild(el("td", "", c.total_tokens != null ? c.input_tokens + " + " + c.output_tokens + " = " + c.total_tokens : "—"));
@@ -1097,6 +1177,7 @@ function openReview(s) {
   $("rv-repo").textContent = s.repository.owner + "/" + s.repository.name;
   $("rv-branch").textContent = s.work_branch;
   $("rv-framework").textContent = frameworkName(s);
+  $("rv-model").textContent = modelName(s);
   const frameworkNote = isCapAgent(s)
     ? "CapAgent session: the approved permissions become CapAgent capabilities derived from the provider root (bearer capabilities, verified by recomputing the chain). The approval itself is the same Ed25519 signature as in DeleMAS sessions."
     : "";
@@ -1176,6 +1257,6 @@ $("rv-reject").addEventListener("click", async () => {
 (async () => {
   try {
     const who = await api("GET", "/api/me");
-    if (who.username) await showApp(who.username, who.gemini_available); else showLogin();
+    if (who.username) await showApp(who.username, who.gemini_available, who.models); else showLogin();
   } catch { showLogin(); }
 })();

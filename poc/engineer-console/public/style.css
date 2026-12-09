@@ -274,6 +274,11 @@ tr.selected .pill.brand { background: var(--violet); border-color: var(--violet)
 .framework-select .segmented span { padding: 3px 10px; font-size: .8rem; }
 .pill.framework { background: var(--violet-tint); color: var(--violet-ink); font-family: var(--sans); font-size: .78rem; }
 @media (max-width: 640px) { .framework-select { margin-left: 0; } }
+/* model selector (composer) and its display; same visual language as the framework selector */
+.model-select { margin-left: 0; }
+.model-select select { width: auto; padding: 3px 8px; font-size: .8rem; border-radius: var(--r-sm); }
+.model-select select:disabled { opacity: .5; cursor: not-allowed; }
+.pill.model { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); font-family: var(--sans); font-size: .78rem; }
 .consent { display: inline-flex; align-items: center; gap: 8px; font-size: .84rem; color: var(--warn);
   background: var(--warn-bg); border-radius: var(--r); padding: 5px 10px; }
 .consent input { width: auto; }
