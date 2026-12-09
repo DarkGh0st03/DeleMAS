@@ -86,6 +86,9 @@ function isWorkBranch(branch:unknown,base:string):branch is string{
     !branch.includes("..")&&!branch.includes("//")&&
     !isReservedStagingBranch(branch);
 }
+/** Page size of non-recursive tree listings (Gitea's default cap) and the
+ * largest single directory a write-set mode check reads (50 000 entries). */
+const TREE_LISTING_PAGE_SIZE=1000,TREE_LISTING_MAX_PAGES=50;
 function safePath(path:unknown):path is string{
   return typeof path==="string"&&!!path&&path.length<=512&&!path.startsWith("/")&&
     !path.split("/").some(x=>!x||x==="."||x===".."||x.includes("%")||x.includes("\\"));
@@ -1073,21 +1076,60 @@ export class GiteaClient {
         return {filename:requiredString(o.filename,"filename"),status:requiredString(o.status,"status")};})};
   }
 
-  /** Git mode and type of exact paths in a commit tree (recursive, untruncated). */
+  /**
+   * Git mode and type of exact paths in a commit tree. Walks only the
+   * directories on each path (non-recursive listings, every page, each
+   * directory read once), so the cost depends on the written paths and not
+   * on the repository size: Gitea caps tree pages (1000 entries by
+   * default), and a single recursive listing is truncated, hence refused, on
+   * larger repositories. Missing paths are absent from the result. Fails
+   * closed on malformed listings or on a directory beyond the page bound.
+   */
   async getTreeModes(commitSha:string,paths:readonly string[]):Promise<Map<string,{mode:string;type:string}>>{
     if(!/^[a-f0-9]{40}$/u.test(commitSha)||!paths.every(safePath))
       throw new ProviderConflictError("Untrusted tree request");
-    const t=object(await this.#json(this.#repoApi("/git/trees/"+commitSha+
-      "?recursive=true&per_page=10000")),"Gitea tree");
-    if(t.truncated===true||!Array.isArray(t.tree))
-      throw new ProviderUnavailableError("Gitea tree is truncated or malformed");
-    const wanted=new Set(paths),out=new Map<string,{mode:string;type:string}>();
-    for(const e of t.tree){
-      const o=object(e,"tree entry");
-      const path=requiredString(o.path,"tree path");
-      if(wanted.has(path))out.set(path,{mode:requiredString(o.mode,"tree mode"),type:requiredString(o.type,"tree type")});
+    const listings=new Map<string,Promise<Map<string,{mode:string;type:string;sha:string}>>>();
+    const listing=(treeSha:string)=>{
+      let pending=listings.get(treeSha);
+      if(!pending){pending=this.#treeListing(treeSha);listings.set(treeSha,pending);}
+      return pending;
+    };
+    const out=new Map<string,{mode:string;type:string}>();
+    for(const path of paths){
+      const segments=path.split("/");
+      let tree=commitSha,found=true;
+      for(const dir of segments.slice(0,-1)){
+        const entry=(await listing(tree)).get(dir);
+        if(!entry||entry.type!=="tree"){found=false;break;}
+        tree=entry.sha;
+      }
+      if(!found)continue;
+      const entry=(await listing(tree)).get(segments.at(-1)!);
+      if(entry)out.set(path,{mode:entry.mode,type:entry.type});
     }
     return out;
+  }
+
+  /** Entries of ONE tree (non-recursive), all pages. */
+  async #treeListing(treeSha:string):Promise<Map<string,{mode:string;type:string;sha:string}>>{
+    const entries=new Map<string,{mode:string;type:string;sha:string}>();
+    for(let page=1;;page++){
+      if(page>TREE_LISTING_MAX_PAGES)
+        throw new ProviderUnavailableError("Gitea tree directory exceeds the listing bound");
+      const t=object(await this.#json(this.#repoApi("/git/trees/"+treeSha+
+        "?per_page="+TREE_LISTING_PAGE_SIZE+"&page="+page)),"Gitea tree");
+      if(!Array.isArray(t.tree)||typeof t.truncated!=="boolean")
+        throw new ProviderUnavailableError("Gitea tree is malformed");
+      for(const e of t.tree){
+        const o=object(e,"tree entry");
+        const name=requiredString(o.path,"tree path"),sha=requiredString(o.sha,"tree sha");
+        if(name.includes("/")||!/^[a-f0-9]{40}$/u.test(sha))
+          throw new ProviderUnavailableError("Gitea tree entry is malformed");
+        entries.set(name,{mode:requiredString(o.mode,"tree mode"),type:requiredString(o.type,"tree type"),sha});
+      }
+      if(!t.truncated)return entries;
+      if(t.tree.length===0)throw new ProviderUnavailableError("Gitea tree pagination did not advance");
+    }
   }
 
   /**
