@@ -120,7 +120,7 @@ export class ExperimentCollector {
     const s = this.#sessions.get(id);
     this.#sessions.delete(id);
     if (!s) return {events: [], dropped_events: 0, ambiguous_events: 0, collected: false};
-    return {events: s.events, dropped_events: s.dropped, ambiguous_events: s.ambiguous, collected: true};
+    return {events: s.events, dropped_events: s.dropped, ambiguous_events: s.ambiguous, collected: this.#installed};
   }
 
   isCollecting(id) { return this.#sessions.has(id); }

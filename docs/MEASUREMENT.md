@@ -122,12 +122,12 @@ not observed are `null` (exported as an empty CSV cell), never zero.
 | input / output / cache / reasoning tokens | as reported by the provider per attempt | provider tokens | — |
 | `estimated_cost_usd` | section 8 | USD (estimate) | — |
 | `approved_permissions` | permissions in the signed approval | permissions | — |
-| `exercised_permissions` | distinct (tool, resource) pairs allowed by the Gateway | permissions | — |
+| `exercised_permissions` | distinct (tool, resource) pairs allowed by the Gateway during execution (Planning reads run under the preliminary Root and are excluded) | permissions | — |
 | `gateway_decisions`, `gateway_denied` | Gateway decisions in the session | decisions | — |
 | `verification_ms_median`, `opa_ms_median` | per-session median of Gateway fields | ms | monotonic (Gateway) |
 | `tasks`, `repair_tasks` | assigned Tasks; Tasks assigned after the first Runner FAIL | Tasks | — |
 | `recovery_attempts` | Runner runs that follow a failed run | Runner runs | — |
-| `children_issued`, `presentations_created` | from IPC records, counted once | credentials, presentations | — |
+| `children_issued`, `presentations_created` | each operation once: MCP worker calls, plus owner wallet IPC operations not enclosed in time by an MCP call of the same operation | credentials, presentations | — |
 | timing events | raw records with their own units (`ms`, `us`, `round_trip_ms`) | as recorded | monotonic within a process |
 
 **Credentials and authorization counts.** A CapAgent bundle is not one
@@ -221,6 +221,16 @@ requirement, how many sessions each mechanism has (the configuration digest
 excludes the mechanism, so equal digests mean the same configuration). Warnings
 for synthetic data and for groups with fewer than 5 sessions. No significance
 test is computed.
+
+Outcome classes (`delemas-outcome/v1`): `completed_draft_pr`,
+`completed_without_draft_pr`, `in_progress`, `planning_failure`,
+`model_failure`, `provider_failure`, `authorization_refusal`,
+`infrastructure_failure`, `budget_exhaustion`, `credential_expiry`,
+`recovery_exhaustion` (a final verified Runner FAIL after repair attempts),
+`runner_failure` (a single verified FAIL without repair), `user_rejected_proposal`,
+`user_interruption`, `console_restart`, `other`. Each class carries the evidence
+that selected it. A Draft PR or a Runner PASS is a workflow outcome, not
+acceptance, which is recorded separately.
 
 Outcome groups: `completed_draft_pr`, `not_completed`, and, for sessions
 labelled `expected_outcome: negative`, `expected_negative` or

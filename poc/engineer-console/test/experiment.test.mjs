@@ -126,6 +126,7 @@ test("collector: allowlisted events only, sanitised, attributed to the single li
   assert.equal(one.ambiguous_events, 1, "a line seen while two sessions were live is not attributed");
   assert.equal(two.events.length, 0);
   assert.equal(c.end("s-3").collected, false);
+  assert.equal(one.collected, false, "streams not hooked (timing off): nothing was collected, whatever was observed");
 });
 
 test("collector stream hook passes output through unchanged", () => {
@@ -198,6 +199,13 @@ test("metrics: durations by clock, attempts vs logical calls, synthetic usage ne
   assert.equal(sum.authorization.denied, 1);
   assert.equal(sum.authorization.exercised_permissions_distinct, 1, "the Planning read (preliminary Root) is not an exercised approved permission");
   assert.equal(sum.authorization.planning_decisions, 1);
+  // Timing off: no phase tag on the Planning decision; the approval time still identifies it.
+  const untagged = fixture({gateway_decisions: s.gateway_decisions.map(({phase, ...d}) => d)});
+  const sumOff = summarizeSession(untagged, {events: [], collected: false});
+  assert.equal(sumOff.authorization.planning_decisions, 1);
+  assert.equal(sumOff.authorization.exercised_permissions_distinct, 1);
+  assert.equal(sumOff.completeness.timing_events, false);
+  assert.equal(sumOff.credentials.children_issued, null, "nothing collected: unknown, not zero");
   assert.equal(sum.authorization.verification_ms.count, 2);
   assert.equal(sum.authorization.revalidations, 1);
   assert.equal(sum.credentials.children_issued, 2, "an MCP call and the IPC line it encloses are one operation; a lone MCP call counts");

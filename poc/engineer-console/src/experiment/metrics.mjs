@@ -102,7 +102,7 @@ function modelSummary(session, rows) {
 /** Level 2 Gateway decision observations (timings inclusive as recorded by the Gateway). */
 export function authorizationRows(session) {
   return (session.gateway_decisions ?? []).map((d, i) => ({
-    index: i, at: d.at ?? null, phase: d.phase === "planning" ? "planning" : "execution", agent: d.agent ?? null,
+    index: i, at: d.at ?? null, phase: isPlanningDecision(session, d) ? "planning" : "execution", agent: d.agent ?? null,
     tool: d.tool ?? null, decision: d.decision ?? null, reason: d.reason ?? null,
     composite: !!d.composite, permission_count: d.permission_count ?? null,
     verification_ms: d.verification_ms ?? null, opa_ms: d.opa_ms ?? null,
@@ -114,11 +114,22 @@ export function authorizationRows(session) {
   }));
 }
 
+/**
+ * A Planning decision runs under the preliminary Root, before the Engineer's approval. The explicit `phase`
+ * tag exists only with timing enabled, so the approval time decides otherwise (independent of instrumentation).
+ */
+export function isPlanningDecision(session, d) {
+  if (d.phase === "planning") return true;
+  const approvedAt = session.approval?.at;
+  if (!approvedAt) return true;
+  return typeof d.at === "string" && d.at < approvedAt;
+}
+
 function authorizationSummary(session, rows) {
   const allowed = rows.filter(r => r.decision === "allow"), denied = rows.filter(r => r.decision && r.decision !== "allow");
   // Execution only: Planning reads run under the preliminary Root, outside the approved set.
   const exercised = new Set((session.gateway_decisions ?? []).filter(d => d.decision === "allow" && d.resource &&
-    d.phase !== "planning").map(d => d.tool + " " + d.resource));
+    !isPlanningDecision(session, d)).map(d => d.tool + " " + d.resource));
   const byTool = {};
   for (const r of rows) byTool[r.tool] = (byTool[r.tool] ?? 0) + 1;
   return {
