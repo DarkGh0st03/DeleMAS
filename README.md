@@ -365,6 +365,13 @@ More detail and troubleshooting are in [`docs/LOCAL_SETUP.md`](docs/LOCAL_SETUP.
      Draft-only pull requests.
    - The test profile sets the Docker image and the test commands. A
      repository may supply its own profile in `.github/test-profile.json`.
+   - The test sources (where the Test agent may write tests) are edited in
+     the same dialog. Version-1 profiles use JavaScript/TypeScript suffixes;
+     version 2, on this branch, adds structured naming conventions for
+     Python, Java, Kotlin, Go and Rust integration tests, with a preview of
+     the matching files. Moving to version 2 is an explicit edit and requires
+     a new approval. See
+     [`docs/APPROVAL_AND_TEST_PROFILES.md`](docs/APPROVAL_AND_TEST_PROFILES.md).
 3. **Choose the delegation framework** in the composer: **DeleMAS**
    (default) or **CapAgent**. The choice is made before Planning, is fixed for
    the whole session and is shown in the session list, the session page, the
@@ -375,7 +382,12 @@ More detail and troubleshooting are in [`docs/LOCAL_SETUP.md`](docs/LOCAL_SETUP.
    - **Simulated (no AI)**, available with the scripted override, runs the
      same authorization, Gateway, policy, Runner and pull-request path with
      deterministic agents at no cost.
-5. **Review and sign the permissions.**
+5. **Review and sign the permissions.** On this branch the review shows the
+   proposal as a repository / branch / file tree with per-operation chips,
+   group selection, filtering and a summary of the exact authority to be
+   signed. It only changes how the proposal is shown: the signed grant is
+   exactly the selected proposed permissions, and a directory row never
+   creates a directory permission.
 6. **Follow the execution.** The session page shows the Tasks, every Gateway
    decision with its reason, the model calls and the test runs.
 7. **Review the Draft Pull Request** in Gitea at http://127.0.0.1:3000, with
@@ -400,6 +412,8 @@ the cause.
 | Document | Content |
 |---|---|
 | [`docs/CAPAGENT_INTEGRATION.md`](docs/CAPAGENT_INTEGRATION.md) | Comparison platform: CapAgent integration, mechanism selection, component classification, differences between the mechanisms |
+| [`docs/APPROVAL_AND_TEST_PROFILES.md`](docs/APPROVAL_AND_TEST_PROFILES.md) | Comparison platform: hierarchical permission approval, test-source profiles version 2, scalability changes and campaign recommendations |
+| [`docs/SCALABILITY_LIMITS.md`](docs/SCALABILITY_LIMITS.md) | Comparison platform: inventory of repository, requirement, time and token limits, per mechanism |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers, authorization path, configuration, security assumptions |
 | [`docs/DELEGATION_CREDENTIAL_MECHANISM.md`](docs/DELEGATION_CREDENTIAL_MECHANISM.md) | Credential representation, accumulator, issuer commitment, algorithms, revocation, security analysis |
 | [`docs/DELEGATION_DEPTH_POLICY.md`](docs/DELEGATION_DEPTH_POLICY.md) | Trusted delegation-depth policy |
@@ -436,9 +450,12 @@ approach:
 - The owner components and agent runtimes share one process.
 - The Runner and staging services use the host Docker socket.
 - Agents work on a local Gitea, and real sessions use Gemini only.
-- Repository size, per-Task permissions and session budgets are bounded.
-- Structured test feedback and test-file conventions target
-  JavaScript/TypeScript projects.
+- Repository size, per-Task permissions and session budgets are bounded
+  (inventory: [`docs/SCALABILITY_LIMITS.md`](docs/SCALABILITY_LIMITS.md)).
+- Structured test feedback targets JavaScript/TypeScript projects. On this
+  branch, test-file conventions also cover Python, Java, Kotlin, Go and Rust
+  integration tests (version-2 profiles); Rust unit tests inside source files
+  cannot be separated by path.
 
 **Evidence.** Evaluation used a small number of small JavaScript/TypeScript
 web repositories, mostly with deterministic scripted agents, plus a limited

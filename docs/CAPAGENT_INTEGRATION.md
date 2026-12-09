@@ -187,12 +187,13 @@ CapAgent tests; without it they are skipped.
 
 ## 7. Integration points for the next phases
 
-| Next phase | Where it plugs in | Current limit to revisit (not changed here) |
-|---|---|---|
-| Repository scale | Planning snapshot (`gitea.mjs` `repositoryTree`), discovery ledger, proposal and grant sizes | 4096 snapshot paths; 64 KiB per console file read; 256 permissions per signed grant; 128 permissions per presentation; 15 reads, 8 writes and 16 effects per Task; 24 Children per session; CapAgent: 15 exact resources per capability, 128 KiB wallet requests |
-| Hierarchical permission approval | review dialog (`openReview`) and `selectAuthorityOnlyGrant` | The approved set must stay the exact set of signed permissions; a directory node in the interface must not become a directory grant. The same dialog serves both mechanisms |
-| Multiple LLM providers | `createSessionGeminiModels`, session creation (`start`) | The model must be chosen before Planning and stored with the session, like the mechanism |
-| Experimental measurements | session record, `credential_lifecycle_timing` (now with `mechanism`), Gateway timing, model-call telemetry | Add provider, model, repository revision, configuration and approved permissions to one exported record per session |
+| Next phase | Status |
+|---|---|
+| Repository scale | Inventory in [`SCALABILITY_LIMITS.md`](SCALABILITY_LIMITS.md); write-set mode checks no longer depend on repository size; other limits retained, see [`APPROVAL_AND_TEST_PROFILES.md`](APPROVAL_AND_TEST_PROFILES.md) §3 |
+| Hierarchical permission approval | Implemented in the shared review dialog for both mechanisms; the approved set stays the exact set of signed permissions |
+| Test sources in other languages | Version-2 test-source profiles (Python, Java, Kotlin, Go, Rust integration tests) |
+| Multiple LLM providers | Not implemented. The model must be chosen before Planning and stored with the session, like the mechanism (`createSessionGeminiModels`, session creation in `start`) |
+| Experimental measurements | Not implemented. Session record, `credential_lifecycle_timing` (with `mechanism`), Gateway timing and model-call telemetry; add provider, model, repository revision, configuration, test-source profile version and approved permissions to one exported record per session |
 
 ## 8. Validation of this branch
 
