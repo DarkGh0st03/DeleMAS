@@ -216,13 +216,17 @@ Planning, review, Gateway, OPA, Gitea, Runner and chain services).
   across the three runs. The only difference is the final message of the
   revocation scenario described in section 6.
 - **Selection boundary.** An unknown framework is refused at Planning, and
-  a non-string value is rejected by the API. The execution refuses a live
-  context whose mechanism differs from the session record. A Gateway whose
+  a non-string value is rejected by the API. A CapAgent session approved
+  with an extra field naming DeleMAS stays a CapAgent session, and the
+  execution refuses a live context whose mechanism differs from the session
+  record. A Gateway whose
   verifier does not match its mechanism refuses to start. A CapAgent
   session never falls back to the DeleMAS wallets or verifier.
 - **Evidence confinement.** A DeleMAS presentation is rejected by the
   CapAgent verifier before it reaches the library, and each mechanism's
-  wallets are reached only through its own sockets.
+  wallets are reached only through its own sockets. A valid CapAgent
+  request is rejected by the DeleMAS Rust verifier and accepted by its own
+  CapAgent verifier.
 - **No capability material in records.** Session records, approvals,
   checkpoints and logs of CapAgent sessions contain no capability fields;
   the capabilities stay in the owner-private provider and wallet processes.
