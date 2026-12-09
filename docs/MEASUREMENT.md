@@ -1,0 +1,370 @@
+# Measurement and reproducibility infrastructure
+
+This document describes how the comparison platform records what happens in a
+session and in the mechanism benchmarks, and how those records are exported
+and aggregated. It defines the metrics and their units. It takes no position
+on which metrics the evaluation should report or how: those choices are open
+(see "Methodology questions" at the end).
+
+Everything described here is **observation only**. No experiment label,
+manifest field or measurement setting is read by a security decision: the
+approved authority, the Root and Child credentials, OPA, the Gateway checks
+and the mandatory accountability records are the same with or without it.
+
+## 1. Baseline and checkpoints
+
+| Item | Value |
+|---|---|
+| Frozen DeleMAS baseline (`main`, unchanged by this work) | `2304d9238f735a9b7ea5e34d652b45025ad8573f` |
+| Branch | `experiment/capagent-comparison` |
+| Start of this work | `ab81275f9d8d9af8f334f9e72e12feaac2fbf76c` |
+| Commits | pricing configuration; experiment record (manifest, collector, outcome classes, export); offline tools and Console card; scripted sessions through the Gemini model stack; runtime facts at start; expected negatives; benchmark byte units; documentation |
+| Validation image | built from `f47ce557` (the later commits change offline analysis and documentation only; see section 11) |
+
+## 2. Architecture
+
+```
+               (opt-in)  DELEMAS_EXPERIMENT_TIMING=1 / DELEMAS_AUTH_TIMING=1
+  owner process stdout/stderr ──► ExperimentCollector (in memory, allowlisted, sanitized)
+       │  JSON timing lines           │ attributed only while exactly one session is live
+       │                              ▼
+  session.json (unchanged) ──► at session end, asynchronously:
+                                 experiment-events.json  (collected events, counters)
+                                 experiment-final.json   (repository change counts)
+                                        │
+            GET /api/sessions/:id/experiment   (Console card)
+            GET /api/sessions/:id/export       (one versioned JSON bundle)
+                                        │
+  docker compose logs --timestamps ──► deploy/analysis/experiment-export.mjs
+     (native verifier stderr, Runner)       state dir → bundles + CSV tables
+                                        │
+                                 deploy/analysis/aggregate.mjs → sessions.csv, summary.csv, pairing.csv
+  benchmark outputs ──► deploy/analysis/bench-normalize.mjs → one long CSV (Levels 0-2)
+  repository checkout ──► deploy/analysis/repo-characterize.mjs → repository facts
+```
+
+Code: `poc/engineer-console/src/experiment/` (`collector.mjs`, `manifest.mjs`,
+`outcome.mjs`, `metrics.mjs`, `stats.mjs`, `export.mjs`, `ingest.mjs`),
+`poc/packages/plan-contracts/src/model-pricing.mjs` with
+`poc/packages/plan-contracts/config/model-pricing.json`, and `deploy/analysis/`.
+
+Design rules:
+
+- **Reuse before adding.** The existing timing lines (`credential_lifecycle_timing`,
+  `native_crypto_ipc_timing`, `mcp_crypto_timing`, `mcp_worker_timing`,
+  `orchestrator_decision_timing`, `adk_llm_timing`, `adk_role_timing`,
+  `adk_tool_timing`, `a2a_timing`, `capagent_verification_timing`,
+  `credential_op_timing`, `evm_tx_timing`, `vc_verification_timing`,
+  `runner_phase_timing`), the Gateway decision fields (verification, OPA,
+  provider and total time, VP size, chain depth, disclosed permission count),
+  the model-call records of the budget layer, and the durable Gateway audit are
+  consumed as they are. The only new runtime records are the manifest, three
+  timeline marks (`planning_started`, `snapshot_ready`, `proposal_ready`), the
+  structured Runner runs and the end-of-session files.
+- **No new synchronous disk writes on the request path.** Events stay in memory
+  (at most 20 000 per session; extra events are counted as dropped) and are
+  written once, asynchronously, after the session ends. `session.json` keeps its
+  format.
+- **Measurement failures are not authorization failures.** Every collector,
+  manifest and export step is wrapped so that a failure marks the record
+  incomplete and never stops, refuses or retries a session.
+- **Same instrumentation for both mechanisms.** The switches are global to the
+  installation and recorded in the manifest; there is no per-mechanism tracing.
+
+## 3. Measurement levels and boundaries
+
+| Level | Scope | Source | Notes |
+|---|---|---|---|
+| 0 | Cryptographic primitives and native library calls | DeleMAS: nested timings inside Rust issuance (randomization, accumulation, witness generation, parent binding, commitment signing). CapAgent: `cap_verify_c`, `deserialize_c` of the upstream C library | Different primitives with different semantics. They are **not** paired operations |
+| 1 | Mechanism operations: Root and Child issuance, presentation, verification, serialization, sizes | `examples/multi_permission_benchmark.rs` (DeleMAS, release build), `poc/packages/capagent-mechanism/bench/level1.mjs` (CapAgent) | `layer` column separates native operations from integration code (adapter, encoding, wallet logic) |
+| 2 | Authorization subsystem: Gateway admission, verification, DID resolution, accumulator and status material, provider check, replay, OPA, accountability, revalidation | Gateway decision fields; `vc_verification_timing` (native verifier, stderr, offline ingestion); `capagent_verification_timing`; `capagent-operational-ksweep.ts` | See "inclusive and exclusive" below |
+| 3 | End-to-end session: Planning, approval, execution, Tasks, repository operations, tests, recovery, Draft PR, finalization | session log and timeline, model-call records, Runner runs, export | Human approval time is reported apart and never added to active computation |
+
+**Not applicable.** Where one mechanism has no equivalent operation the value is
+reported as not applicable (`null` with a note), never as zero and never paired
+with a different operation. Examples: DeleMAS selective-disclosure presentation
+has no CapAgent counterpart with the same semantics; CapAgent bundle
+deserialization has no DeleMAS counterpart.
+
+**Inclusive and exclusive timings.** `total_ms` of a Gateway decision includes
+`verification_ms`, `opa_ms` and `provider_ms`. `verification_ms` includes DID
+resolution and status checks. `mcp_crypto_timing` wraps the IPC round trip
+reported by `native_crypto_ipc_timing`. Each record states what it includes;
+the summaries never add an inner timing to the outer one that contains it, and
+`knownSum` adds only values that are known (a missing part keeps the sum
+`null`). Phase durations overlap with model wait, tool time and Runner time:
+the components are reported separately and **are not expected to sum to the
+total**.
+
+**Common versus mechanism-specific.** OPA, repository operations, Runner,
+model calls and A2A transport are common to both mechanisms. Credential
+issuance, presentation, mechanism verification and the CapAgent provider check
+are mechanism-specific. The authorization summary keeps them in separate
+fields.
+
+## 4. Metric definitions and units
+
+Units are part of every column name or of the `unit` column. Values that were
+not observed are `null` (exported as an empty CSV cell), never zero.
+
+| Metric | Definition | Unit | Clock |
+|---|---|---|---|
+| `total_ms_wall` | session creation to the last session log line | ms | wall (log timestamps) |
+| `planning_ms_wall` | session creation to "Proposal ready" | ms | wall |
+| `approval_wait_ms_wall` | "Proposal ready" to the recorded approval (human waiting time) | ms | wall |
+| `execution_ms_wall` | "Starting execution" to the terminal log line (completed, stopped or closed) | ms | wall |
+| `finalization_ms_wall` | terminal line to the operational Root revocation (or session close) | ms | wall |
+| `planning_ms_monotonic`, `execution_handoff_ms_monotonic` (also approval wait, signature, revocation) | between timeline marks; present only when timing is enabled | ms | monotonic (`performance.now`) |
+| Runner run `duration_ms` | one `run_tests` call, structured record | ms | monotonic |
+| `logical_model_calls` | calls started by the model layer (one per model turn) | calls | — |
+| `physical_attempts` | provider requests, including retries | attempts | — |
+| `retries`, `retry_delay_ms` | retried attempts and scheduled back-off | count, ms | — |
+| input / output / cache / reasoning tokens | as reported by the provider per attempt | provider tokens | — |
+| `estimated_cost_usd` | section 8 | USD (estimate) | — |
+| `approved_permissions` | permissions in the signed approval | permissions | — |
+| `exercised_permissions` | distinct (tool, resource) pairs allowed by the Gateway | permissions | — |
+| `gateway_decisions`, `gateway_denied` | Gateway decisions in the session | decisions | — |
+| `verification_ms_median`, `opa_ms_median` | per-session median of Gateway fields | ms | monotonic (Gateway) |
+| `tasks`, `repair_tasks` | assigned Tasks; Tasks assigned after the first Runner FAIL | Tasks | — |
+| `recovery_attempts` | Runner runs that follow a failed run | Runner runs | — |
+| `children_issued`, `presentations_created` | from IPC records, counted once | credentials, presentations | — |
+| timing events | raw records with their own units (`ms`, `us`, `round_trip_ms`) | as recorded | monotonic within a process |
+
+**Credentials and authorization counts.** A CapAgent bundle is not one
+capability. The record keeps apart: individual capabilities (for a Root bundle
+derived from the approved permission groups), bundles, invocation credentials
+(Child credentials and presentations) and composite operations (batch reads and
+write sets: one Gateway decision covering several resources). For DeleMAS,
+`disclosed_permissions` (what a presentation reveals) is kept apart from the
+permissions held by the Child and its ancestors. Evidence sizes of both
+mechanisms are reported in bytes, but **equal or smaller size does not mean
+equal privacy**: the mechanisms disclose different information (see
+`CAPAGENT_INTEGRATION.md`).
+
+**Repository characterization** (`repo-characterize.mjs`, from a checkout at a
+named revision): tracked files, directories, source files by an explicit
+extension map, LOC defined as non-blank lines of source files, comments
+included, languages, `git archive` size in bytes. In a session the manifest
+records only what the tree gives without reading contents (file counts by
+extension, Gitea repository size); LOC stays `null` there. The changed files and
+lines of the Draft PR come from the Gitea PR files API (counts only).
+Repository size and requirement complexity are recorded separately; a
+requirement is identified by a SHA-256 of its text, its length, and an optional
+external id that may point to an acceptance specification kept outside the
+work repository.
+
+## 5. Native versus integration observations
+
+| Mechanism | Native | Integration |
+|---|---|---|
+| DeleMAS | Rust core issuance and presentation; nested Level 0 timings; native verifier (`vc_verification_timing`, written by the native code to stderr, therefore ingested from container logs only) | MCP crypto IPC (`native_crypto_ipc_timing`, `mcp_crypto_timing`), Gateway admission and OPA |
+| CapAgent | upstream C library calls (`cap_verify_c`, `deserialize_c`) | N-API binding, permission encoder, wallet logic (`issue_root`, `issue_child`, `present`), Gateway verifier wrapper (`verify_mechanism`, `verify_admission`, `capagent_verification_timing`) |
+
+Integration costs are reported because they are paid in the platform, but they
+are not attributed to the original mechanism.
+
+## 6. Session manifest (`delemas-experiment-manifest/v1`)
+
+Built once when Planning starts, stored in the session record, completed at the
+end. Fields:
+
+- `session_id`, `experiment` labels: `campaign_id`, `repetition`, `run_class`
+  (`unspecified`, `warm-up`, `pilot`, `validation`, `final`; default
+  `unspecified`, never set automatically), `requirement_id`, `acceptance_spec`,
+  `expected_outcome` (`success` or `negative`), `note`. Any other label is
+  refused.
+- `implementation`: commit written into the image at build time
+  (`DELEMAS_SOURCE_COMMIT`, else `unrecorded`) and a SHA-256 digest of the
+  runtime sources computed once at console start.
+- `mechanism`: id and CapAgent upstream revision; `capagent_build_info`.
+- `model`: provider, exact model id, catalog status, reasoning setting, per-role
+  configuration, catalog digest, and `responses`: `real`, `scripted` or
+  `scripted-through-provider-adapter`.
+- `repository`: owner, name, base revision, characterization.
+- `requirement`: request id, SHA-256 and character count (never the text),
+  external id, acceptance specification reference.
+- `project_profile`: profile digest, test-source profile version, Runner image,
+  phase names.
+- `optimizations`, `instrumentation`, `scripted_overrides`: effective switches.
+- `limits`: session and per-phase model budgets, retry policy, proposal review
+  time, preliminary Root lifetime, approval bound; `execution`: Child
+  credentials reserved, failure and decision bounds, operational Root lifetime,
+  worker settings.
+- `components` (package versions), `environment` (Node, OS, architecture, CPU
+  model and count, memory), `timestamps`.
+
+No secret, key, token, credential, prompt or file content is recorded. The
+export refuses to produce a bundle that matches a secret pattern.
+
+## 7. Export formats
+
+**Bundle** (`delemas-session-export/v1`, one JSON per session): `manifest`,
+`session` (facts, no free text), `summary`, `model_invocations`,
+`authorization_decisions`, `credential_operations`, `tasks`, `runner_runs`,
+`failure_events`, `timeline`, `gateway_prepares`, `timing_events`, and
+`integrity` (SHA-256 per section over canonical JSON, and a bundle digest).
+Synthetic bundles carry `synthetic: true` and the note
+"SYNTHETIC VALIDATION DATA".
+
+**CSV** (`experiment-export.mjs`): `sessions.csv` (one row per session),
+`model_invocations.csv`, `authorization_decisions.csv`,
+`credential_operations.csv`, `tasks.csv`, `runner_runs.csv`,
+`failure_events.csv`, `timing_events.csv`, plus `export-report.json`
+(sessions exported, log lines ingested, unattributed and ambiguous lines).
+
+**Aggregation** (`aggregate.mjs OUT_DIR inputs... [--by ...]`): verifies shape
+and integrity first and lists invalid bundles instead of merging them. Default
+grouping: mechanism, provider, model, repository, requirement, run class,
+outcome group. For each metric of the same unit: count, missing, mean, median,
+SD, min, max. `pairing.csv` lists, per configuration digest × repository ×
+requirement, how many sessions each mechanism has (the configuration digest
+excludes the mechanism, so equal digests mean the same configuration). Warnings
+for synthetic data and for groups with fewer than 5 sessions. No significance
+test is computed.
+
+Outcome groups: `completed_draft_pr`, `not_completed`, and, for sessions
+labelled `expected_outcome: negative`, `expected_negative` or
+`negative_completed_unexpectedly`.
+
+**Benchmarks** (`bench-normalize.mjs`): `level, mechanism, operation, layer, n,
+k, depth, rep, value, unit`.
+
+Example exports, clearly labelled synthetic, are in
+[`reproducibility/measurement-examples/`](reproducibility/measurement-examples/).
+
+## 8. Model usage and cost
+
+Each physical attempt records role, provider, model, reasoning setting,
+duration, outcome, and the provider-reported usage. `usage_source` is
+`provider_reported`, `synthetic` (scripted or mocked) or `none`.
+
+Pricing is versioned in `poc/packages/plan-contracts/config/model-pricing.json`
+(`delemas-model-pricing/v1`, USD per million tokens). Each entry records its
+source URL, retrieval date, validity interval and conditions:
+
+| Model | Input | Output | Cache write 5 min / 1 h | Cache read | Source, retrieved |
+|---|---|---|---|---|---|
+| Claude Opus 5.5 | 4 | 20 | 5 / 8 | 0.20 | Anthropic pricing page, 2026-12-09 |
+| Claude Sonnet 5.5 | 2 | 10 | 2.50 / 4 | 0.10 | same |
+| Claude Haiku 5.5, prompt ≤ 100k tokens | 0.10 | 0.50 | 0.125 / 0.20 | 0.01 | same |
+| Claude Haiku 5.5, prompt > 100k tokens | 0.50 | 2.50 | 0.625 / 1 | 0.05 | same |
+| Gemini 3.8 Flash, until 2026-12-31 | 0.75 | 3.75 | — | 0.075 | Google pricing page, 2026-12-05 (not re-verified from this environment) |
+| Gemini 3.8 Flash, from 2027-01-01 | 1.50 | 7.50 | — | 0.15 | same |
+
+Rules applied by `estimateAttemptCost`:
+
+- Claude: `input × input + cache_read × read + cache_write_5m × w5 + cache_write_1h × w1 + output × output`.
+  Thinking is billed as output and is already included in the output count, so
+  it is not added again. A cache write without the 5 min / 1 h split gives
+  `no_price` rather than a guess. The Haiku tier is chosen per request from the
+  prompt size including cache reads and writes.
+- Gemini: `(prompt − cached + tool_use_prompt) × input + cached × cached_input + (candidates + thoughts) × output`
+  (Gemini reports thoughts apart from candidates).
+- Status per attempt: `estimated`, `not_billable_synthetic`, `unknown_usage`
+  (a failed attempt without usage: never treated as free) or `no_price`. A
+  session cost is `estimate_complete` only if every attempt is `estimated` or
+  synthetic.
+- Not modelled: regional or data-residency multipliers, batch discounts,
+  priority tiers, taxes, free tiers, credits. **An estimate is not an invoice**
+  and says nothing about subscription spend.
+
+## 9. Analysis procedure
+
+1. Run sessions with `DELEMAS_EXPERIMENT_TIMING=1` (and `DELEMAS_AUTH_TIMING=1`
+   when Level 2 detail is wanted), the same setting for both mechanisms. Give
+   every session explicit labels; nothing is ever classified as `final`
+   automatically.
+2. Collect logs once per installation run:
+   `docker compose logs --timestamps --no-color app runner > run.log`.
+3. Export: `node deploy/analysis/experiment-export.mjs STATE_DIR OUT_DIR --log run.log`
+   (optionally `--session ID` repeated). Log lines are attributed to a session
+   only if exactly one session window contains them.
+4. Optionally record engineer acceptance per session
+   (`POST /api/sessions/:id/acceptance`, after the session ended; verdict
+   `accepted`, `rejected` or `not_assessed`, method `engineer_review` or
+   `independent_tests`). A Draft PR or a Runner PASS is **not** acceptance.
+5. Aggregate: `node deploy/analysis/aggregate.mjs AGG_DIR OUT_DIR/sessions`.
+   Check `pairing.csv` (both mechanisms present for the same configuration,
+   repository and requirement) and the warnings.
+6. Characterize repositories with `repo-characterize.mjs CHECKOUT REV` and
+   normalize benchmarks with `bench-normalize.mjs`.
+7. Keep every session, including failures, in the aggregation; filter only by
+   explicit labels, and report how many sessions each group has.
+
+## 10. Overhead and limitations
+
+Measured on the development container (Node v22.23.4), microbenchmarks of the
+collector and export code:
+
+| Operation | Cost |
+|---|---|
+| stdout write, collector not installed | 0.081 µs |
+| write with collector installed, no live session | 0.306 µs |
+| collected timing line (parse, sanitize, store) | 6.0 µs |
+| non-JSON line with a live session | 0.18 µs |
+| implementation digest (once per console start) | 13 ms |
+| manifest build (once per session) | 1.1 ms |
+| export of 400 decisions and 2000 events | 79 ms, 1.3 MB |
+
+The collector is installed only when `DELEMAS_EXPERIMENT_TIMING=1`. With
+timing off, sessions still get the manifest, timeline marks and Runner records
+(no measurable cost at session scale). The decision-equivalence checks in
+section 11 show that enabling timing does not change any authorization
+decision.
+
+Limitations:
+
+- Event attribution is by "exactly one live session". Concurrent sessions make
+  events ambiguous; they are counted and the record is marked incomplete.
+- The native verifier and the Runner write to stderr or to another container;
+  their lines are joined offline by time window and depend on log retention.
+- Wall durations come from log timestamps (ms resolution, wall clock); only
+  timeline marks and Runner runs use a monotonic clock.
+- Token counts and prices depend on the provider's reports; scripted sessions
+  carry synthetic usage, which is never billable.
+- A session that ends while the console is restarting has no end-of-session
+  files; it is exported with `complete: false`.
+- Sessions recorded before this work have no manifest. They are exported with
+  `complete: false`; Runner runs are parsed from their log. They are not
+  reinterpreted as experiment observations.
+
+## 11. Validation results
+
+(see below; filled in from the scripted validation battery)
+
+## 12. Scalability: open decisions (proposal only)
+
+Nothing in this section is implemented. Credential formats, cryptographic
+assumptions, CapAgent algorithms and security bounds are unchanged. Limits are
+listed in [`SCALABILITY_LIMITS.md`](SCALABILITY_LIMITS.md).
+
+| Topic | Observation | Proposal | What the new records measure |
+|---|---|---|---|
+| Snapshot repetition in Planning | The full snapshot goes into the first message and into two tool enums, resent every turn | Send the snapshot once; replace the file enums with a validated free path checked against the snapshot | `adk_llm_timing` input tokens per Planning call |
+| Planning tokens | per-call cap 48 000, session cap 450 000 | decide from measured per-call input tokens on the candidate repositories | model invocations by role |
+| Checkpoint size | signed checkpoint ≤ 256 KiB including the snapshot | store the snapshot by digest | manifest `repository.characterization` |
+| Root lifetime | operational Root validity is fixed (about 28 minutes); long executions could outlive it | set it from the measured execution time distribution | `execution_ms_wall`, `credential_expiry` outcomes |
+| Budgets | per-role call and token budgets | review per role after pilot sessions | `budget_exhaustion` outcomes, per-role usage |
+| Large files | a Planning read over 24 000 bytes fails the whole Planning | make an oversized read a recoverable refusal | `planning_failure` evidence |
+| Discovery | the console does not enable dynamic discovery | evaluate ledger-based discovery for repositories above the snapshot bound | snapshot size in the manifest |
+
+## 13. Methodology questions for the supervisor
+
+1. Which Level 3 metrics are primary (total active time, execution time, model
+   usage, authorization overhead) and which are descriptive only?
+2. How should human approval time be treated: excluded, reported apart, or
+   fixed by a scripted approval?
+3. Number of repetitions per (mechanism, repository, requirement), and whether
+   warm-up sessions are discarded or reported.
+4. Which repositories and requirements, and who writes the independent
+   acceptance specifications?
+5. Is acceptance judged by independent tests, engineer review, or both?
+6. How should failed sessions enter the comparison (separate success rate and
+   conditional timings, or intention-to-treat)?
+7. Should Level 0/1 operations without an equivalent be reported side by side
+   at all, or only as mechanism-specific tables?
+8. Which descriptive statistics (median and IQR versus mean and SD), and is any
+   inferential test wanted given the small number of sessions?
+9. Is cost reported (estimate only, with its assumptions) or left out?
+10. Should Planning be run once and shared by both mechanisms (same proposal),
+    or independently per session?

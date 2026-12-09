@@ -295,3 +295,12 @@ Legend
   it can be read in the snapshot but never granted.
 - **3 s Gitea timeout during execution.** Unchanged. The tree change above
   removes the one call whose cost grew with repository size.
+
+## Measuring the retained limits
+
+The experiment record now captures what these decisions need: per-call
+Planning input tokens, snapshot size, execution time against the operational
+Root lifetime, and the outcome classes `budget_exhaustion`,
+`credential_expiry` and `planning_failure`. The proposals that depend on those
+measurements are listed, not implemented, in
+[`MEASUREMENT.md`](MEASUREMENT.md) section 12.

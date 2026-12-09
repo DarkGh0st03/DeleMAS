@@ -12,6 +12,7 @@ These documents describe the implementation on `main`. The root
 | [`APPROVAL_AND_TEST_PROFILES.md`](APPROVAL_AND_TEST_PROFILES.md) | Comparison platform (this branch): hierarchical permission approval, test-source profiles version 2, scalability changes, campaign recommendations |
 | [`MODEL_PROVIDERS.md`](MODEL_PROVIDERS.md) | Comparison platform (this branch): model providers (Gemini, Claude), trusted catalog, per-session selection, credentials, budgets, retries, usage, comparability |
 | [`SCALABILITY_LIMITS.md`](SCALABILITY_LIMITS.md) | Comparison platform (this branch): inventory of limits by component and mechanism |
+| [`MEASUREMENT.md`](MEASUREMENT.md) | Comparison platform (this branch): measurement and reproducibility infrastructure: levels, manifest, metrics and units, export, aggregation, cost estimates, overhead, open methodology questions |
 | [`BATCH_READ_DESIGN.md`](BATCH_READ_DESIGN.md) | Read batches: one presentation for all the signed reads of a Task, and their invariants (Italian) |
 | [`WRITE_SET_DESIGN.md`](WRITE_SET_DESIGN.md) | Atomic write sets: one presentation and one publication for 2–8 writes, and their invariants (Italian) |
 

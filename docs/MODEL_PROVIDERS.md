@@ -32,7 +32,7 @@ model, change its settings or raise a budget.
 | Response shape | ADK `LlmResponse` (`content.parts` with `text` / `functionCall` / `thought`, `finishReason`, `usageMetadata`) | ADK's, filled by the Gemini SDK |
 | Budget | `apps/orchestrator/src/gemini-session-budget.mjs`: buffers the whole answer, requires `finishReason` `STOP` and a final valid `usageMetadata`, call/token/per-call limits, 180 s per call, STOP fence | works on the ADK shape only |
 | Retry | `engineer-console/src/provider-retry.mjs`: 503 `UNAVAILABLE` only, 2/4/8 s, 24 per session | error classification is Google-specific |
-| Usage and cost | `engineer-console/src/gemini-models.mjs` `usageRecord` (Gemini fields, Gemini rates) | yes |
+| Usage and cost | `engineer-console/src/gemini-models.mjs` `usageRecord` (Gemini fields; rates now read from the shared price configuration) | yes |
 | Preflight | `preflightGemini`: free `models.get` | yes |
 | Role settings | Planner LOW/12288/180 s; decision proposer 12000/LOW/180 s only for the validated model; workers 20/14/10 turns, 20480 tokens, LOW | output caps and times are generic; thinking level is Gemini-only |
 | Proposer timing | `originalAuthorityOnlyDecisionTimeouts`: 180/190 s only for the validated model, otherwise 25/30 s | keyed on the Gemini ID |
@@ -204,9 +204,13 @@ model, role and Task, reasoning setting, input, output, cached and (Gemini
 only) thinking tokens, the provider-specific usage fields, duration, outcome
 and finish reason; retry events carry the attempt number and the provider
 error category. A field the provider does not report is `null`, never 0.
-Cost is estimated only from rates that the trusted configuration attaches to
-the same provider and model; Claude has no configured rate in this phase, so
-its cost is `null`. Full measurement infrastructure is Phase 5.
+The session usage record keeps the cost field of the earlier phase (Gemini
+rates only). The experiment summary and export estimate the cost of every
+physical attempt, for both providers, from the versioned and sourced price
+configuration `plan-contracts/config/model-pricing.json`; an attempt without a
+configured price or without usage stays unestimated, never free. Definitions,
+prices, sources and what the estimate leaves out are in
+[`MEASUREMENT.md`](MEASUREMENT.md) section 8.
 
 ## 4. Supported models
 
@@ -300,7 +304,8 @@ full; the results above are from the rerun.
 - No real Claude call was made: the adapter is validated with mocked SDK
   responses only. Preserved-thinking behaviour against the real API, actual
   latency, and real token counts are unverified.
-- Claude cost is not estimated (no configured rate).
+- The Claude cost in the session usage record is still `null`; the experiment
+  export estimates it from the price configuration ([`MEASUREMENT.md`](MEASUREMENT.md)).
 - One non-streaming request per call: long answers are bounded by the
   existing 180 s per-call limit.
 - The Gemini model ID and limits were not re-verified against Google's

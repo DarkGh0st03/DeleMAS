@@ -424,6 +424,7 @@ the cause.
 | [`docs/APPROVAL_AND_TEST_PROFILES.md`](docs/APPROVAL_AND_TEST_PROFILES.md) | Comparison platform: hierarchical permission approval, test-source profiles version 2, scalability changes and campaign recommendations |
 | [`docs/MODEL_PROVIDERS.md`](docs/MODEL_PROVIDERS.md) | Comparison platform: model providers (Gemini, Claude), trusted model catalog, per-session model selection, credentials, budgets and retries, usage records, comparability |
 | [`docs/SCALABILITY_LIMITS.md`](docs/SCALABILITY_LIMITS.md) | Comparison platform: inventory of repository, requirement, time and token limits, per mechanism |
+| [`docs/MEASUREMENT.md`](docs/MEASUREMENT.md) | Comparison platform: measurement levels, session manifest, metric definitions and units, export and aggregation, cost estimates, overhead, methodology questions |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers, authorization path, configuration, security assumptions |
 | [`docs/DELEGATION_CREDENTIAL_MECHANISM.md`](docs/DELEGATION_CREDENTIAL_MECHANISM.md) | Credential representation, accumulator, issuer commitment, algorithms, revocation, security analysis |
 | [`docs/DELEGATION_DEPTH_POLICY.md`](docs/DELEGATION_DEPTH_POLICY.md) | Trusted delegation-depth policy |
