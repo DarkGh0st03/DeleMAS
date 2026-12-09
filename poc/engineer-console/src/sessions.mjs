@@ -23,6 +23,8 @@ import {ScriptedPlannerModel} from "./scripted-planner-model.mjs";
 import {preflightGemini, createSessionGeminiModels, GEMINI_WORKER_SETTINGS, VALIDATED_GEMINI_MODEL}
   from "./gemini-models.mjs";
 import {describeProviderFailure} from "./provider-retry.mjs";
+import {DEFAULT_DELEGATION_MECHANISM, assertDelegationMechanism}
+  from "../../packages/plan-contracts/src/delegation-mechanisms.mjs";
 
 const geminiModelName = () => process.env.GEMINI_MODEL || VALIDATED_GEMINI_MODEL;
 
@@ -41,6 +43,10 @@ const LIVE_PHASES = new Set(["planning", "awaiting_review", "approving", "execut
 const AUTHORITY = "gitea.local";
 const STATUS_LIST = "https://status.delemas.local/engineer/revocation";
 const isoSeconds = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/u, "Z");
+/** Delegation mechanism of a stored session; sessions created before the
+ * selector existed are DeleMAS sessions. */
+export const mechanismOf = session => session?.delegation_mechanism ?? DEFAULT_DELEGATION_MECHANISM;
+const verifierModeOf = mechanism => mechanism === "capagent" ? "capagent" : "core-rust";
 
 /**
  * Distinct free ports: every listener stays open until all ports are known,
@@ -362,6 +368,10 @@ export class EngineerSessions {
    * The console only assembles owner configuration and chooses the models.
    */
   async #runExecution(session, live) {
+    // The mechanism is bound to the live context created at Planning: the
+    // execution copy of the session must carry the same one.
+    if (live.mechanism !== mechanismOf(session))
+      throw Error("The delegation framework of this session cannot change after Planning");
     const local = readEnvFile(join(this.#config.configDir, "local.env"));
     const giteaEnv = readEnvFile(join(this.#config.configDir, "gitea.env"));
     const approvedIds = new Set(session.approval.permission_ids);
@@ -429,7 +439,7 @@ export class EngineerSessions {
         record.agent_staging_access = await ctx.attemptAgentStagingAccess(ctx.agent_role);
         if (probeMode === "revoke") {
           const t0 = Date.now();
-          await this.#core.credentials.revokeRoot(ctx.root_credential_id);
+          await this.#credentialsOf(session).revokeRoot(ctx.root_credential_id);
           record.revocation = {revoked_credential_id: ctx.root_credential_id, ms: Date.now() - t0,
             confirmed_at: new Date().toISOString()};
         }
@@ -455,6 +465,7 @@ export class EngineerSessions {
           [role, secret(role + ".token", local[`ADAPTER_CALLER_${role.toUpperCase()}`])])),
         workerPorts, rootIndex: session.operational_status_index, childIndices,
         projectProfile: session.project_profile,
+        ...(mechanismOf(session) !== "delemas" ? {delegationMechanism: mechanismOf(session)} : {}),
         baseBranch: session.base_branch ?? "main",
         // Paid runs may repair after up to two verified test failures (as in the
         // earlier real pilots); free runs stop at the first one.
@@ -774,10 +785,34 @@ export class EngineerSessions {
     this.#save(session);
   }
 
+  /** Engineer credential port of the session's mechanism (Root issuance and
+   * revocation). There is no fallback to the other mechanism. */
+  #credentialsOf(session) {
+    const mechanism = mechanismOf(session);
+    const port = mechanism === "capagent" ? this.#core.capagent?.credentials : this.#core.credentials;
+    if (!port) throw Error(`The ${mechanism === "capagent" ? "CapAgent" : "DeleMAS"} credential issuer is not ready`);
+    return port;
+  }
+
+  /** Verifier of the Planning Gateway of this session: the DeleMAS native
+   * verifier, or a CapAgent verifier built by the trusted owner. */
+  async #planningVerifier(session) {
+    if (mechanismOf(session) === "delemas") return this.#core.verifierInstance;
+    const {createMechanismVerifier} = await import("../../apps/gateway/src/trusted-verifier-registry.ts");
+    return createMechanismVerifier("capagent", () => { throw Error("unreachable"); });
+  }
+
   /** Start Planning for a saved requirement. Returns immediately. */
-  start({request, mode, geminiConsent, username, userRecord}) {
+  start({request, mode, geminiConsent, username, userRecord, delegationMechanism}) {
+    // Delegation mechanism of the session: chosen by the Engineer before
+    // Planning, validated here, persisted with the session and never changed.
+    const mechanism = delegationMechanism ?? DEFAULT_DELEGATION_MECHANISM;
+    try { assertDelegationMechanism(mechanism); }
+    catch { throw Error("Unknown delegation framework: choose DeleMAS or CapAgent"); }
     if (!this.#core.engineer?.ok || !this.#core.verifierInstance || !this.#core.credentials)
       throw Error("The Engineer Rust core or the Gateway verifier is not ready");
+    if (mechanism === "capagent" && !this.#core.capagent?.ok)
+      throw Error("CapAgent is not available in this installation: " + (this.#core.capagent?.detail ?? "not started"));
     if (!FREE_MODES.has(mode) && mode !== "gemini") throw Error("Invalid Planning mode");
     if (mode === "gemini") {
       if (!process.env.GEMINI_API_KEY) throw Error("GEMINI_API_KEY is not set in the .env file");
@@ -790,6 +825,8 @@ export class EngineerSessions {
     this.#owned.add(id);
     const session = {
       id, phase: "planning", mode, created_at: new Date().toISOString(), created_by: username,
+      delegation_mechanism: mechanism,
+      ...(mechanism === "capagent" ? {delegation_mechanism_revision: this.#core.capagent.revision} : {}),
       request_id: request.id, requirement: request.requirement,
       repository: request.repository, base_sha: request.base_sha,
       work_branch: "feature/" + id, log: [], gateway_decisions: [], proposal: null, error: null,
@@ -888,7 +925,7 @@ export class EngineerSessions {
     const gatewayConfig = {
       bind_host: "127.0.0.1", bind_port: 0,
       prepare: {audience: "cloud-access-gateway", request_ttl_ms: 120000, repository},
-      verifier_mode: "core-rust", opa_url: this.#config.opaUrl, opa_timeout_ms: 5000,
+      verifier_mode: verifierModeOf(mechanismOf(session)), opa_url: this.#config.opaUrl, opa_timeout_ms: 5000,
       provider_mode: "gitea", gitea_base_url: this.#config.giteaUrl,
       gitea_gateway_token: giteaEnv.GITEA_GATEWAY_TOKEN, gitea_timeout_ms: 30000
     };
@@ -924,11 +961,13 @@ export class EngineerSessions {
       this.#save(session);
     }};
     const runtime = new GatewayRuntime(gatewayConfig, {
-      verifier: this.#core.verifierInstance, planningRevisions: revisions, audit});
+      verifier: await this.#planningVerifier(session), planningRevisions: revisions, audit});
     const gatewayServer = createGatewayHttpServer(runtime);
     await new Promise(resolve => gatewayServer.listen(0, "127.0.0.1", resolve));
     const gatewayBaseUrl = `http://127.0.0.1:${gatewayServer.address().port}`;
-    this.#log(session, "Gateway started (Rust verification + OPA + Gitea)");
+    this.#log(session, mechanismOf(session) === "capagent"
+      ? "Gateway started (CapAgent verification + OPA + Gitea)"
+      : "Gateway started (Rust verification + OPA + Gitea)");
 
     // 4. Keys and durable stores of this session (private directories).
     const dirs = {};
@@ -1034,10 +1073,11 @@ export class EngineerSessions {
       baseBranch: session.base_branch,
       ...(projectEnv("BATCH_WRITES") !== "0" ? {batchWritesEnabled: true} : {}),
       trustedAgentRegistry,
-      credentials: this.#core.credentials,
+      credentials: this.#credentialsOf(session),
       planningRevisions: revisions,
       gateway: {gatewayBaseUrl, adapterToken: local.ADAPTER_CALLER_ORCHESTRATOR,
-        fetchFn: fetch, timeoutMs: 60000}
+        fetchFn: fetch, timeoutMs: 60000,
+        ...(mechanismOf(session) !== "delemas" ? {delegationMechanism: mechanismOf(session)} : {})}
     });
     } catch (error) {
       // The host retires its own preliminary Root on failure; close the Gateway.
@@ -1056,7 +1096,7 @@ export class EngineerSessions {
       expires_at: checkpoint.expires_at
     };
     session.phase = "awaiting_review";
-    this.#live.set(session.id, {host, gatewayServer, gatewayBaseUrl, revisions, checkpointStore,
+    this.#live.set(session.id, {mechanism: mechanismOf(session), host, gatewayServer, gatewayBaseUrl, revisions, checkpointStore,
       snapshot, dirs, preliminaryRoot, operationalSessionStore, trustedAgentRegistry, gemini, sessionRef,
       engineerKeyFile, engineerPublicPem});
     this.#log(session, `Proposal ready: ${session.proposal.permissions.length} permissions to review`);

@@ -9,7 +9,7 @@ import {TrustedAuthorityOnlyRunnerExecutor,AuthenticatedRunnerFailure}
  from "./trusted-authority-only-runner-executor.ts";
 import {TrustedAuthorityOnlyPullRequestExecutor}
  from "./trusted-authority-only-pull-request-executor.ts";
-import {DirectCoreRustVerifier} from "./direct-core-verifier.ts";
+import {isTrustedNativeVerifier} from "./trusted-verifier-registry.ts";
 import {giteaPermissionCovers,isProjectTestCreateGrant}
  from "../../../packages/plan-contracts/src/gitea-permission-containment.mjs";
 import { performance } from "node:perf_hooks";
@@ -402,7 +402,7 @@ async function executeValidatedAuthorization(
     if (writeBatch) {
       if (!record.authority_only_digest || !dependencies.authorityOnlyAdmissions ||
           dependencies.authorityOnlyAdmissions.batchWritesEnabled !== true ||
-          !(dependencies.verifier instanceof DirectCoreRustVerifier) ||
+          !isTrustedNativeVerifier(dependencies.verifier) ||
           !(dependencies.authorityOnlyWriteSetExecutor instanceof TrustedAuthorityOnlyWriteSetExecutor) ||
           !dependencies.authorityOnlyWriteSetExecutor.isForAdmissions(dependencies.authorityOnlyAdmissions) ||
           dependencies.planningRevisions)
@@ -414,7 +414,7 @@ async function executeValidatedAuthorization(
     } else if (readBatch) {
       if (!record.authority_only_digest || !dependencies.authorityOnlyAdmissions ||
           dependencies.authorityOnlyReadEnabled !== true ||
-          !(dependencies.verifier instanceof DirectCoreRustVerifier) ||
+          !isTrustedNativeVerifier(dependencies.verifier) ||
           dependencies.planningRevisions)
         throw new VerificationRejectedError("Read batches require the native authority-only read path");
       const result = await verifyReadBatchItem(readBatch, record, request.signed_vp,
@@ -432,7 +432,7 @@ async function executeValidatedAuthorization(
     // The concrete native Rust verifier must have explicitly verified the
     // required leaf against a signed directory grant and its chain.
     validateVerifiedDelegation(verified, record,
-      dependencies.verifier instanceof DirectCoreRustVerifier&&
+      isTrustedNativeVerifier(dependencies.verifier)&&
       dependencies.verifier.allowsGiteaScopeCoverage&&
       (
         // Existing authority-only signed Task read, unchanged.
@@ -666,7 +666,7 @@ async function executeValidatedAuthorization(
            TrustedAuthorityOnlyGiteaMutationExecutor&&
          dependencies.authorityOnlyMutationExecutor.isForAdmissions(
            dependencies.authorityOnlyAdmissions)&&
-         dependencies.verifier instanceof DirectCoreRustVerifier&&
+         isTrustedNativeVerifier(dependencies.verifier)&&
          dependencies.policy instanceof OpaPolicyClient&&
          dependencies.executor instanceof GiteaExecutor&&
          !dependencies.planningRevisions){
@@ -685,7 +685,7 @@ async function executeValidatedAuthorization(
          TrustedAuthorityOnlyGiteaCreateExecutor.prototype.isForAdmissions.call(
            dependencies.authorityOnlyCreateExecutor,
            dependencies.authorityOnlyAdmissions)&&
-         dependencies.verifier instanceof DirectCoreRustVerifier&&
+         isTrustedNativeVerifier(dependencies.verifier)&&
          dependencies.policy instanceof OpaPolicyClient&&
          dependencies.executor instanceof GiteaExecutor&&
          !dependencies.planningRevisions){
@@ -703,7 +703,7 @@ async function executeValidatedAuthorization(
            TrustedAuthorityOnlyRunnerExecutor&&
          dependencies.authorityOnlyRunnerExecutor.isForAdmissions(
            dependencies.authorityOnlyAdmissions)&&
-         dependencies.verifier instanceof DirectCoreRustVerifier&&
+         isTrustedNativeVerifier(dependencies.verifier)&&
          dependencies.policy instanceof OpaPolicyClient&&
          dependencies.executor instanceof GiteaExecutor&&
          !dependencies.planningRevisions){
@@ -715,7 +715,7 @@ async function executeValidatedAuthorization(
          dependencies.authorityOnlyBranchEnabled===true&&
          TrustedAuthorityOnlyBranchExecutor.isNativeForAdmissions(
           dependencies.authorityOnlyBranchExecutor,dependencies.authorityOnlyAdmissions)&&
-         dependencies.verifier instanceof DirectCoreRustVerifier&&
+         isTrustedNativeVerifier(dependencies.verifier)&&
          dependencies.policy instanceof OpaPolicyClient&&
          dependencies.executor instanceof GiteaExecutor&&
          !dependencies.planningRevisions){
@@ -724,7 +724,7 @@ async function executeValidatedAuthorization(
          dependencies.authorityOnlyPullRequestEnabled===true&&
          TrustedAuthorityOnlyPullRequestExecutor.isNativeForAdmissions(
           dependencies.authorityOnlyPullRequestExecutor,dependencies.authorityOnlyAdmissions)&&
-         dependencies.verifier instanceof DirectCoreRustVerifier&&
+         isTrustedNativeVerifier(dependencies.verifier)&&
          dependencies.policy instanceof OpaPolicyClient&&
          dependencies.executor instanceof GiteaExecutor&&
          !dependencies.planningRevisions){

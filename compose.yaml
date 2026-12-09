@@ -200,6 +200,10 @@ services:
       # Free scripted models only: count delegation-material markers in the
       # model requests (counts only, never the matched text).
       DELEMAS_SECRET_PROBE: ${DELEMAS_SECRET_PROBE:-0}
+      # Comparison platform, CapAgent sessions only: "1" writes the library
+      # status codes of a rejected CapAgent request to the app log (no
+      # capability material, no keys). No control-flow effect.
+      DELEMAS_CAPAGENT_DEBUG: ${DELEMAS_CAPAGENT_DEBUG:-0}
       # Optional A2A polling of the Orchestrator (ms; set both, 50 <= initial
       # <= max <= 5000). Unset: runtime defaults 500/3000 ms.
       DELEMAS_A2A_POLL_INITIAL_MS: ${DELEMAS_A2A_POLL_INITIAL_MS:-}

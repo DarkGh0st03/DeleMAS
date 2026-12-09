@@ -19,6 +19,7 @@
  *      anything else -> ambiguous (never retried)
  *  P9  per-file receipts bound to the commit and the write_set_digest
  */
+import {CapAgentVerifier} from "./capagent-verifier.ts";
 import {createHash} from "node:crypto";
 import {GiteaClient} from "./gitea-client.ts";
 import {ProviderConflictError,ProviderUnavailableError} from "./errors.ts";
@@ -183,9 +184,15 @@ export class TrustedAuthorityOnlyWriteSetExecutor{
    let reverificationMs=0;
    if(this.#strict){
     const t0=performance.now();
-    const again=await this.#verifier.verifyMultiple!({presenter:batch.agent_role,audience:batch.audience,
+    const recheck={presenter:batch.agent_role,audience:batch.audience,
      challenge:batch.challenge,required_permissions:batch.required_permissions.map(p=>({...p})),
-     signed_vp:batch.signed_vp!});
+     signed_vp:batch.signed_vp!};
+    // CapAgent sessions: the SAME admitted presentation is verified again in
+    // full inside this trusted execution without consuming its request uids a
+    // second time (admission consumed them). The DeleMAS path is unchanged.
+    const again=this.#verifier instanceof CapAgentVerifier
+     ?await this.#verifier.revalidateAdmittedMultiple(recheck)
+     :await this.#verifier.verifyMultiple!(recheck);
     if(again.presenter_id!==verified.presenter_id||again.credential_id!==verified.credential_id||
        again.root_credential_id!==verified.root_credential_id)
      deny("second verification does not confirm the same delegation");

@@ -10,6 +10,7 @@ import {GiteaExecutor} from "../../gateway/src/gitea-executor.ts";
 import {RunnerClient} from "../../gateway/src/runner-client.ts";
 import {OpaPolicyClient} from "../../gateway/src/policy-client.ts";
 import {loadDirectCoreRustVerifier} from "../../gateway/src/direct-core-loader.ts";
+import {createMechanismVerifier} from "../../gateway/src/trusted-verifier-registry.ts";
 import {canonicalRepositoryUri} from "../../gateway/src/canonical.ts";
 import {InMemoryRequestStore,prepareAuthorization} from "../../gateway/src/prepare.ts";
 import {DurableAuditSink} from "../../gateway/src/durable-audit-sink.ts";
@@ -99,7 +100,8 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
   ...(requireVerifiedRepairDiagnostic?["requireVerifiedRepairDiagnostic"]:[]),
   ...(Object.hasOwn(c??{},"executionBudget")?["executionBudget"]:[]),
   ...(Object.hasOwn(c??{},"a2aPolling")?["a2aPolling"]:[]),
-  ...(Object.hasOwn(c??{},"internalHttpHosts")?["internalHttpHosts"]:[])];
+  ...(Object.hasOwn(c??{},"internalHttpHosts")?["internalHttpHosts"]:[]),
+  ...(Object.hasOwn(c??{},"delegationMechanism")?["delegationMechanism"]:[])];
  // Specialist roster: the required roles plus the optional ones (Documentation,
  // Data, DevOps) the owner provisioned with a token and a port.
  const roles=provisionedSpecialists(c?.workerTokens);
@@ -109,6 +111,11 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
     !Array.isArray(c.childIndices)||c.childIndices.length<1||c.childIndices.length>24||
     typeof c.draftTitle!=="string"||typeof c.draftBody!=="string")
   deny("config_shape");
+ // Delegation mechanism of this session (trusted owner manifest only; the
+ // Engineer selected it before Planning). Absent: DeleMAS. It fixes the
+ // verifier of this session's Gateway and the wallets of its agents.
+ const mechanism=c.delegationMechanism??"delemas";
+ if(mechanism!=="delemas"&&mechanism!=="capagent")deny("delegation_mechanism");
  // Only the protected 0600 owner manifest may select these bounded budgets.
  const executionBudget=resolveTrustedAuthorityOnlyExecutionBudgets({
   childCount:c.childIndices.length,ownerBudget:c.executionBudget
@@ -173,7 +180,8 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
  // Lifecycle: the owner closes the sink when the session ends (console
  // shutdown); an assembly failure after this point closes it here.
  try{
- const rootGateway={audit,verifier:loadDirectCoreRustVerifier({allowGiteaScopeCoverage:true}),
+ const rootGateway={audit,verifier:createMechanismVerifier(mechanism,
+   ()=>loadDirectCoreRustVerifier({allowGiteaScopeCoverage:true})),
   policy:new OpaPolicyClient({baseUrl:opaUrl}),executor:new GiteaExecutor(giteaClient)};
  const directories=Object.fromEntries([
   "mutationIntent","giteaReceipts","runnerIntent","runnerFailureReceipts","runnerPassReceipts",
@@ -265,6 +273,7 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
  return {
   journalDirectory:join(c.directory,"journals"),
   orchestratorTokenFile:c.orchestratorTokenFile,completionObserver,rootGateway,
+  ...(mechanism!=="delemas"?{delegationMechanism:mechanism}:{}),
   rootReservation:{directory:reservationDirectory,index:c.rootIndex,validitySeconds:7200},
   nativeEffects:{store,giteaClient,independentGiteaClient,runnerClient,runnerPassObserver,
    readObserver,directories,evidenceKey,
@@ -295,6 +304,7 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
    role,{port:c.workerPorts[role],adk:{model:model(),gatewayBaseUrl:gatewayUrl,
     adapterToken:workerTokens[i],fetchFn:workerFetch(role),
     gatewayTimeoutMs:role==="test"?900000:60000,
+    ...(mechanism!=="delemas"?{delegationMechanism:mechanism}:{}),
     ...(batchReadsEnabled?{batchReads:true}:{}),
     ...(batchWritesEnabled?{batchWrites:true}:{})}}
   ]))},

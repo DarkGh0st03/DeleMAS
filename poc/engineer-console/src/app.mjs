@@ -265,7 +265,12 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
         if (body.mode !== "gemini" && projectEnv("FREE_MODES") !== "1")
           throw new HttpError(400, "Mode not available: the console only uses Gemini");
         try {
+          // Delegation framework chosen in the console before Planning
+          // ("delemas" when absent); validated and fixed by the session.
+          if (body.delegation_mechanism !== undefined && typeof body.delegation_mechanism !== "string")
+            throw new HttpError(400, "Invalid delegation framework");
           const session = sessions.start({request, mode: body.mode,
+            delegationMechanism: body.delegation_mechanism,
             geminiConsent: body.gemini_consent === true, username,
             userRecord: auth.userRecord(username)});
           return send(res, 202, {session});

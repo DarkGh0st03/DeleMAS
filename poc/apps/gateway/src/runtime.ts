@@ -1,7 +1,7 @@
 import { isAudited, recordRejection, untrustedId } from "./audit-attribution.ts";
 import {TrustedAuthorityOnlyBranchExecutor} from './trusted-authority-only-branch-executor.ts';
 import {loadDirectCoreRustVerifier} from "./direct-core-loader.ts";
-import {DirectCoreRustVerifier} from "./direct-core-verifier.ts";
+import {isTrustedNativeVerifier,verifierMatchesMode} from "./trusted-verifier-registry.ts";
 import {
   InMemoryCompositeStore,
   prepareReadCompositeAuthorization,
@@ -39,12 +39,13 @@ import type {
   VerifierPort
 } from "./types.ts";
 
-/** Gateway of one console session: Gitea provider, native Rust verifier. */
+/** Gateway of one console session: Gitea provider, native verifier of the
+ * session's delegation mechanism ("core-rust": DeleMAS; "capagent": CapAgent). */
 export interface GatewayRuntimeConfig {
   bind_host: string;
   bind_port: number;
   prepare: GatewayPrepareConfig;
-  verifier_mode?: "core-rust";
+  verifier_mode?: "core-rust"|"capagent";
   opa_url: string;
   opa_timeout_ms: number;
   provider_mode: "gitea";
@@ -146,13 +147,25 @@ export class GatewayRuntime {
       throw Error("Authority-only Gateway effects require matching explicit enablement and owner executor");
     if((readWriter||mutation||create||runner||pr||branch)&&!gate)
       throw Error("Authority-only Gateway effects require enrolled native authority");
-    if(gate&&(config.provider_mode!=="gitea"||config.verifier_mode!=="core-rust"))
-      throw Error("Authority-only Gateway requires mutable Gitea and explicit independent Core Rust verification");
+    if(gate&&(config.provider_mode!=="gitea"||
+       (config.verifier_mode!=="core-rust"&&config.verifier_mode!=="capagent")))
+      throw Error("Authority-only Gateway requires mutable Gitea and explicit independent Core Rust verification"+
+        " (or CapAgent verification in a CapAgent session)");
+    const mode=config.verifier_mode??"core-rust";
+    if(mode!=="core-rust"&&mode!=="capagent")
+      throw Error("Unknown Gateway verifier mode");
+    // One mechanism per Gateway instance: the verifier is the concrete class
+    // of the configured mode, never the other mechanism's verifier.
+    if(mode==="capagent"&&!verifierMatchesMode(dependencies.verifier,"capagent"))
+      throw Error("A CapAgent Gateway requires the CapAgent verifier injected by the trusted owner");
+    if(dependencies.verifier&&isTrustedNativeVerifier(dependencies.verifier)&&
+       !verifierMatchesMode(dependencies.verifier,mode))
+      throw Error("Gateway verifier does not match its configured delegation mechanism");
     // Owner-only integration must never substitute an arbitrary verifier or
     // provider executor when the public HTTP runtime is authority-only.
     // The actual native Rust binding is still loaded by the trusted owner.
     if(gate&&dependencies.verifier&&
-       !(dependencies.verifier instanceof DirectCoreRustVerifier))
+       !verifierMatchesMode(dependencies.verifier,mode))
       throw Error("Authority-only Gateway rejects non-native verifier injection");
     if(gate&&dependencies.executor&&
        !(dependencies.executor instanceof GiteaExecutor))

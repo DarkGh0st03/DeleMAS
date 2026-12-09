@@ -16,6 +16,7 @@ import {readEnvFile} from "./env.mjs";
 import {emitTiming, monotonicMs, elapsedMs, jsonBytes} from "../../mcp-shared/src/experiment-timing.mjs";
 import {randomBytes} from "node:crypto";
 import {SPECIALIST_ROLES, roleEnvKey} from "../../packages/plan-contracts/src/agent-roles.mjs";
+import {walletSocketEnvKey} from "../../packages/plan-contracts/src/delegation-mechanisms.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const ROLES = ["ENGINEER", "ORCHESTRATOR", ...SPECIALIST_ROLES.map(roleEnvKey)];
@@ -53,6 +54,8 @@ export function didResolverEnvironment(token) {
 /** Roles that have their own MCP-wallet process (one signing key each). */
 export const WALLET_ROLES = ["ORCHESTRATOR", ...SPECIALIST_ROLES.map(roleEnvKey)];
 export const walletSocketPath = role => join(OWNER_DIR, `wallet-${role.toLowerCase()}.sock`);
+/** CapAgent wallets: separate owner-private sockets, never shared with DeleMAS. */
+export const capagentWalletSocketPath = role => join(OWNER_DIR, `capagent-wallet-${role.toLowerCase()}.sock`);
 
 /** Public, non-secret configuration shared by the Engineer core and wallets. */
 function publicEnvironment({local, trust, anvilUrl, chainId}) {
@@ -104,8 +107,11 @@ export function nativeEnvironment({local, trust, anvilUrl, chainId = 31337}) {
     CORE_RUST_DID_RESOLVER_SCRIPT: join(ROOT, "blockchain/did-client/resolve-did-json.mjs"),
     CORE_RUST_PUBLIC_ARTIFACT_DIR: PUBLIC_ARTIFACT_DIR
   };
-  // Where the Orchestrator and each agent find THEIR wallet.
-  for (const role of WALLET_ROLES) env[`DELEMAS_WALLET_SOCKET_${role}`] = walletSocketPath(role);
+  // Where the Orchestrator and each agent find THEIR wallet, per mechanism.
+  for (const role of WALLET_ROLES) {
+    env[walletSocketEnvKey(role.toLowerCase(), "delemas")] = walletSocketPath(role);
+    env[walletSocketEnvKey(role.toLowerCase(), "capagent")] = capagentWalletSocketPath(role);
+  }
   return env;
 }
 
@@ -125,6 +131,24 @@ export function walletEnvironment({local, trust, anvilUrl, chainId = 31337, role
     [`ADAPTER_CALLER_${role}`]: need(local, `ADAPTER_CALLER_${role}`),
     PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin"
   };
+}
+
+/**
+ * Environment of ONE role's CapAgent wallet process (pure function, testable):
+ * its caller token, the public role identifiers (used by CapAgent as opaque
+ * names) and its socket. No EVM key, no DID material, no governance key, no
+ * other role's token: CapAgent does not need them.
+ */
+export function capagentWalletEnvironment({local, role}) {
+  if (!WALLET_ROLES.includes(role)) throw Error("Invalid wallet role: " + role);
+  const env = {
+    ADAPTER_SIGNING_ROLE: role.toLowerCase(),
+    DELEMAS_WALLET_SOCKET: capagentWalletSocketPath(role),
+    [`ADAPTER_CALLER_${role}`]: need(local, `ADAPTER_CALLER_${role}`),
+    PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin"
+  };
+  for (const r of ROLES) env[`ADAPTER_ID_${r}`] = need(local, `ROLE_DID_${r}`);
+  return env;
 }
 
 /**
@@ -192,7 +216,55 @@ export async function startTrustedCore(config) {
   } catch (error) {
     status.verifier = {ok: false, detail: "not ready: " + (error?.message ?? error)};
   }
+  // CapAgent, the second selectable mechanism: started next to DeleMAS, with
+  // its own provider, Engineer port, wallets and verifier factory. Its
+  // failure never affects DeleMAS sessions.
+  status.capagent = await startCapAgentMechanism({local, config});
   return status;
+}
+
+/**
+ * CapAgent mechanism (comparison baseline): the provider that holds the
+ * reference roots C0 lives in this trusted process next to the Gateway; the
+ * Engineer derives Roots from them here; one CapAgent wallet per role serves
+ * the same owner-private wire as the DeleMAS wallets on its OWN socket. No
+ * Rust core, chain enrolment or DID resolution is used on this path. Never
+ * throws: an unavailable binding only disables the CapAgent option.
+ */
+async function startCapAgentMechanism({local, config}) {
+  const out = {ok: false, detail: "not started", credentials: undefined, revision: undefined};
+  try {
+    const {CapAgentProvider, createCapAgentEngineerPort, loadCapAgentBinding, NATIVE_ADDON} =
+      await import("../../packages/capagent-mechanism/src/mechanism.mjs");
+    if (!existsSync(NATIVE_ADDON)) {
+      out.detail = "unavailable: the CapAgent binding is not built in this installation";
+      return out;
+    }
+    const binding = loadCapAgentBinding();
+    const {CapAgentVerifier} = await import("../../apps/gateway/src/capagent-verifier.ts");
+    const {registerCapAgentVerifierFactory} = await import("../../apps/gateway/src/trusted-verifier-registry.ts");
+    const identities = Object.fromEntries(ROLES.map(r => [r.toLowerCase(), need(local, `ROLE_DID_${r}`)]));
+    const provider = new CapAgentProvider(binding);
+    const engineerPort = createCapAgentEngineerPort({binding, provider, identities});
+    await startRoleWallets({config, script: "capagent-role-wallet.mjs",
+      socketOf: capagentWalletSocketPath, environmentOf: role => capagentWalletEnvironment({local, role})});
+    out.credentials = deliverRootsToOrchestratorWallet(engineerPort,
+      {socketPath: capagentWalletSocketPath("ORCHESTRATOR"), token: need(local, "ADAPTER_CALLER_ORCHESTRATOR")},
+      "capagent");
+    // Opt-in measurement (DELEMAS_AUTH_TIMING=1): one JSON line per verification.
+    const timing = process.env.DELEMAS_AUTH_TIMING === "1"
+      ? {record: sample => process.stderr.write(JSON.stringify({event: "capagent_verification_timing", ...sample}) + "\n")}
+      : undefined;
+    registerCapAgentVerifierFactory(() => new CapAgentVerifier(binding, provider, identities, timing ? {timing} : undefined));
+    out.revision = binding.capagentCommit;
+    out.ok = true;
+    out.detail = `ready (CapAgent ${binding.capagentCommit.slice(0, 7)}, original library; ` +
+      `one wallet for each of the ${WALLET_ROLES.length} roles)`;
+  } catch (error) {
+    out.ok = false; out.credentials = undefined;
+    out.detail = "not ready: " + (error?.message ?? error);
+  }
+  return out;
 }
 
 /**
@@ -236,14 +308,18 @@ process.on("exit", () => { shuttingDown = true; didResolverChild?.kill("SIGTERM"
 const wallets = new Set();
 process.on("exit", () => { for (const child of wallets) child.kill("SIGTERM"); });
 
-/** Start the wallet process of every role and wait until each is serving. */
-async function startRoleWallets({local, trust, config, didResolverToken}) {
-  const script = join(dirname(fileURLToPath(import.meta.url)), "role-wallet.mjs");
+/** Start the wallet process of every role (DeleMAS by default; CapAgent with
+ * its own script, sockets and environment) and wait until each is serving. */
+async function startRoleWallets({local, trust, config, didResolverToken,
+  script: scriptName = "role-wallet.mjs", socketOf = walletSocketPath,
+  environmentOf = role => walletEnvironment({local, trust, anvilUrl: config.anvilUrl,
+    chainId: config.chainId, role, didResolverToken})}) {
+  const script = join(dirname(fileURLToPath(import.meta.url)), scriptName);
   await Promise.all(WALLET_ROLES.map(role => new Promise((resolveStart, rejectStart) => {
-    const socket = walletSocketPath(role);
+    const socket = socketOf(role);
     if (existsSync(socket)) rmSync(socket);
     const child = spawn(process.execPath, [script], {
-      env: walletEnvironment({local, trust, anvilUrl: config.anvilUrl, chainId: config.chainId, role, didResolverToken}),
+      env: environmentOf(role),
       stdio: ["ignore", "pipe", "pipe"]
     });
     wallets.add(child);
@@ -272,11 +348,12 @@ async function startRoleWallets({local, trust, config, didResolverToken}) {
  * in ITS wallet: the Orchestrator then issues Child DCs and its VPs there,
  * with its own key. The wallet refuses a credential not delegated to it.
  */
-function deliverRootsToOrchestratorWallet(engineerPort, wallet) {
+function deliverRootsToOrchestratorWallet(engineerPort, wallet, mechanism) {
   // Measurement only (DELEMAS_EXPERIMENT_TIMING=1): Engineer Root issuance,
-  // delivery to the Orchestrator wallet and revocation.
+  // delivery to the Orchestrator wallet and revocation (same boundary for
+  // both mechanisms; the record names the mechanism).
   const timed = (op, started, fields) => emitTiming("credential_lifecycle_timing",
-    {op, ms: elapsedMs(started), ...fields});
+    {mechanism, op, ms: elapsedMs(started), ...fields});
   return Object.freeze({
     async issueScopedOrchestratorRoot(request) {
       let started = monotonicMs(), issued, ok = false;

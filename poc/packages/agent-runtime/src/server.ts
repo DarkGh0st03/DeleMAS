@@ -119,7 +119,7 @@ export async function startSpecializedAgentServer(
   // worker for this agent's own wallet, for the life of this A2A host
   // (one execution session). Spawned at the first presentation, closed below.
   const walletSocket = options.adk?.nativePresentationTransport==="mcp-stdio"
-    ? roleWalletSocket(options.role) : undefined;
+    ? roleWalletSocket(options.role,options.adk?.delegationMechanism??"delemas") : undefined;
   if(options.adk?.nativePresentationTransport==="mcp-stdio"&&ownerMcpLifecycle()==="session"&&!walletSocket)
     throw Error("private_native_mcp_session_worker_requires_wallet_socket");
   sessionWorker = walletSocket&&ownerMcpLifecycle()==="session"

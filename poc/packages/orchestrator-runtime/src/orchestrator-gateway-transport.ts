@@ -32,6 +32,9 @@ export interface OrchestratorGatewayTransportConfig {
   /** Original-owner issued read-only hierarchical preliminary grants.
    * NEVER tool/model supplied and NEVER used by operational Task signing. */
   trustedHierarchicalPlanningGrants?:readonly RequiredPermission[];
+  /** Trusted owner only: delegation mechanism of the session; selects the
+   * Orchestrator's wallet of that mechanism (default "delemas"). */
+  delegationMechanism?:"delemas"|"capagent";
 }
 
 
@@ -94,6 +97,7 @@ export class OrchestratorGatewayTransport {
   readonly #fetch: FetchLike;
   readonly #nativeSocketPath:string;
   readonly #hierarchicalReadGrants:readonly RequiredPermission[];
+  readonly #mechanism:"delemas"|"capagent";
 
   constructor(config: OrchestratorGatewayTransportConfig) {
     this.#gatewayBaseUrl = nonEmptyString(
@@ -120,9 +124,14 @@ export class OrchestratorGatewayTransport {
         "Untrusted hierarchical Planning presentation configuration");
     this.#hierarchicalReadGrants=Object.freeze(grants.map(g=>
       Object.freeze({operation:g.operation,resource:g.resource})));
-    // The Orchestrator signs its Planning VPs in its OWN Rust wallet.
-    // A missing or malformed socket fails closed before any Gateway call.
-    const socketPath=roleWalletSocket("orchestrator");
+    const mechanism=config.delegationMechanism??"delemas";
+    if(mechanism!=="delemas"&&mechanism!=="capagent")
+      throw new OrchestratorGatewayClientError("Unknown delegation mechanism");
+    this.#mechanism=mechanism;
+    // The Orchestrator signs its Planning presentations in its OWN wallet of
+    // the session's mechanism. A missing or malformed socket fails closed
+    // before any Gateway call.
+    const socketPath=roleWalletSocket("orchestrator",mechanism);
     if(socketPath===undefined)
       throw new OrchestratorGatewayClientError(
         "Orchestrator signing requires its native Rust wallet socket");
@@ -151,6 +160,19 @@ export class OrchestratorGatewayTransport {
    */
   #disclosure(permissions:readonly RequiredPermission[]):readonly RequiredPermission[]{
     if(this.#hierarchicalReadGrants.length===0)return permissions;
+    // Mechanism-specific: a CapAgent request carries the parameters of the
+    // ACTUAL access and the original library checks them against the
+    // capability's restrictions (prefix mode for the directory grant).
+    // Disclosing the signed directory grant is a DeleMAS presentation
+    // concept and does not apply; the same coverage precondition holds.
+    if(this.#mechanism==="capagent"){
+      for(const required of permissions)
+        if((required.operation==="read_file"||required.operation==="list_directory")&&
+           !this.#hierarchicalReadGrants.some(parent=>giteaPermissionCovers(parent,required)))
+          throw new OrchestratorGatewayClientError(
+            "Signed Planning Root does not cover exact Gateway challenge");
+      return permissions;
+    }
     const selected=permissions.map(required=>{
       if(required.operation!=="read_file"&&required.operation!=="list_directory")
         return required;

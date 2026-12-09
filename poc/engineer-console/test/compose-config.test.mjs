@@ -50,7 +50,7 @@ function optionsReadBySources() {
 }
 
 // Set by the trusted core for its own child processes, never by the owner.
-const INTERNAL = new Set(["DELEMAS_GATEWAY_ARCHITECTURE"]);
+const INTERNAL = new Set(["DELEMAS_GATEWAY_ARCHITECTURE", "DELEMAS_WALLET_SOCKET"]);
 const isInternal = name => INTERNAL.has(name) || name.startsWith("DELEMAS_WALLET_SOCKET_");
 // Scripted (no-AI) sessions and their validation options: opt-in override only.
 const SCRIPTED = new Set(["DELEMAS_FREE_MODES", "DELEMAS_SCRIPTED_PLANNER_READS",

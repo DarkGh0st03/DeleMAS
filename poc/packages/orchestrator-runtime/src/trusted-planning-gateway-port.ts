@@ -36,6 +36,9 @@ export interface TrustedPlanningGatewayPortConfig {
   adapterToken:string;
   fetchFn?:typeof fetch;
   timeoutMs?:number;
+  /** Trusted owner only: delegation mechanism of the session (wallet and
+   * disclosure of the Planning presentations). */
+  delegationMechanism?:"delemas"|"capagent";
 }
 function key(p:{operation:string;resource:string}){
   return p.operation+"\0"+p.resource;
@@ -82,7 +85,8 @@ export class TrustedPlanningGatewayReadPort implements PlanningReadPort {
           p.operation==="read_file"||p.operation==="list_directory")
       }:{}),
       ...(config.fetchFn?{fetchFn:config.fetchFn}:{}),
-      ...(config.timeoutMs?{timeoutMs:config.timeoutMs}:{})
+      ...(config.timeoutMs?{timeoutMs:config.timeoutMs}:{}),
+      ...(config.delegationMechanism?{delegationMechanism:config.delegationMechanism}:{})
     });
   }
 

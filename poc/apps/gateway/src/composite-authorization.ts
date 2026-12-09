@@ -7,7 +7,7 @@
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import { deriveRequiredPermission } from "./canonical.ts";
-import {DirectCoreRustVerifier} from "./direct-core-verifier.ts";
+import {isTrustedNativeVerifier} from "./trusted-verifier-registry.ts";
 import {giteaPermissionCovers}
  from "../../../packages/plan-contracts/src/gitea-permission-containment.mjs";
 import { GatewayError, VerificationRejectedError, VerificationUnavailableError } from "./errors.ts";
@@ -260,7 +260,7 @@ async function verifyReadComposite(raw: unknown, deps: CompositeDependencies) {
     // The preliminary Root may grant a directory that covers each file.
     const nativePlanningHierarchy=deps.planningRevisions!==undefined&&
       record.agent_role==="orchestrator"&&
-      deps.verifier instanceof DirectCoreRustVerifier&&
+      isTrustedNativeVerifier(deps.verifier)&&
       deps.verifier.allowsGiteaScopeCoverage;
     if (!requirements.every((p)=>verified.permissions.some((q)=>
       samePermission(p,q)||

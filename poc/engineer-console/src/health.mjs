@@ -95,6 +95,10 @@ export async function checkEnvironment(config, {fetchFn = fetch, fileExists = ex
       "The core did not start: see docker compose logs app");
     add("gateway-verifier", "Gateway verifier", trustedCore.verifier,
       "The verifier is not ready: see docker compose logs app");
+    // Second selectable delegation framework of the comparison platform.
+    add("capagent-mechanism", "CapAgent framework (comparison baseline)",
+      trustedCore.capagent ?? {ok: false, detail: "waiting for the Engineer core"},
+      "CapAgent sessions are unavailable: rebuild the image (docker compose build) and see docker compose logs app");
   }
 
   return {ready: checks.every(c => c.ok), checks};

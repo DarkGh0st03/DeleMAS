@@ -75,6 +75,10 @@ export interface AdkA2ATaskHandlerConfig {
   maxModelCallMs?: number;
   generateContentConfig?: AdkGenerationConfig;
   gatewayTimeoutMs?: number;
+  /** Trusted A2A host only: delegation mechanism of this execution session
+   * ("delemas" default, or "capagent"); selects the role's wallet of that
+   * mechanism. Never selected by a Task, MCP, model or A2A message. */
+  delegationMechanism?: "delemas"|"capagent";
   /** Batch reads: trusted host option, one VP for all signed reads of a Task. */
   batchReads?: boolean;
   /** Write sets: write all signed files of a write-set Task with ONE VP (write_files). */
@@ -353,8 +357,8 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
       evidence: context.delegation_evidence,
       // Trusted signed Tasks sign their VP natively, in the WALLET of
       // this agent's role (only its own key). Native failure is terminal.
-      ...(roleWalletSocket(context.role)
-        ?{nativeSocketPath:roleWalletSocket(context.role)!}
+      ...(roleWalletSocket(context.role,config.delegationMechanism??"delemas")
+        ?{nativeSocketPath:roleWalletSocket(context.role,config.delegationMechanism??"delemas")!}
         :config.presentationSigner?{presentationSigner:config.presentationSigner}:{}),
       ...(config.nativePresentationTransport==="mcp-stdio"
         ?{nativePresentationTransport:"mcp-stdio" as const}:{}),

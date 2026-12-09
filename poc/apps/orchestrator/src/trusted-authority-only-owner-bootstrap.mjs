@@ -176,7 +176,10 @@ export async function createProtectedCanonicalOperationalProvision(
     "completionObserver","workflow",
     operational?.nativeEffects===undefined?"prepareNativeEffects":"nativeEffects",
     ...(Object.hasOwn(operational??{},"rootGateway")?["rootGateway"]:[]),
-    ...(Object.hasOwn(operational??{},"localWorkers")?["localWorkers"]:[])])||
+    ...(Object.hasOwn(operational??{},"localWorkers")?["localWorkers"]:[]),
+    ...(Object.hasOwn(operational??{},"delegationMechanism")?["delegationMechanism"]:[])])||
+    (Object.hasOwn(operational,"delegationMechanism")&&
+     !["delemas","capagent"].includes(operational.delegationMechanism))||
     (operational.rootReservation===undefined&&typeof operational.reserveRoot!=="function")||
     (operational.nativeEffects===undefined&&
      typeof operational.prepareNativeEffects!=="function")||
@@ -215,8 +218,9 @@ export async function createProtectedCanonicalOperationalProvision(
        workflow.draftPullRequest.baseBranch!==workflow.createBranch.baseBranch))))
   deny();
  const repository=authority.snapshot?.repository;
- // The Orchestrator's own WALLET (only its key): Child DCs and its VPs.
- const socketPath=roleWalletSocket("orchestrator");
+ // The Orchestrator's own WALLET of the session's mechanism (only its key):
+ // Child credentials or capabilities, and its presentations.
+ const socketPath=roleWalletSocket("orchestrator",operational.delegationMechanism??"delemas");
  if(!path(socketPath)||socketPath.length>100)deny();
  await dirOwned(journalDirectory);
  const directories=["gateway-tasks","issuer-children","gateway-children",
