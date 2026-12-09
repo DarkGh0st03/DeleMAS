@@ -226,3 +226,83 @@ test("console cause: latest Runner/Gateway line only; a repaired FAIL followed b
   assert.match(providerFailureMessage({phase: "backend", category: "cancelled_or_timeout", retries: 1}, "Execution"),
     /time limit or was cancelled; this is not an authorization or test failure/u);
 });
+
+// ---- Claude: provider-specific classification, same bounded retry layer ----
+import {APIError, APIUserAbortError, APIConnectionError, APIConnectionTimeoutError} from "@anthropic-ai/sdk";
+import {describeProviderFailure} from "../src/provider-retry.mjs";
+
+const claudeError = (status, type, headers = {}) => APIError.generate(status,
+  {type: "error", error: {type, message: "provider said no"}, request_id: "req_test"},
+  "provider said no", new Headers(headers));
+
+test("Claude classification: only 529 overloaded is retryable, never against x-should-retry false", () => {
+  const c = (e, signal) => classifyProviderError(e, signal, "anthropic");
+  assert.deepEqual(c(claudeError(529, "overloaded_error")),
+    {category: "provider_unavailable", retryable: true, http_status: 529, api_status: "overloaded_error"});
+  assert.equal(c(claudeError(529, "overloaded_error", {"x-should-retry": "false"})).retryable, false);
+  const cases = [[429, "rate_limit_error", "quota_exhausted"], [402, "billing_error", "quota_exhausted"],
+    [401, "authentication_error", "authentication"], [403, "permission_error", "authentication"],
+    [400, "invalid_request_error", "invalid_request"], [404, "not_found_error", "invalid_request"],
+    [413, "request_too_large", "invalid_request"], [500, "api_error", "provider_internal"],
+    [503, "api_error", "provider_internal"], [504, "timeout_error", "provider_timeout"]];
+  for (const [status, type, category] of cases) {
+    const r = c(claudeError(status, type, {"x-should-retry": "true"}));
+    assert.equal(r.category, category, `${status}`);
+    assert.equal(r.retryable, false, `${status} must not be retried`);
+  }
+  assert.equal(c(new APIUserAbortError()).category, "cancelled_or_timeout");
+  assert.equal(c(new APIConnectionTimeoutError()).category, "provider_timeout");
+  assert.equal(c(new APIConnectionError({message: "reset"})).category, "network_or_unknown");
+  const aborted = AbortSignal.abort();
+  assert.equal(c(claudeError(529, "overloaded_error"), aborted).retryable, false);
+  // Gemini classification is unchanged for the same status codes.
+  assert.equal(classifyProviderError(apiError(503, "UNAVAILABLE")).retryable, true);
+  assert.equal(classifyProviderError(claudeError(529, "overloaded_error")).retryable, false);
+});
+
+test("Claude retry: 529 then success inside the same call; partial or non-retryable answers are never re-sent", async () => {
+  class ClaudeScript extends BaseLlm {
+    constructor(script) { super({model: "claude-sonnet-5-5"}); this.script = script; this.calls = 0; }
+    async *generateContentAsync() {
+      this.calls++;
+      const step = this.script.shift();
+      if (step instanceof Error) throw step;
+      if (step.partial) { yield step.partial; throw step.error; }
+      yield step;
+    }
+    connect() { throw Error("offline"); }
+  }
+  const records = [], waits = [];
+  const ok = reply([{text: "done"}]);
+  const provider = new ClaudeScript([claudeError(529, "overloaded_error"), claudeError(529, "overloaded_error"), ok]);
+  const model = new TransientProviderRetryModel({delegate: provider, phase: "backend", provider: "anthropic",
+    record: r => records.push(r), sleep: async ms => { waits.push(ms); }});
+  const out = await drain(model.generateContentAsync({contents: []}, false));
+  assert.deepEqual(out, [ok]);
+  assert.equal(provider.calls, 3);
+  assert.deepEqual(waits, PROVIDER_RETRY_DELAYS_MS.slice(0, 2));
+  assert.deepEqual(records.map(r => [r.event, r.provider]),
+    [["provider_retry", "anthropic"], ["provider_retry", "anthropic"], ["provider_recovered", "anthropic"]]);
+
+  for (const script of [[claudeError(429, "rate_limit_error")], [claudeError(401, "authentication_error")],
+    [{partial: ok, error: claudeError(529, "overloaded_error")}]]) {
+    const p = new ClaudeScript(script), rec = [];
+    const m = new TransientProviderRetryModel({delegate: p, phase: "planning", provider: "anthropic",
+      record: r => rec.push(r), sleep: async () => { throw Error("must not wait"); }});
+    await assert.rejects(drain(m.generateContentAsync({contents: []}, false)));
+    assert.equal(p.calls, 1, "not retried");
+    assert.equal(rec.at(-1).event, "provider_failed");
+  }
+  assert.throws(() => new TransientProviderRetryModel({delegate: provider, phase: "x", provider: "openai"}),
+    /known provider/u);
+});
+
+test("console wording names the provider of the failure; Gemini wording unchanged", () => {
+  assert.equal(describeProviderFailure({category: "authentication", http_status: 401}),
+    "Google rejected the Gemini key (HTTP 401)");
+  assert.equal(describeProviderFailure({provider: "anthropic", category: "provider_unavailable",
+    http_status: 529, api_status: "overloaded_error", retries: 3}),
+  "Claude was temporarily unavailable (HTTP 529 overloaded_error) after 3 automatic retries");
+  assert.equal(describeProviderFailure({provider: "anthropic", category: "authentication", http_status: 401}),
+    "Anthropic rejected the Claude key (HTTP 401)");
+});

@@ -8,7 +8,7 @@ import {sanitizeTestFailureMessages} from '../../../apps/test-runner-controller/
 import {sanitizeTypecheckErrors} from '../../../apps/test-runner-controller/src/typecheck-diagnostics.ts';
 import {BaseLlm,LlmAgent,Runner,InMemorySessionService} from '@google/adk';
 import {MAX_ADAPTIVE_SOURCE_OBSERVATIONS} from '../../plan-contracts/src/planning-limits.mjs';
-import {VALIDATED_GEMINI_MODEL} from '../../plan-contracts/src/gemini-model.mjs';
+import {catalogModel,trustedModelCatalog} from '../../plan-contracts/src/model-catalog.mjs';
 import {describeTestSourceProfile,giteaPermissionCovers,isProjectTestRepairGrant,isTestAgentReadGrant,readUpdateGrantShape,isProjectTestCreateGrant,isProjectTestSource,
  isTrustedProjectTestSourceProfile,readCreateGrantShape,isProjectTestReadCreateGrant,
  readsWriteSetGrantShape,isProjectTestWriteSetGrant}
@@ -31,11 +31,14 @@ const pair=p=>JSON.stringify([p.operation,p.resource]);
 // Roles are owner-provisioned. Orchestrator and Test remain privileged exceptions.
 const isFileSpecialist=role=>role!=='orchestrator'&&role!=='test';
 // Deliberate research-only timing policy: a model label cannot change
-// delegated permissions, and non-Gemini scripted legacy tests retain the
-// original 25s/30s limits. The private Gemini budget wrapper separately
-// imposes the same 180s per-call maximum.
+// delegated permissions, and scripted legacy models (not in the trusted
+// model catalog) retain the original 25s/30s limits. Every catalog model
+// (Gemini or Claude) gets the paid-path limits; the private budget wrapper
+// separately imposes the same 180s per-call maximum.
+const paidCatalogModel=modelName=>typeof modelName==='string'?
+ catalogModel(trustedModelCatalog(),modelName):null;
 export function originalAuthorityOnlyDecisionTimeouts(modelName){
- return modelName===VALIDATED_GEMINI_MODEL?
+ return paidCatalogModel(modelName)?
   Object.freeze({modelCallMs:180000,decisionMs:190000}):
   Object.freeze({modelCallMs:25000,decisionMs:30000});
 }
@@ -281,12 +284,15 @@ export class TrustedAuthorityOnlyAdkDecisionProposer{
    name:'owner_authority_only_task_decider',
    description:'Suggest one Task; trusted Coordinator validates and owns all grants',
    model,
-   // Pinned disposable 3.8 Flash owner decisions use LOW, not the model's
-   // MEDIUM default. This does not touch the original scripted fixtures.
+   // Paid catalog models: 12000 output tokens; Gemini decisions use LOW,
+   // not the model's MEDIUM default (Claude effort is bound by the session
+   // in the adapter). This does not touch the original scripted fixtures.
    // No model can select the generation settings or increase token limits.
-   ...(this.model.model===VALIDATED_GEMINI_MODEL?{
+   ...(paidCatalogModel(this.model.model)?{
     generateContentConfig:{
-     maxOutputTokens:12000,thinkingConfig:{thinkingLevel:'LOW'}
+     maxOutputTokens:12000,
+     ...(paidCatalogModel(this.model.model).provider==='gemini'?
+      {thinkingConfig:{thinkingLevel:'LOW'}}:{})
     }
    }:{}),
    instruction:[

@@ -70,3 +70,15 @@ test("original owner decision timeout permits full paid provider window without 
  assert.equal(Object.isFrozen(live),true);
  assert.equal(Object.isFrozen(offline),true);
 });
+
+test("Claude catalog model: paid-path window and output cap, no Gemini thinking setting",async()=>{
+ const model=new OfflineGeminiRequestObserver("claude-sonnet-5-5");
+ const output=await proposer(model).propose();
+ assert.deepEqual(output,select());
+ assert.equal(model.calls,1);
+ assert.equal(model.observed?.maxOutputTokens,12000);
+ assert.equal(model.observed?.thinkingConfig,undefined);
+ assert.deepEqual(originalAuthorityOnlyDecisionTimeouts("claude-opus-5-5"),{modelCallMs:180000,decisionMs:190000});
+ // A model name outside the trusted catalog never gets the paid window.
+ assert.deepEqual(originalAuthorityOnlyDecisionTimeouts("claude-unknown-9"),{modelCallMs:25000,decisionMs:30000});
+});
