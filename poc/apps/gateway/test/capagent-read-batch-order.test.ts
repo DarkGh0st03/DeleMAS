@@ -6,20 +6,23 @@
  * Real CapAgentVerifier over every permutation of three paths; a presentation
  * in another order is still refused.
  */
+import {existsSync} from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {InMemoryAuditSink, InMemoryRequestStore} from "../src/prepare.ts";
 import {TrustedAuthorityOnlyGatewayAdmissions} from "../src/trusted-authority-only-admissions.ts";
 import {TrustedReadBatchStore, prepareReadBatch, verifyReadBatchItem} from "../src/trusted-read-batch.ts";
 import {CapAgentVerifier} from "../src/capagent-verifier.ts";
-import {CapAgentProvider, CapAgentWallet, createCapAgentEngineerPort, loadCapAgentBinding}
+import {CapAgentProvider, CapAgentWallet, createCapAgentEngineerPort, loadCapAgentBinding,NATIVE_ADDON}
   from "../../../packages/capagent-mechanism/src/mechanism.mjs";
 
 const SHA = "a".repeat(40), branch = "feature/s-batch";
 const config = {audience: "cloud-access-gateway", request_ttl_ms: 120_000,
   repository: {authority: "gitea.local", owner: "team", repository: "app"}};
 const ids = {engineer: "did:example:engineer", orchestrator: "did:example:orchestrator", backend: "did:example:backend"};
-const binding = loadCapAgentBinding();
+// Skipped when the binding is not built (packages/capagent-mechanism/native).
+const skip=existsSync(NATIVE_ADDON)?false:"CapAgent binding not built";
+const binding=(skip?null:loadCapAgentBinding()) as any;
 const status = {type: "BitstringStatusListEntry", statusPurpose: "revocation", statusListIndex: "1", statusListCredential: "x"};
 const admissions = () => Object.assign(Object.create(TrustedAuthorityOnlyGatewayAdmissions.prototype), {
   preflightCanonicalRequest() {
@@ -48,7 +51,7 @@ async function world(paths: string[]) {
 }
 
 for (const order of permute(["src/a.ts", "src/b.ts", "src/c.ts"])) {
-  test("CapAgent read batch accepted in request order " + order.join(","), async () => {
+  test("CapAgent read batch accepted in request order " + order.join(","), {skip}, async () => {
     const w = await world(order);
     const store = new InMemoryRequestStore(), batches = new TrustedReadBatchStore();
     const out = prepareReadBatch({task_id: "dispatch_batch", agent_role: "backend", tool: "read_files", arguments: {branch, paths: order}},
@@ -62,7 +65,7 @@ for (const order of permute(["src/a.ts", "src/b.ts", "src/c.ts"])) {
   });
 }
 
-test("CapAgent read batch: a presentation in another order than the items is refused", async () => {
+test("CapAgent read batch: a presentation in another order than the items is refused",{skip},async () => {
   const order = ["src/b.ts", "src/a.ts", "src/c.ts"];
   const w = await world(order);
   const store = new InMemoryRequestStore(), batches = new TrustedReadBatchStore();

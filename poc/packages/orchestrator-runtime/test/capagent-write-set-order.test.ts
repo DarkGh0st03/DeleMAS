@@ -5,15 +5,18 @@
  * library is used unchanged. Real CapAgentVerifier + real write-set harness
  * (Gateway admissions, owner staging, Execute, strict reverification, Gitea fake).
  */
+import {existsSync} from "node:fs";
 import test from "node:test";
 
 import assert from "node:assert/strict";
 import {setup,p,A,B,N1,branch,registry,mixed} from "./fixtures/write-set-harness.ts";
-import {CapAgentProvider,CapAgentWallet,createCapAgentEngineerPort,loadCapAgentBinding}
+import {CapAgentProvider,CapAgentWallet,createCapAgentEngineerPort,loadCapAgentBinding,NATIVE_ADDON}
  from "../../capagent-mechanism/src/mechanism.mjs";
 import {CapAgentVerifier} from "../../../apps/gateway/src/capagent-verifier.ts";
 
-const binding=loadCapAgentBinding();
+// Skipped when the binding is not built (packages/capagent-mechanism/native).
+const skip=existsSync(NATIVE_ADDON)?false:"CapAgent binding not built";
+const binding=(skip?null:loadCapAgentBinding()) as any;
 const ids={engineer:"did:thesis:engineer",orchestrator:"did:thesis:orchestrator",
  backend:registry.backend.did,frontend:registry.frontend.did,test:registry.test.did};
 const status={type:"BitstringStatusListEntry",statusPurpose:"revocation",statusListIndex:"1",statusListCredential:"x"};
@@ -47,7 +50,7 @@ const read=(h:{fake:{head(b:string):string|undefined;fileAt(s:string,p:string):{
 for(const order of permute([
  {path:A,operation:"update_file",content:"A2\n"},{path:B,operation:"update_file",content:"B2\n"},
  {path:N1,operation:"create_file",content:"N1\n"}])){
- test("CapAgent write-set accepted in request order "+order.map(c=>c.path.split("/").pop()).join(","),async()=>{
+ test("CapAgent write-set accepted in request order "+order.map(c=>c.path.split("/").pop()).join(","),{skip},async()=>{
   const cap=await capagent(taskPerms);
   const h=await setup({permissions:taskPerms,verifier:cap.verifier});
   try{
@@ -73,7 +76,7 @@ for(const order of permute([
  });
 }
 
-test("CapAgent verification stays strict: order, missing, extra, duplicate and operation mismatches are rejected",async()=>{
+test("CapAgent verification stays strict: order, missing, extra, duplicate and operation mismatches are rejected",{skip},async()=>{
  const perms=[p("update_file",A),p("update_file",B),p("create_file",N1)];
  const cap=await capagent(perms);
  const reject=async(disclosed:Perm[],required:Perm[],label:string)=>{
@@ -94,7 +97,7 @@ test("CapAgent verification stays strict: order, missing, extra, duplicate and o
  await reject([x,y],[{...x,resource:x.resource.replace("/a.ts","/zz.ts")},y],"evidence bound to another path");
 });
 
-test("Gateway still refuses duplicate, missing and extra writes and a VP over other permissions (CapAgent)",async()=>{
+test("Gateway still refuses duplicate, missing and extra writes and a VP over other permissions (CapAgent)",{skip},async()=>{
  const cap=await capagent(taskPerms);
  const h=await setup({permissions:taskPerms,verifier:cap.verifier});
  try{
