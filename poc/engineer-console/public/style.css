@@ -546,3 +546,17 @@ a.btn { text-decoration: none; }
 .pr-preview .btn-preview { margin: 0; }
 .home-grid { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); }
 @media (max-width: 1120px) { .home-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- test-source editor (policy dialog) ---------- */
+.ts-editor { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px 12px; margin: 4px 0 12px;
+  background: var(--surface-2); }
+.ts-editor legend { padding: 0 6px; font-weight: 600; font-size: .9rem; color: var(--ink-2); }
+.ts-editor legend .pill { margin-left: 6px; font-weight: 500; }
+.ts-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.ts-conventions { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; }
+.ts-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ts-row select { width: auto; padding: 5px 9px; font-size: .84rem; }
+.ts-pattern { font-family: var(--mono); font-size: .8rem; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 4px; padding: 2px 7px; color: var(--ink-2); }
+.ts-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ts-preview { margin-top: 6px; }

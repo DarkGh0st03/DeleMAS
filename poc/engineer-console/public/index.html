@@ -226,8 +226,39 @@
       <label class="switch"><input type="checkbox" name="allow_pull_request"><span></span>
         Allow the creation of a Draft PR</label>
       <label class="field"><span>Test profile <em>(JSON: the Runner's Docker image, the ordered phases with their
-        commands, and the test folders and file suffixes. Its fingerprint is part of what you sign)</em></span>
+        commands, and the test sources (edit them below or here). Its fingerprint is part of what you sign)</em></span>
         <textarea name="project_profile" rows="10" spellcheck="false" class="mono"></textarea></label>
+      <fieldset class="ts-editor" id="ts-editor">
+        <legend>Test sources <span class="pill" id="ts-version"></span></legend>
+        <p class="small" id="ts-active"></p>
+        <p class="small muted">Where the Test agent may create and repair test files. Only names that follow one of
+          these conventions, inside these folders, are test sources; everything else is application code for the Test role.</p>
+        <div class="ts-presets"><span class="muted small">Start from</span>
+          <button type="button" class="btn ghost small" data-preset="js">JavaScript / TypeScript</button>
+          <button type="button" class="btn ghost small" data-preset="python">Python</button>
+          <button type="button" class="btn ghost small" data-preset="java">Java</button>
+          <button type="button" class="btn ghost small" data-preset="kotlin">Kotlin</button>
+          <button type="button" class="btn ghost small" data-preset="go">Go</button>
+          <button type="button" class="btn ghost small" data-preset="rust">Rust integration tests</button>
+        </div>
+        <label class="field"><span>Test folders <em>(one per line; <code>.</code> means anywhere in the repository and
+          needs a prefix or suffix; <code>test</code>, <code>tests</code>, <code>src/test/java</code>, <code>src/test/kotlin</code>
+          also allow conventions without prefix or suffix)</em></span>
+          <textarea id="ts-roots" rows="2" class="mono-input" spellcheck="false"></textarea></label>
+        <div class="ts-conventions" id="ts-conventions" aria-label="Naming conventions"></div>
+        <div class="ts-actions">
+          <button type="button" class="btn ghost small" id="ts-add">Add naming convention</button>
+          <span class="grow"></span>
+          <button type="button" class="btn secondary small" id="ts-preview">Preview matching files</button>
+          <button type="button" class="btn secondary small" id="ts-apply">Use in the test profile</button>
+        </div>
+        <p class="msg" id="ts-msg" role="status"></p>
+        <div class="ts-preview" id="ts-preview-box" hidden></div>
+        <p class="note">Test sources are part of the test profile you sign. Any change gives the profile a new fingerprint:
+          the next Planning shows it as changed and you approve it again. A version-1 profile (file suffixes) stays as it is
+          until you apply a configuration here and save. Matching uses folder and file name only, so it does not show that a
+          file contains meaningful tests. Rust unit tests inside source files cannot be separated by path and are not supported.</p>
+      </fieldset>
       <p class="note">Agents can never merge: the merge is always your decision.</p>
       <p class="msg" id="policy-msg" role="status"></p>
       <div class="modal-foot">

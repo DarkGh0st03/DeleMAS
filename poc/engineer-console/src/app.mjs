@@ -13,7 +13,7 @@ import {dirname, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {SESSION_COOKIE, sessionTokenFromCookie} from "./auth.mjs";
 import {validateRepoName} from "./gitea.mjs";
-import {defaultPolicy, repositoryDefaultPolicy, validatePolicy} from "./policy.mjs";
+import {defaultPolicy, repositoryDefaultPolicy, validatePolicy, previewTestSources} from "./policy.mjs";
 import {detectStaging} from "./staging-detect.mjs";
 import {projectEnv} from "./env.mjs";
 
@@ -223,6 +223,20 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
         return send(res, 200, {repository: {owner: repository.owner, name: repository.name},
           profile: profile ?? null, profile_source: source, status: staging.status(repository.name) ?? null,
           detection: staging.detection(repository.name) ?? null});
+      }
+      // Advisory preview of a test-source configuration against the
+      // repository's current head: which files the Test role could write.
+      // Read-only: it never saves or changes a policy.
+      const previewMatch = /^\/api\/repos\/([^/]+)\/test-sources\/preview$/u.exec(path);
+      if (previewMatch && method === "POST") {
+        const {repository} = await repoWithPolicy(decodeURIComponent(previewMatch[1]));
+        const body = await readJson(req);
+        let files = [];
+        if (repository.head_sha) {
+          try { ({files} = await gitea.repositoryTree(repository.name, repository.head_sha)); }
+          catch (error) { throw new HttpError(502, "Repository tree unavailable: " + error.message); }
+        }
+        return send(res, 200, {head_sha: repository.head_sha ?? null, ...previewTestSources(body?.test_sources, files)});
       }
       const repoMatch = /^\/api\/repos\/([^/]+)(\/policy)?$/u.exec(path);
       if (repoMatch) {

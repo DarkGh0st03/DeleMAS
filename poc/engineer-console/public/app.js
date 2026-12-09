@@ -463,6 +463,7 @@ function openPolicy(section) {
   f.work_branch_prefix.value = p.work_branch_prefix + "<session>";
   f.allow_pull_request.checked = p.allow_pull_request;
   f.project_profile.value = JSON.stringify(p.project_profile, null, 2);
+  tsInit();
   message("policy-msg", "");
   if (!$("policy-dialog").open) $("policy-dialog").showModal();
 }
@@ -489,6 +490,138 @@ $("policy-form").addEventListener("submit", async (event) => {
       (selectedRepo.opa_error || "OPA unreachable") + ". Check Settings.", "error");
   } catch (error) { message("policy-msg", error.message, "error"); }
 });
+// ---------------------------------------------------------------------
+// Test-source editor (part of the project profile). Closed vocabulary,
+// mirrored from plan-contracts; the server validates every value again.
+// ---------------------------------------------------------------------
+const TS_EXTENSIONS = [".js", ".cjs", ".mjs", ".jsx", ".ts", ".tsx", ".py", ".java", ".kt", ".go", ".rs"];
+const TS_PREFIXES = ["test_"];
+const TS_SUFFIXES = [".test", ".spec", "_test", "_spec", "Test", "Tests", "IT"];
+const TS_PRESETS = {
+  js: {roots: ["test", "tests"], conventions: [{suffix: ".test", extension: ".js"}, {suffix: ".test", extension: ".ts"},
+    {suffix: ".spec", extension: ".js"}, {suffix: ".spec", extension: ".ts"}]},
+  python: {roots: ["tests"], conventions: [{prefix: "test_", extension: ".py"}, {suffix: "_test", extension: ".py"}]},
+  java: {roots: ["src/test/java"], conventions: [{suffix: "Test", extension: ".java"}, {suffix: "Tests", extension: ".java"},
+    {suffix: "IT", extension: ".java"}]},
+  kotlin: {roots: ["src/test/kotlin"], conventions: [{suffix: "Test", extension: ".kt"}, {suffix: "Tests", extension: ".kt"}]},
+  go: {roots: ["."], conventions: [{suffix: "_test", extension: ".go"}]},
+  rust: {roots: ["tests"], conventions: [{extension: ".rs"}]}
+};
+const tsPattern = c => (c.prefix ?? "") + "*" + (c.suffix ?? "") + c.extension;
+/** Conventions of a version-1 or version-2 test_sources (v1 suffixes map losslessly). */
+function tsConventions(ts) {
+  if (ts?.version === 2) return ts.conventions;
+  return (ts?.suffixes ?? []).map(x => { const i = x.lastIndexOf("."); return {suffix: x.slice(0, i), extension: x.slice(i)}; });
+}
+function tsDescribe(ts) {
+  const roots = (ts?.roots ?? []).map(r => r === "." ? "anywhere in the repository" : r).join(", ");
+  return ts?.version === 2 ? roots + " (file names " + ts.conventions.map(tsPattern).join(", ") + ")"
+    : roots + " (" + (ts?.suffixes ?? []).join(", ") + ")";
+}
+function tsOption(select, value, label) { const o = el("option", "", label ?? value); o.value = value; select.appendChild(o); }
+function tsConventionRow(c = {extension: ".py"}) {
+  const row = el("div", "ts-row");
+  const kind = el("select"); kind.setAttribute("aria-label", "Affix type");
+  tsOption(kind, "prefix", "prefix"); tsOption(kind, "suffix", "suffix"); tsOption(kind, "none", "no affix (dedicated folder)");
+  const affix = el("select"); affix.setAttribute("aria-label", "Affix");
+  const ext = el("select"); ext.setAttribute("aria-label", "Extension");
+  for (const x of TS_EXTENSIONS) tsOption(ext, x);
+  const fill = () => {
+    affix.replaceChildren();
+    for (const x of kind.value === "prefix" ? TS_PREFIXES : kind.value === "suffix" ? TS_SUFFIXES : []) tsOption(affix, x);
+    affix.hidden = kind.value === "none";
+    pattern.textContent = tsPattern(tsRowValue());
+  };
+  const pattern = el("code", "ts-pattern");
+  const tsRowValue = () => ({...(kind.value === "prefix" ? {prefix: affix.value} : {}),
+    ...(kind.value === "suffix" ? {suffix: affix.value} : {}), extension: ext.value});
+  kind.value = c.prefix !== undefined ? "prefix" : c.suffix !== undefined ? "suffix" : "none";
+  ext.value = TS_EXTENSIONS.includes(c.extension) ? c.extension : ".py";
+  fill();
+  if (c.prefix !== undefined) affix.value = c.prefix;
+  if (c.suffix !== undefined) affix.value = TS_SUFFIXES.includes(c.suffix) ? c.suffix : TS_SUFFIXES[0];
+  pattern.textContent = tsPattern(tsRowValue());
+  kind.addEventListener("change", fill);
+  for (const x of [affix, ext]) x.addEventListener("change", () => { pattern.textContent = tsPattern(tsRowValue()); });
+  const remove = el("button", "btn ghost small", "Remove"); remove.type = "button";
+  remove.addEventListener("click", () => row.remove());
+  row.value = tsRowValue;
+  for (const x of [kind, affix, ext, pattern, remove]) row.appendChild(x);
+  return row;
+}
+function tsLoad(ts) {
+  $("ts-roots").value = (ts?.roots ?? []).join("\n");
+  const list = $("ts-conventions"); list.replaceChildren();
+  for (const c of tsConventions(ts)) list.appendChild(tsConventionRow(c));
+}
+/** The version-2 test_sources currently in the editor. */
+function tsEditorValue() {
+  return {version: 2, roots: lines($("ts-roots").value),
+    conventions: [...$("ts-conventions").children].map(row => row.value())};
+}
+function tsShowActive() {
+  const saved = selectedRepo?.policy?.project_profile?.test_sources;
+  let current;
+  try { current = JSON.parse($("policy-form").elements.project_profile.value).test_sources; } catch { current = undefined; }
+  const v = current?.version === 2 ? 2 : 1;
+  $("ts-version").textContent = v === 2 ? "version 2 · naming conventions" : "version 1 · file suffixes";
+  const unsaved = JSON.stringify(current) !== JSON.stringify(saved);
+  $("ts-active").textContent = (unsaved ? "In the profile below (not saved yet): " : "Active: ") +
+    "version " + v + " — " + tsDescribe(current) + (v === 1 ? ". Legacy JavaScript/TypeScript suffix profile; it keeps working unchanged." : ".");
+}
+function tsInit() {
+  let ts;
+  try { ts = JSON.parse($("policy-form").elements.project_profile.value).test_sources; } catch { ts = undefined; }
+  tsLoad(ts); tsShowActive();
+  message("ts-msg", ""); $("ts-preview-box").hidden = true;
+}
+for (const b of document.querySelectorAll("#ts-editor [data-preset]"))
+  b.addEventListener("click", () => {
+    tsLoad({version: 2, ...TS_PRESETS[b.dataset.preset]});
+    message("ts-msg", "Preset loaded in the editor. Preview it, then use it in the test profile and save.", "");
+  });
+$("ts-add").addEventListener("click", () => $("ts-conventions").appendChild(tsConventionRow()));
+$("ts-apply").addEventListener("click", () => {
+  const f = $("policy-form").elements;
+  let profile;
+  try { profile = JSON.parse(f.project_profile.value); } catch { message("ts-msg", "Test profile: invalid JSON.", "error"); return; }
+  profile.test_sources = tsEditorValue();
+  f.project_profile.value = JSON.stringify(profile, null, 2);
+  tsShowActive();
+  message("ts-msg", "Test sources written into the test profile (version 2). Press \u201cSave and apply\u201d to save: " +
+    "the next approval will show the test profile as changed.", "ok");
+});
+$("ts-preview").addEventListener("click", async () => {
+  const box = $("ts-preview-box");
+  message("ts-msg", "Checking the configuration against the repository…");
+  try {
+    const data = await api("POST", "/api/repos/" + encodeURIComponent(selectedRepo.repository.name) +
+      "/test-sources/preview", {test_sources: tsEditorValue()});
+    box.replaceChildren(); box.hidden = false;
+    if (!data.valid) { box.hidden = true; message("ts-msg", "Not valid: " + data.error, "error"); return; }
+    message("ts-msg", "");
+    const head = el("p", "small");
+    head.textContent = data.matched_count + " file" + (data.matched_count === 1 ? "" : "s") + " in " +
+      (data.head_sha ? "the current main (" + data.head_sha.slice(0, 8) + ")" : "the repository") +
+      " would be test sources: " + data.roots + " (" + data.naming + ").";
+    box.appendChild(head);
+    if (data.missing_roots.length)
+      box.appendChild(el("p", "msg warn", "These test folders do not exist yet: " + data.missing_roots.join(", ") +
+        ". The Test agent may create test files there."));
+    const list = (title, items, count) => {
+      const d = el("details", "plain"); d.appendChild(el("summary", "", title + " (" + count + ")"));
+      const ul = el("ul", "sum-list"); for (const x of items) ul.appendChild(el("li", "res-path", x));
+      if (count > items.length) ul.appendChild(el("li", "muted", "… and " + (count - items.length) + " more"));
+      d.appendChild(ul); box.appendChild(d);
+    };
+    if (data.matched_count) list("Matching test sources", data.matched, data.matched_count);
+    if (data.other_files_in_roots_count)
+      list("Other files in the test folders (not test sources: the Test agent cannot write them)",
+        data.other_files_in_roots, data.other_files_in_roots_count);
+  } catch (error) { box.hidden = true; message("ts-msg", error.message, "error"); }
+});
+$("policy-form").elements.project_profile.addEventListener("input", () => { tsShowActive(); });
+
 // Staging profile (same dialog, separate form: not part of the OPA policy)
 async function loadStagingForm(focus) {
   const form = $("staging-form"), f = form.elements;
@@ -993,8 +1126,8 @@ function renderProfileReview(s) {
   for (const c of review.changes ?? []) changes.appendChild(el("li", "", c));
   const phases = $("rv-profile-phases"); phases.replaceChildren();
   for (const p of profile.phases) phases.appendChild(el("li", "", p.name + " — " + p.command));
-  phases.appendChild(el("li", "muted", "Image " + profile.image + " · test files in " +
-    profile.test_sources.roots.join(", ") + " (" + profile.test_sources.suffixes.join(", ") + ")"));
+  phases.appendChild(el("li", "muted", "Image " + profile.image + " · test files in " + tsDescribe(profile.test_sources) +
+    (profile.test_sources.version === 2 ? " · test-source profile version 2" : "")));
 }
 function setAll(value) {
   review.selected = ReviewTree.setNode(review.tree, "root", value, review.selected, review.visible); updateCount();

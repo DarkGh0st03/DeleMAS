@@ -7,7 +7,9 @@
  * These parameters are later published to OPA as a data document; the
  * Rego rules that consume them are a separate, reviewed artifact.
  */
-import {validateProjectProfile} from "../../packages/plan-contracts/src/project-profile.mjs";
+import {validateProjectProfile, testSourceProfileOf} from "../../packages/plan-contracts/src/project-profile.mjs";
+import {describeTestSourceProfile, isProjectTestSource, testSourceConventions, conventionPattern}
+  from "../../packages/plan-contracts/src/gitea-permission-containment.mjs";
 
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/u;
 const PREFIX = /^[a-z0-9][a-z0-9._-]{0,30}\/$/u;
@@ -172,9 +174,55 @@ export function profileChanges(previous, current) {
   const order = p => p.phases.map(x => x.name).filter(n => before.has(n) && after.has(n)).join(",");
   if (order(previous) !== order(current)) out.push("Phase order changed");
   const list = v => v.join(", ");
-  if (list(previous.test_sources.roots) !== list(current.test_sources.roots))
-    out.push(`Test folders: ${list(previous.test_sources.roots)} → ${list(current.test_sources.roots)}`);
-  if (list(previous.test_sources.suffixes) !== list(current.test_sources.suffixes))
-    out.push(`Test file suffixes: ${list(previous.test_sources.suffixes)} → ${list(current.test_sources.suffixes)}`);
+  const versionOf = p => p.test_sources.version === 2 ? 2 : 1;
+  if (versionOf(previous) === 1 && versionOf(current) === 1) {
+    if (list(previous.test_sources.roots) !== list(current.test_sources.roots))
+      out.push(`Test folders: ${list(previous.test_sources.roots)} → ${list(current.test_sources.roots)}`);
+    if (list(previous.test_sources.suffixes) !== list(current.test_sources.suffixes))
+      out.push(`Test file suffixes: ${list(previous.test_sources.suffixes)} → ${list(current.test_sources.suffixes)}`);
+    return out;
+  }
+  // A move to (or from) structured naming conventions is always reported.
+  if (versionOf(previous) !== versionOf(current))
+    out.push(`Test-source profile version: ${versionOf(previous)} → ${versionOf(current)} (naming conventions)`);
+  const old = describeTestSourceProfile(testSourceProfileOf(previous));
+  const now = describeTestSourceProfile(testSourceProfileOf(current));
+  if (old.roots !== now.roots) out.push(`Test folders: ${old.roots} → ${now.roots}`);
+  // Compare naming through the lossless version-1 mapping (".test.ts" is *.test.ts).
+  const names = p => testSourceConventions(testSourceProfileOf(p)).map(conventionPattern).join(", ");
+  if (names(previous) !== names(current)) out.push(`Test file names: ${names(previous)} → ${names(current)}`);
   return out;
+}
+
+/** Most paths a test-source preview lists (the counts are always exact). */
+export const TEST_SOURCE_PREVIEW_LIMIT = 200;
+/**
+ * Which files of a repository snapshot a test-source configuration would
+ * let the Test role write. Validation is the trusted one (the same
+ * constructor every enforcement point uses); the result is advisory and
+ * never changes a policy. A filename match does not prove that a file holds
+ * meaningful tests.
+ * @param testSources the candidate `test_sources` of a project profile
+ * @param files repository file paths at one commit
+ */
+export function previewTestSources(testSources, files) {
+  let rule;
+  try {
+    rule = testSourceProfileOf({version: 1, image: "debian:12.8", phases: [{name: "tests", command: "true"}],
+      test_sources: testSources});
+  } catch (error) {
+    return {valid: false, error: error.message.replace("Invalid project profile: ", "")};
+  }
+  const description = describeTestSourceProfile(rule);
+  const inRoot = path => rule.roots.some(root => root === "." || path.startsWith(root + "/"));
+  const matched = [], unmatched = [];
+  for (const path of files) {
+    if (isProjectTestSource(path, rule)) matched.push(path);
+    else if (inRoot(path) && !rule.roots.includes(".")) unmatched.push(path);
+  }
+  const missingRoots = rule.roots.filter(root => root !== "." && !files.some(f => f.startsWith(root + "/")));
+  return {valid: true, version: testSources?.version === 2 ? 2 : 1, roots: description.roots, naming: description.naming,
+    matched_count: matched.length, matched: matched.slice(0, TEST_SOURCE_PREVIEW_LIMIT),
+    other_files_in_roots_count: unmatched.length, other_files_in_roots: unmatched.slice(0, TEST_SOURCE_PREVIEW_LIMIT),
+    missing_roots: missingRoots};
 }
