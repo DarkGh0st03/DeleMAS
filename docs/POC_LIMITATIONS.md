@@ -42,7 +42,10 @@ sessions. Raising them widens what one Engineer approval can authorise.
 
 ## Model provider
 
-Real sessions use Gemini only (`GEMINI_MODEL`, default `gemini-3.8-flash`).
+Real sessions use Gemini (`GEMINI_MODEL`, default `gemini-3.8-flash`). On
+the comparison branch they can also use Anthropic Claude (Sonnet 5.5, Opus
+5.5, Haiku 5.5), chosen per session from a trusted catalog; the Claude path
+has been validated offline only (see [`MODEL_PROVIDERS.md`](MODEL_PROVIDERS.md)).
 Scripted sessions use deterministic offline models and are for validation.
 
 **Transient unavailability.** Google ADK and `@google/genai` do not retry on

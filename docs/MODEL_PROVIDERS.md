@@ -250,7 +250,26 @@ Open the console, choose the framework (DeleMAS or CapAgent) and the model,
 then send the requirement. Free scripted sessions remain available for
 testing and never call a provider.
 
-## 8. Limitations
+## 8. Scalability review (provider layer)
+
+This review covers the outstanding limits of
+[`SCALABILITY_LIMITS.md`](SCALABILITY_LIMITS.md) as they relate to the
+provider layer. No limit was changed and no budget was raised in this phase.
+
+| Limit | Effect of the provider layer | Recommendation |
+|---|---|---|
+| Planner snapshot repetition (full path lists in the first message and twice as tool enums, resent every turn) | Unchanged: ADK builds the request; the Claude adapter sends the same content (enums become JSON Schema `enum`). Prompt caching is not enabled for either provider, and cached tokens would still count toward the token budgets (they are part of the reported input). | Keep. Fix at the source (dynamic discovery roots, no duplicated enums) before considering caching; measure with `adk-request-shape` character counts and the provider-reported input. |
+| Planning tokens (48k per call, 450k per Planning) | The limit is on provider-reported tokens. Gemini and Claude use different tokenizers, so the same snapshot reaches the 48k ceiling at different repository sizes per provider. | Do not raise now. In Phase 5, record per provider the input tokens of the first Planning call against snapshot size, and report the binding repository size per provider. |
+| Thinking inside the token budget | Gemini's total includes `thoughtsTokenCount`; Claude's `output_tokens` include thinking. Both totals include reasoning, so both are bounded, but the amounts are not comparable. | Keep the same budgets for both; do not compare reasoning amounts across providers. |
+| Planning checkpoint (256 KiB) | Unaffected: the checkpoint holds the snapshot and the proposal, not provider output formats. | None. |
+| Operational Root lifetime (about 28 minutes) | Claude latency per call is unmeasured. Higher effort can lengthen calls, and a 180 s call limit still applies. | Use the default `low` effort for campaigns, record wall time per call (already recorded), and check Root-lifetime margins in the first paid Claude pilot. |
+| Session call and token budgets (160 calls, 1M tokens) | Shared by both providers without change. Calls are comparable; tokens are not (different tokenizers). | Keep. Report calls and tokens separately per provider. |
+| Discovery and path syntax | Unaffected (Gateway, credential and Planner rules). Very large `enum` lists in tool schemas have not been tested against the Claude API's schema-size limits. | Test a 4096-path snapshot with a single free `count_tokens` call or in the first paid pilot before large-repository campaigns. |
+| Non-JavaScript failure parsing | Unaffected (Runner, test profile). | None. |
+| New: one non-streaming Claude request per call | Bounded by the existing 180 s per call; the worker output cap (20480 tokens) is within the SDK's non-streaming guidance. | Keep. If output caps are ever raised, move the adapter to streaming with whole-response buffering (the budget gate already buffers). |
+| New: preserved thinking prefix check | A history edit between turns makes Claude reject the request (400, not retried). ADK keeps the system prompt and tools stable within one agent run. | Verify in the first paid pilot that no 400 of this kind occurs across a full session. |
+
+## 9. Limitations
 
 - No real Claude call was made: the adapter is validated with mocked SDK
   responses only. Preserved-thinking behaviour against the real API, actual

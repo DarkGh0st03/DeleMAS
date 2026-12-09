@@ -280,7 +280,15 @@ l'Engineer firma.
      passano nasce comunque una Draft PR etichettata `[SIMULATA]`.
    - *Gemini*: gli agenti scrivono il codice; la PR nasce solo se i test passano.
 
-### Prova con Gemini (a pagamento)
+### Prova con un modello reale (a pagamento)
+
+Sul branch di confronto il composer offre anche Claude (Sonnet 5.5, Opus 5.5,
+Haiku 5.5): imposta `ANTHROPIC_API_KEY` nel file `.env` (chiave della Claude
+Console, non un abbonamento claude.ai) e scegli il modello prima del Planning.
+Dettagli in [`MODEL_PROVIDERS.md`](MODEL_PROVIDERS.md). La procedura sotto vale
+per Gemini; per Claude è la stessa con la chiave Anthropic.
+
+#### Gemini
 
 1. Nel file `.env` imposta `GEMINI_API_KEY=` con la tua chiave (mai in chat né
    in Git) e, se vuoi, `GEMINI_MODEL=` (predefinito `gemini-3.8-flash`). Poi
@@ -295,7 +303,7 @@ l'Engineer firma.
    scartata e la Root revocata. **Non è un tetto in euro**: Google può
    addebitare anche chiamate scartate o fallite, quindi imposta un limite di
    spesa nel progetto Google.
-4. Diagnostica: nella sessione la tabella **"Chiamate a Gemini"** mostra per
+4. Diagnostica: nella sessione la tabella **"Model calls"** mostra per
    ogni chiamata fase/ruolo, durata, token, motivo di fine, strumenti usati e
    un estratto della risposta, oppure l'errore esatto di Google (la chiave è
    sempre oscurata). Gli errori compaiono anche nella Cronologia e nella

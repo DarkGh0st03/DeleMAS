@@ -152,7 +152,7 @@ flowchart LR
   eng(["Software Engineer<br/>Engineer Console"])
 
   subgraph models["Untrusted: model reasoning and output"]
-    llm["Gemini API<br/>external provider"]
+    llm["Model provider API<br/>Gemini or Claude, chosen per session"]
     omodel["Orchestrator model<br/>proposes Tasks"]
     agents["Specialist agents<br/>Google ADK"]
   end
@@ -242,7 +242,7 @@ The Engineer can stop a session at any time, which revokes its Root.
 | Delegation core | Rust: W3C Verifiable Credentials, pairing-based accumulators on BN254 (`arkworks`, `vb_accumulator`), Ed25519 |
 | Trust layer | Solidity contracts on a local EVM chain (Foundry, Anvil), `did:ethr` (ERC-1056), W3C Bitstring Status List |
 | Gateway, Orchestrator, console | Node.js 22 and TypeScript, native Rust modules through N-API |
-| Agents | Google Agent Development Kit with Gemini; A2A between Orchestrator and specialists; MCP for wallet workers |
+| Agents | Google Agent Development Kit with Gemini or Anthropic Claude (Claude through an ADK model adapter over the official Anthropic SDK, on this branch); A2A between Orchestrator and specialists; MCP for wallet workers |
 | Policy and resources | Open Policy Agent (Rego), Gitea, Docker-based test Runner |
 | Deployment | Docker Compose |
 
@@ -252,12 +252,13 @@ The Engineer can stop a session at any time, which revokes its Root.
 
 DeleMAS is deployed locally, but it is not an offline system.
 
-- **Real-model sessions** send prompts to the Gemini API. The prompts include
-  the requirement and relevant repository content, such as file contents,
-  test failures and compiler messages.
-- **Costs.** Gemini calls may incur costs on your Google account. Per-session
-  call and token limits are not monetary limits, so set a spending limit in
-  your Google project too.
+- **Real-model sessions** send prompts to the provider chosen for the
+  session: the Gemini API or, on this branch, the Anthropic Claude API. The
+  prompts include the requirement and relevant repository content, such as
+  file contents, test failures and compiler messages.
+- **Costs.** Model calls may incur costs on your Google or Anthropic account.
+  Per-session call and token limits are not monetary limits, so set a
+  spending limit with the provider too.
 - **GitHub** is contacted to list and import repositories.
 - **Scripted sessions** make no model calls.
 
@@ -266,7 +267,8 @@ DeleMAS is deployed locally, but it is not an offline system.
 - Docker with Compose v2. On Windows, use Docker Desktop with the WSL 2
   backend. Everything else is built inside the images.
 - Git, and a GitHub account to import repositories from.
-- A Gemini API key, for real-model sessions only.
+- A Gemini API key and/or, on this branch, an Anthropic API key (Claude
+  Console, not a claude.ai subscription), for real-model sessions only.
 - Free local ports 3000, 8181, 8545 and 8700, plus 8801+ and 8901+ for staged
   applications. All ports are bound to `127.0.0.1`.
 - Several minutes and a few GB of disk for the first build.
@@ -285,7 +287,8 @@ Edit `.env`. It is ignored by Git; keep it private.
 |---|---|
 | `ENGINEER_PASSWORD` | Required. Console password (at least 8 characters); it also unlocks the Engineer's signing key. `ENGINEER_USERNAME` defaults to `engineer`. |
 | `GITHUB_OWNER` | Required. The only GitHub account repositories are imported from. `GITHUB_TOKEN` (read-only) is needed only for its private repositories. |
-| `GEMINI_API_KEY` | Required for real-model sessions. Only the `app` service receives it, and only its model clients use it; DeleMAS never places it in prompts, tool arguments, A2A messages or credentials. `GEMINI_MODEL` defaults to `gemini-3.8-flash`. |
+| `GEMINI_API_KEY` | Required for Gemini sessions. Only the `app` service receives it, and only its model clients use it; DeleMAS never places it in prompts, tool arguments, A2A messages or credentials. `GEMINI_MODEL` defaults to `gemini-3.8-flash`. |
+| `ANTHROPIC_API_KEY` | This branch. Optional; required for Claude sessions. Same handling as the Gemini key, sent only to `api.anthropic.com`. A Gemini-only installation leaves it empty. See [`docs/MODEL_PROVIDERS.md`](docs/MODEL_PROVIDERS.md). |
 | `INITIAL_REPOSITORY_URL` | Optional. A public GitHub repository, optionally pinned with `INITIAL_REPOSITORY_SHA`. It is imported once, when the installation is first created. Later changes are ignored, a failed import does not block startup, and a repository deleted from the console is not recreated. |
 
 ### 2. Start
@@ -377,20 +380,26 @@ More detail and troubleshooting are in [`docs/LOCAL_SETUP.md`](docs/LOCAL_SETUP.
    the whole session and is shown in the session list, the session page, the
    permission review and the summary. CapAgent is offered when its binding is
    available (see the environment page).
-4. **Submit a requirement** and choose the mode:
-   - **Gemini** uses real models.
+4. **Choose the model** (this branch): provider and model from the trusted
+   catalog (Gemini `gemini-3.8-flash`, the default, or Claude Sonnet 5.5,
+   Opus 5.5 or Haiku 5.5) and its reasoning setting (Gemini thinking level,
+   Claude effort). Any framework can be combined with any model. The choice
+   is fixed before Planning and shown with the session. See
+   [`docs/MODEL_PROVIDERS.md`](docs/MODEL_PROVIDERS.md).
+5. **Submit a requirement** and choose the mode:
+   - **Real model** uses the chosen model.
    - **Simulated (no AI)**, available with the scripted override, runs the
      same authorization, Gateway, policy, Runner and pull-request path with
      deterministic agents at no cost.
-5. **Review and sign the permissions.** On this branch the review shows the
+6. **Review and sign the permissions.** On this branch the review shows the
    proposal as a repository / branch / file tree with per-operation chips,
    group selection, filtering and a summary of the exact authority to be
    signed. It only changes how the proposal is shown: the signed grant is
    exactly the selected proposed permissions, and a directory row never
    creates a directory permission.
-6. **Follow the execution.** The session page shows the Tasks, every Gateway
+7. **Follow the execution.** The session page shows the Tasks, every Gateway
    decision with its reason, the model calls and the test runs.
-7. **Review the Draft Pull Request** in Gitea at http://127.0.0.1:3000, with
+8. **Review the Draft Pull Request** in Gitea at http://127.0.0.1:3000, with
    an optional running preview, and decide whether to merge. To read the
    local Gitea administrator login:
 
@@ -413,6 +422,7 @@ the cause.
 |---|---|
 | [`docs/CAPAGENT_INTEGRATION.md`](docs/CAPAGENT_INTEGRATION.md) | Comparison platform: CapAgent integration, mechanism selection, component classification, differences between the mechanisms |
 | [`docs/APPROVAL_AND_TEST_PROFILES.md`](docs/APPROVAL_AND_TEST_PROFILES.md) | Comparison platform: hierarchical permission approval, test-source profiles version 2, scalability changes and campaign recommendations |
+| [`docs/MODEL_PROVIDERS.md`](docs/MODEL_PROVIDERS.md) | Comparison platform: model providers (Gemini, Claude), trusted model catalog, per-session model selection, credentials, budgets and retries, usage records, comparability |
 | [`docs/SCALABILITY_LIMITS.md`](docs/SCALABILITY_LIMITS.md) | Comparison platform: inventory of repository, requirement, time and token limits, per mechanism |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers, authorization path, configuration, security assumptions |
 | [`docs/DELEGATION_CREDENTIAL_MECHANISM.md`](docs/DELEGATION_CREDENTIAL_MECHANISM.md) | Credential representation, accumulator, issuer commitment, algorithms, revocation, security analysis |
@@ -449,7 +459,9 @@ approach:
   hardware key.
 - The owner components and agent runtimes share one process.
 - The Runner and staging services use the host Docker socket.
-- Agents work on a local Gitea, and real sessions use Gemini only.
+- Agents work on a local Gitea. On this branch real sessions use Gemini or
+  Claude; the Claude path has been validated offline only (mocked
+  responses), not with real Claude calls.
 - Repository size, per-Task permissions and session budgets are bounded
   (inventory: [`docs/SCALABILITY_LIMITS.md`](docs/SCALABILITY_LIMITS.md)).
 - Structured test feedback targets JavaScript/TypeScript projects. On this

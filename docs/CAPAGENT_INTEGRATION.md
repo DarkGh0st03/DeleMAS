@@ -182,8 +182,9 @@ CapAgent tests; without it they are skipped.
   unconfirmed after ambiguous execution". CapAgent's withdrawal is
   idempotent, so the session reports the refused Task. Both are fail-closed
   stops. The DeleMAS message is the same as on `main`.
-- **Single model provider.** Real sessions use the existing Gemini
-  configuration only.
+- **Model provider.** Independent of the mechanism: since Phase 4 a session
+  uses Gemini or Claude, chosen before Planning (see
+  [`MODEL_PROVIDERS.md`](MODEL_PROVIDERS.md)).
 
 ## 7. Integration points for the next phases
 
@@ -192,7 +193,7 @@ CapAgent tests; without it they are skipped.
 | Repository scale | Inventory in [`SCALABILITY_LIMITS.md`](SCALABILITY_LIMITS.md); write-set mode checks no longer depend on repository size; other limits retained, see [`APPROVAL_AND_TEST_PROFILES.md`](APPROVAL_AND_TEST_PROFILES.md) §3 |
 | Hierarchical permission approval | Implemented in the shared review dialog for both mechanisms; the approved set stays the exact set of signed permissions |
 | Test sources in other languages | Version-2 test-source profiles (Python, Java, Kotlin, Go, Rust integration tests) |
-| Multiple LLM providers | Not implemented. The model must be chosen before Planning and stored with the session, like the mechanism (`createSessionGeminiModels`, session creation in `start`) |
+| Multiple LLM providers | Implemented (Phase 4): Gemini and Claude through the same ADK model stack, per-session choice bound before Planning, independent of the mechanism; see [`MODEL_PROVIDERS.md`](MODEL_PROVIDERS.md) |
 | Experimental measurements | Not implemented. Session record, `credential_lifecycle_timing` (with `mechanism`), Gateway timing and model-call telemetry; add provider, model, repository revision, configuration, test-source profile version and approved permissions to one exported record per session |
 
 ## 8. Validation of this branch

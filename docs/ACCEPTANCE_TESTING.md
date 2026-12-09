@@ -164,7 +164,7 @@ its decisions and records must still be there.
 
 | Scenario | How |
 |---|---|
-| Real-model session (paid) | Set `GEMINI_API_KEY` in `.env`, `$DC up -d`, choose **Gemini** as the mode. Check your Google spending limit first |
+| Real-model session (paid) | Set `GEMINI_API_KEY` (or, on the comparison branch, `ANTHROPIC_API_KEY`) in `.env`, `$DC up -d`, choose the model in the composer. Check the provider's spending limit first |
 | Single reads instead of read batches | `DELEMAS_BATCH_READS=0` in `.env`, `$DC up -d` |
 | Single writes instead of write-sets | `DELEMAS_BATCH_WRITES=0` |
 | Persistent DID resolver, session MCP workers, fast receipt polling | `DELEMAS_DID_RESOLVER=persistent`, `DELEMAS_MCP_LIFECYCLE=session`, `DELEMAS_EVM_RECEIPT_POLL_MS=250` |
