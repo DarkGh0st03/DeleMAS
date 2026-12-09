@@ -250,6 +250,9 @@ export function providerUsage(usage) {
   return {input_tokens: pick("input_tokens"), output_tokens: pick("output_tokens"),
     cache_creation_input_tokens: pick("cache_creation_input_tokens"),
     cache_read_input_tokens: pick("cache_read_input_tokens"),
+    // Split of cache writes by lifetime (priced differently), when reported.
+    cache_creation_5m_input_tokens: count(usage?.cache_creation?.ephemeral_5m_input_tokens),
+    cache_creation_1h_input_tokens: count(usage?.cache_creation?.ephemeral_1h_input_tokens),
     service_tier: typeof usage?.service_tier === "string" ? usage.service_tier : null};
 }
 

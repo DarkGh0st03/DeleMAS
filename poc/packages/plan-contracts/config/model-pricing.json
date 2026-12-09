@@ -1,0 +1,82 @@
+{
+  "schema": "delemas-model-pricing/v1",
+  "currency": "USD",
+  "unit": "per 1,000,000 tokens",
+  "notes": "Estimated API list prices for the standard (non-batch, non-fast, global inference) Messages / generateContent path used by DeleMAS. An estimate is not an invoice: discounts, credits, taxes, minimums and provider-side adjustments are not modelled. A price absent here means the cost is unavailable, never zero.",
+  "entries": [
+    {
+      "provider": "gemini",
+      "model": "gemini-3.8-flash",
+      "valid_from": null,
+      "valid_until": "2026-12-31",
+      "label": "introductory until 2026-12-31",
+      "prices": {"input": 0.75, "output": 3.75, "cached_input": 0.075},
+      "conditions": ["Gemini Developer API, paid tier, standard (not batch)", "thinking tokens billed as output", "cached_input applies to context-cache reads"],
+      "source": "https://ai.google.dev/gemini-api/docs/pricing",
+      "retrieved": "2026-12-05",
+      "verification": "input and output recorded from the official page on 2026-12-05 (private record E4_PROGETTAZIONE_DEFINITIVA §4); cached_input recorded in code on the same date; not re-verifiable from the build environment on 2026-12-09"
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.8-flash",
+      "valid_from": "2027-01-01",
+      "valid_until": null,
+      "label": "standard from 2027-01-01",
+      "prices": {"input": 1.50, "output": 7.50, "cached_input": 0.15},
+      "conditions": ["Gemini Developer API, paid tier, standard (not batch)", "thinking tokens billed as output", "cached_input applies to context-cache reads"],
+      "source": "https://ai.google.dev/gemini-api/docs/pricing",
+      "retrieved": "2026-12-05",
+      "verification": "as above"
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-5-5",
+      "valid_from": null,
+      "valid_until": null,
+      "label": "standard",
+      "prices": {"input": 4, "output": 20, "cache_write_5m": 5, "cache_write_1h": 8, "cache_read": 0.20},
+      "conditions": ["Claude API, standard (not batch, not fast mode)", "inference_geo global (inference_geo us: 1.1x on all categories, not modelled)", "thinking tokens billed as output (Thinking documentation)"],
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "retrieved": "2026-12-09",
+      "verification": "read from the official page on 2026-12-09"
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "valid_from": null,
+      "valid_until": null,
+      "label": "standard",
+      "prices": {"input": 2, "output": 10, "cache_write_5m": 2.50, "cache_write_1h": 4, "cache_read": 0.10},
+      "conditions": ["Claude API, standard (not batch)", "inference_geo global (inference_geo us: 1.1x on all categories, not modelled)", "thinking tokens billed as output (Thinking documentation)"],
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "retrieved": "2026-12-09",
+      "verification": "read from the official page on 2026-12-09"
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "valid_from": null,
+      "valid_until": null,
+      "label": "standard, prompts up to 100,000 tokens",
+      "max_prompt_tokens": 100000,
+      "prices": {"input": 0.10, "output": 0.50, "cache_write_5m": 0.125, "cache_write_1h": 0.20, "cache_read": 0.01},
+      "conditions": ["Claude API, standard (not batch)", "prompt length counts input, cache reads and cache writes; tier chosen per request", "inference_geo global (inference_geo us: 1.1x on all categories, not modelled)", "thinking tokens billed as output (Thinking documentation)"],
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "retrieved": "2026-12-09",
+      "verification": "read from the official page on 2026-12-09"
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "valid_from": null,
+      "valid_until": null,
+      "label": "standard, prompts over 100,000 tokens",
+      "min_prompt_tokens": 100001,
+      "prices": {"input": 0.50, "output": 2.50, "cache_write_5m": 0.625, "cache_write_1h": 1, "cache_read": 0.05},
+      "conditions": ["Claude API, standard (not batch)", "prompt length counts input, cache reads and cache writes; tier chosen per request", "inference_geo global (inference_geo us: 1.1x on all categories, not modelled)", "thinking tokens billed as output (Thinking documentation)"],
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "retrieved": "2026-12-09",
+      "verification": "read from the official page on 2026-12-09"
+    }
+  ]
+}

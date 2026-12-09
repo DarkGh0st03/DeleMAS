@@ -23,22 +23,18 @@ import {BaseLlm} from "@google/adk";
 import {currentModelCallContext} from "../../packages/agent-runtime/src/model-call-context.mjs";
 import {TransientProviderRetryModel, createProviderRetryState} from "./provider-retry.mjs";
 import {VALIDATED_GEMINI_MODEL} from "../../packages/plan-contracts/src/gemini-model.mjs";
+import {trustedPricing} from "../../packages/plan-contracts/src/model-pricing.mjs";
 import {ROLE_MAX_OUTPUT_TOKENS, catalogModel, trustedModelCatalog}
   from "../../packages/plan-contracts/src/model-catalog.mjs";
 
 /**
- * Official list prices of the validated model (USD per 1M tokens), read on
- * 05/12/2026 from the Gemini Developer API pricing page; thinking tokens are
- * billed as output, cached prompt tokens at the context-caching rate. The rate
- * applicable on the call date is used; it must be re-confirmed before a paid
- * session (the record states which rate was applied).
+ * List prices of the Gemini model, from the versioned trusted pricing file
+ * (packages/plan-contracts/config/model-pricing.json: official source and
+ * retrieval date per entry). Same figures as before; one source of truth.
  */
-export const GEMINI_RATES = Object.freeze([
-  {model: VALIDATED_GEMINI_MODEL, until: "2026-12-31", label: "introductory until 2026-12-31",
-   input: 0.75, output: 3.75, cached: 0.075},
-  {model: VALIDATED_GEMINI_MODEL, from: "2027-01-01", label: "standard from 2027-01-01",
-   input: 1.50, output: 7.50, cached: 0.15}
-]);
+export const GEMINI_RATES = Object.freeze(trustedPricing().entries.filter(e => e.provider === "gemini").map(e =>
+  Object.freeze({model: e.model, ...(e.valid_until ? {until: e.valid_until} : {}), ...(e.valid_from ? {from: e.valid_from} : {}),
+    label: e.label, input: e.prices.input, output: e.prices.output, cached: e.prices.cached_input})));
 export function rateFor(model, date = new Date()) {
   const day = date.toISOString().slice(0, 10);
   return GEMINI_RATES.find(r => r.model === model && (!r.until || day <= r.until) && (!r.from || day >= r.from)) ?? null;

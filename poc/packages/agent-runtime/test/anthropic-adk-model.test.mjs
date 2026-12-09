@@ -124,7 +124,8 @@ test("usage mapping: totals include cache, thinking is never invented, missing f
   const r = toLlmResponse(message([{type: "text", text: "x"}], "end_turn", {input_tokens: 9, output_tokens: 1}));
   assert.equal("thoughtsTokenCount" in r.usageMetadata, false);
   assert.deepEqual(r.customMetadata.provider_usage, {input_tokens: 9, output_tokens: 1,
-    cache_creation_input_tokens: null, cache_read_input_tokens: null, service_tier: null});
+    cache_creation_input_tokens: null, cache_read_input_tokens: null, cache_creation_5m_input_tokens: null,
+    cache_creation_1h_input_tokens: null, service_tier: null});
   assert.equal("usageMetadata" in toLlmResponse(message([], "end_turn", null)), false);
 });
 
