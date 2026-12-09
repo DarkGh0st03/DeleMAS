@@ -412,20 +412,22 @@ JSON export; the composer has an optional "Experiment labels" section.
 **Not done here.** Rust, Solidity, OPA and the CapAgent binding are unchanged
 by this work and are covered by CI. No real-provider session was run.
 
-## 12. Scalability: open decisions (proposal only)
+## 12. Scalability: open decisions
 
-Nothing in this section is implemented. Credential formats, cryptographic
-assumptions, CapAgent algorithms and security bounds are unchanged. Limits are
-listed in [`SCALABILITY_LIMITS.md`](SCALABILITY_LIMITS.md).
+Three items were addressed in the pre-pilot refinement (marked **Done** or
+**Mitigated**; details and measurements in
+[`SCALABILITY_LIMITS.md`](SCALABILITY_LIMITS.md), "Pre-pilot Planner
+refinement"). The others remain proposals. Credential formats, cryptographic
+assumptions, CapAgent algorithms and security bounds are unchanged.
 
 | Topic | Observation | Proposal | What the new records measure |
 |---|---|---|---|
-| Snapshot repetition in Planning | The full snapshot goes into the first message and into two tool enums, resent every turn | Send the snapshot once; replace the file enums with a validated free path checked against the snapshot | `adk_llm_timing` input tokens per Planning call |
+| Snapshot repetition in Planning | The full snapshot goes into the first message and into two tool enums, resent every turn | **Done**: the snapshot is sent once; the tool schemas take a bounded path checked against the trusted snapshot (−46% request size at 3,000 paths, offline) | `adk_llm_timing` input tokens per Planning call |
 | Planning tokens | per-call cap 48 000, session cap 450 000 | decide from measured per-call input tokens on the candidate repositories | model invocations by role |
-| Checkpoint size | signed checkpoint ≤ 256 KiB including the snapshot | store the snapshot by digest | manifest `repository.characterization` |
+| Checkpoint size | signed checkpoint ≤ 256 KiB including the snapshot | **Mitigated**: a snapshot that can never fit is refused before Planning; storing the snapshot by digest is not needed below about 250 KB of snapshot (about 3,000 paths of ordinary length) | manifest `repository.characterization` |
 | Root lifetime | operational Root validity is fixed (about 28 minutes); long executions could outlive it | set it from the measured execution time distribution | `execution_ms_wall`, `credential_expiry` outcomes |
 | Budgets | per-role call and token budgets | review per role after pilot sessions | `budget_exhaustion` outcomes, per-role usage |
-| Large files | a Planning read over 24 000 bytes fails the whole Planning | make an oversized read a recoverable refusal | `planning_failure` evidence |
+| Large files | a Planning read over 24 000 bytes fails the whole Planning | **Done**: recoverable refusal with the size and no content; bounds unchanged | `planning_failure` evidence |
 | Discovery | the console does not enable dynamic discovery | evaluate ledger-based discovery for repositories above the snapshot bound | snapshot size in the manifest |
 
 ## 13. Methodology questions for the supervisor

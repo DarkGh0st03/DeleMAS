@@ -24,6 +24,9 @@ Legend
 | Repository list re-fetched the tree of a repository whose staging detection failed | **Fixed**: a failure is remembered for the same head commit; a new commit or an explicit analysis retries |
 | Stale comment on the failure budget (`sessions.mjs`) | **Fixed** |
 | Flat permission list hard to inspect for large proposals | **Fixed**: hierarchical review (see [`APPROVAL_AND_TEST_PROFILES.md`](APPROVAL_AND_TEST_PROFILES.md)) |
+| Planner received the snapshot file list three times per turn (first message and two tool enums) | **Fixed** (pre-pilot refinement): once, in the first message; tool schemas take a bounded path checked against the trusted snapshot at the read boundary. See "Pre-pilot Planner refinement" at the end |
+| A Planning read over 24,000 bytes (or over the 524,288-byte cumulative bound) ended the whole Planning | **Fixed**: recoverable refusal with the size and no content; the bounds are unchanged; authorization and evidence failures stay fatal |
+| The 256 KiB signed checkpoint overflowed only after Planning had spent its model budget | **Mitigated**: a strict lower-bound check refuses, before any model call, a snapshot that can never fit; format and bound unchanged |
 | Everything else below | **Retained**, see "Retained limits and decisions" at the end |
 
 ## A. Repository snapshot paths and path syntax
@@ -304,3 +307,91 @@ Root lifetime, and the outcome classes `budget_exhaustion`,
 `credential_expiry` and `planning_failure`. The proposals that depend on those
 measurements are listed, not implemented, in
 [`MEASUREMENT.md`](MEASUREMENT.md) section 12.
+
+## Pre-pilot Planner refinement
+
+Focused change before the first real-model pilots. Credential bounds, the
+cryptographic constructions, the CapAgent algorithms, delegation depth, Root
+and Child lifetimes, session, Task and recovery budgets are unchanged. Dynamic
+discovery stays disabled in the console. Figures:
+[`reproducibility/planner-scale/`](reproducibility/planner-scale/) (offline,
+deterministic fixtures; token figures are estimates, not provider counts).
+
+**Path representation.** Before, every Planning request carried the snapshot
+file list three times: in the first message and as `enum` values of the
+`read_file` and `read_files` tool schemas, resent by ADK on every turn. The
+tool schemas now declare a bounded string (1–1024 characters, the trusted
+snapshot path rule; the discovery mode keeps its 240). The model still receives
+the complete file and directory lists once, in the first message. Every read
+is decided at the trusted read boundary before any provider call: exact branch
+(still an enum), exact membership in the trusted snapshot, then the Gateway
+port's own membership check, canonical resource derivation and preliminary
+Root authorization, all unchanged. A path outside the snapshot gets a
+recoverable refusal that reads nothing, which is what the former enum produced
+(ADK returned the schema error to the model); a schema-valid path is never
+trusted because of its syntax. Both mechanisms and both providers use the same
+tool schemas. Effect at 3,000 short paths: first request 245 KB → 134 KB
+(−46%), tool declarations 113 KB → 1.1 KB, estimated input tokens ~61k → ~33k,
+which brings the first Planning call under the 48,000-token per-call Planning
+budget (estimate). With long paths (about 100 characters) the request still
+exceeds that budget at about 1,800 paths (estimate).
+
+**Large files.** A read whose verified content exceeds 24,000 bytes now returns
+`file_exceeds_planning_read_limit` with the size, the limit and
+`content_returned: false`; a `read_files` batch with an oversized file returns
+no content at all (atomic), and the model may repeat it without that file. The
+same applies to the cumulative 524,288-byte bound
+(`planning_read_volume_exhausted`). The refusal is decided only after the
+provider evidence (provider, tool, branch, path, pinned revision) has been
+verified, so a size refusal never hides an evidence or authorization failure;
+Gateway denials, revision mismatches and provider errors stay fatal. Files over
+the Gateway's 2 MiB read limit still fail as provider errors (fatal), because
+the Planner cannot tell that refusal apart from other provider failures.
+
+**Directory listings over 200 entries.** Unchanged and fail-closed: the
+Gateway's Gitea client refuses them with a generic provider error, which the
+Planner must treat as fatal. With the console's snapshot mode the model already
+has every path in the first message, so it does not need to list large
+directories. Recommendation if pilots show the model listing wide directories:
+give the Gateway a typed "listing too large" result, then make it recoverable
+in the Planner exactly like the file-size case. No discovery redesign is needed.
+
+**Checkpoint.** The signed checkpoint still embeds the full snapshot. Measured:
+129 KB at 3,000 short paths (fits), 220 KB at 2,000 long paths (fits), 326 KB at
+3,000 long paths (exceeds 256 KiB). The bound binds only for repositories with
+both many and long paths (a serialized snapshot above about 250 KB, roughly
+paths × (average length + 3) plus the proposal). Storing the snapshot
+separately and binding it by digest would remove this, but it changes the
+signed format and its verification, and is not needed for the planned
+repositories (under about 3,000 paths with ordinary path lengths). It is
+therefore not implemented. Instead, the active Planning bridge computes a
+strict lower bound (the checkpoint with the snapshot and an empty proposal)
+and refuses before any model call only when that bound already exceeds the
+limit; a session that could have been stored is never refused.
+
+**Further reduction, not implemented.** Grouping the first-message file list by
+directory would shrink it by about 37% (short paths) to 65% (long paths)
+(`grouped_file_list_bytes_hypothetical` in the results). It changes how the
+model must reconstruct exact paths, so it should be decided after measuring
+real path errors in the pilots.
+
+**Validation.** No model provider or paid call was used.
+- Unit tests: 6 new Planner and checkpoint tests (unknown paths refused before
+  the provider and recoverable, for single and batch reads; oversized single
+  and batch reads return no content and Planning continues; exactly 24,000
+  bytes is still accepted; an oversized read never masks a revision, evidence
+  or Gateway failure; no path appears in any tool declaration for Gemini or
+  Claude; the capacity check is a strict lower bound and refuses an
+  over-capacity snapshot before any model call). The three behaviour tests fail
+  on the previous Planner and pass now. Node suites: console 165,
+  plan-contracts 52, gateway 310, agent-runtime 255, orchestrator-runtime 442,
+  orchestrator 81, runner 50, mcp-shared 42, all passing.
+- Scripted end-to-end sessions on a rebuilt isolated installation (image from
+  `a92e784c`), both mechanisms: plain, repair and stop scenarios; composite
+  Planning reads (`read_files` through the Gateway batch path); scripted
+  through the Claude adapter and through the Gemini stack. 12 sessions, all
+  with the expected outcome. The Gateway decision sequences equal the
+  references recorded before this change (plain, repair, stop and Claude
+  scenarios), the proposals are identical, and composite Planning differs from
+  single-read Planning only in its one Planning read. Their experiment exports
+  verify and aggregate unchanged.
