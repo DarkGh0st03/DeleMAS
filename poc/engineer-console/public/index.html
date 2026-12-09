@@ -129,6 +129,13 @@
             <span class="chip" id="ctx-repo"><svg aria-hidden="true"><use href="#i-branch"/></svg><span>Select a repository</span></span>
             <button type="button" class="chip action" id="ctx-policy" disabled>
               <svg aria-hidden="true"><use href="#i-shield"/></svg><span>Configure policy</span></button>
+            <div class="framework-select" id="framework-select">
+              <span class="framework-label" id="framework-label">Delegation framework</span>
+              <div class="segmented" role="radiogroup" aria-labelledby="framework-label">
+                <label title="DeleMAS Delegation Credentials (default)"><input type="radio" name="framework" value="delemas" checked><span>DeleMAS</span></label>
+                <label id="framework-capagent" title="CapAgent capability chains (comparison baseline)"><input type="radio" name="framework" value="capagent"><span>CapAgent</span></label>
+              </div>
+            </div>
           </div>
           <textarea id="prompt" rows="3" maxlength="4000" aria-label="Requirement"
             placeholder="Describe the requirement to implement, in natural language"></textarea>
@@ -184,7 +191,7 @@
           </div>
         </details>
         <details class="card details">
-          <summary>Gateway decisions <span class="muted small">(Rust verification of the VP + OPA)</span></summary>
+          <summary>Gateway decisions <span class="muted small" id="sv-gateway-note">(Rust verification of the VP + OPA)</span></summary>
           <div class="table-wrap">
             <table class="table compact"><thead><tr><th>Time</th><th>Role</th><th>Operation</th><th>Resource</th><th>Outcome</th><th>Reason</th></tr></thead>
               <tbody id="sv-gateway"></tbody></table>
@@ -255,7 +262,8 @@
   <dialog id="review-dialog" class="modal wide" aria-labelledby="review-title">
     <div class="modal-head"><h2 id="review-title">Approve these permissions?</h2>
       <button type="button" class="icon-btn light" id="rv-close" aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <p class="muted"><strong id="rv-repo"></strong> · work branch <code id="rv-branch"></code></p>
+    <p class="muted"><strong id="rv-repo"></strong> · work branch <code id="rv-branch"></code> · framework <span class="pill framework" id="rv-framework"></span></p>
+    <p class="note" id="rv-framework-note" hidden></p>
     <p class="note" id="rv-simulated" hidden></p>
     <div class="profile-review" id="rv-profile" hidden>
       <p id="rv-profile-title"></p>

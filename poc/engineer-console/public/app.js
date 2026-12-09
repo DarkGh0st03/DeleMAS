@@ -60,6 +60,7 @@ async function showApp(username, gemini) {
   $("avatar").textContent = (username || "?").slice(0, 1).toUpperCase();
   $("hello-name").textContent = username ? ", " + username : "";
   updateComposerAvailability();
+  updateFrameworkAvailability();
   refreshEnvDot();
   await route();
 }
@@ -373,7 +374,7 @@ async function loadSessionList() {
     const li = el("li");
     li.appendChild(el("span", "s-dot " + phaseClass(s.phase)));
     li.appendChild(el("span", "s-text", s.requirement));
-    li.appendChild(el("span", "s-meta", s.repository.name + " · " + (PHASES[s.phase] || s.phase) + " · " +
+    li.appendChild(el("span", "s-meta", s.repository.name + " · " + frameworkName(s) + " · " + (PHASES[s.phase] || s.phase) + " · " +
       s.created_at.replace("T", " ").slice(5, 16) + (s.pull_request ? " · PR #" + s.pull_request.number : "")));
     li.title = s.requirement;
     li.addEventListener("click", () => { location.hash = "#/session/" + s.id; });
@@ -389,6 +390,26 @@ async function loadSessionList() {
 // a paid session, bounded by the per-session call and token limits. (The free
 // simulated modes exist only for automated tests and the offline sandbox.)
 const sessionMode = () => pref("devMode") || "gemini";
+// Delegation framework of the next session (DeleMAS by default). The server
+// validates it and keeps it fixed for the whole session.
+const FRAMEWORKS = {delemas: "DeleMAS", capagent: "CapAgent"};
+const selectedFramework = () =>
+  document.querySelector('#framework-select input[name="framework"]:checked')?.value || "delemas";
+const isCapAgent = s => s?.delegation_mechanism === "capagent";
+const frameworkName = s => FRAMEWORKS[s?.delegation_mechanism ?? "delemas"] ?? String(s?.delegation_mechanism);
+async function updateFrameworkAvailability() {
+  const capagent = document.querySelector('#framework-select input[value="capagent"]');
+  if (!capagent) return;
+  try {
+    const health = await api("GET", "/api/health");
+    const check = health.checks.find(c => c.id === "capagent-mechanism");
+    const ok = !!check?.ok;
+    capagent.disabled = !ok;
+    $("framework-capagent").title = ok ? "CapAgent capability chains (comparison baseline): " + check.detail
+      : "CapAgent is not available: " + (check?.detail || "status unknown");
+    if (!ok && capagent.checked) document.querySelector('#framework-select input[value="delemas"]').checked = true;
+  } catch { /* keep the current state; the server validates the choice */ }
+}
 function updateComposerAvailability() {
   const ready = me.gemini || sessionMode() !== "gemini";
   const hint = $("composer-hint");
@@ -419,7 +440,7 @@ $("composer").addEventListener("submit", async (event) => {
     const {request} = await api("POST", "/api/requests",
       {repository: selectedRepo.repository.name, requirement: $("prompt").value});
     const {session} = await api("POST", "/api/requests/" + request.id + "/planning",
-      {mode: sessionMode(), gemini_consent: true});
+      {mode: sessionMode(), gemini_consent: true, delegation_mechanism: selectedFramework()});
     $("prompt").value = ""; message("composer-msg", "");
     location.hash = "#/session/" + session.id;
   } catch (error) { message("composer-msg", error.message, "error"); updateSend(); }
@@ -565,7 +586,11 @@ function renderHeader(s) {
   meta.appendChild(el("code", "", s.base_sha.slice(0, 10)));
   meta.append(" · branch ");
   meta.appendChild(el("code", "", s.work_branch));
-  meta.append(" · " + (MODES[s.mode] || s.mode) + " · " + s.id);
+  meta.append(" · " + (MODES[s.mode] || s.mode) + " · ");
+  meta.appendChild(el("span", "pill framework", frameworkName(s)));
+  meta.append(" · " + s.id);
+  $("sv-gateway-note").textContent = isCapAgent(s)
+    ? "(CapAgent verification of the capability request + OPA)" : "(Rust verification of the VP + OPA)";
   $("sv-review").hidden = s.phase !== "awaiting_review";
   $("sv-stop").hidden = s.phase !== "executing";
 }
@@ -695,6 +720,7 @@ function renderStats(s) {
   const minutes = first && last ? Math.max(0, Math.round((Date.parse(last) - Date.parse(first)) / 60000)) : 0;
   stat(dl, "Allowed", allowed, "ok");
   stat(dl, "Denied", denied, denied ? "fail" : "");
+  stat(dl, "Framework", frameworkName(s) + (s.delegation_mechanism_revision ? " " + s.delegation_mechanism_revision.slice(0, 7) : ""));
   stat(dl, "Signed permissions", s.approval ? s.approval.permission_count + "/" + s.proposal.permissions.length : "—");
   stat(dl, "Duration", minutes + " min");
   if (calls.length) { stat(dl, "AI calls", calls.length); stat(dl, "Tokens", tokens.toLocaleString("en-US")); }
@@ -800,6 +826,11 @@ function openReview(s) {
   if (!s || s.phase !== "awaiting_review") return;
   $("rv-repo").textContent = s.repository.owner + "/" + s.repository.name;
   $("rv-branch").textContent = s.work_branch;
+  $("rv-framework").textContent = frameworkName(s);
+  const frameworkNote = isCapAgent(s)
+    ? "CapAgent session: the approved permissions become CapAgent capabilities derived from the provider root (bearer capabilities, verified by recomputing the chain). The approval itself is the same Ed25519 signature as in DeleMAS sessions."
+    : "";
+  $("rv-framework-note").hidden = !frameworkNote; $("rv-framework-note").textContent = frameworkNote;
   const until = s.proposal.expires_at ? new Date(s.proposal.expires_at) : null;
   $("rv-expiry").textContent = until ? "Can be signed until " + until.toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"}) + " (" +
     Math.max(0, Math.round((until - Date.now()) / 60000)) + " minutes left); after that, Planning must be repeated." : "";
