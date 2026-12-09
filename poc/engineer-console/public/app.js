@@ -812,15 +812,146 @@ const WORKFLOW_GRANTS = [
   ["run_tests", "without run_tests the tests will not run and the Draft PR cannot be created"],
   ["create_pull_request", "without create_pull_request no Draft PR will be created"]
 ];
+// Hierarchical review state. Presentation only: the approval submits the
+// selected proposal ids, and the server signs exactly those pairs.
+const review = {tree: null, selected: new Set(), visible: null, collapsed: new Set(), rows: new Map(),
+  chips: new Map(), filterTimer: 0};
 function updateCount() {
-  const boxes = [...document.querySelectorAll("#rv-rows input")];
-  const chosen = boxes.filter(b => b.checked);
-  const granted = new Set(chosen.map(b => b.dataset.operation));
+  const t = review.tree;
+  if (!t) return;
+  const states = ReviewTree.states(t, review.selected, review.visible);
+  for (const [id, row] of review.rows) {
+    const st = states.get(id);
+    row.box.checked = st.state === "checked";
+    row.box.indeterminate = st.state === "indeterminate";
+    row.box.disabled = st.state === "empty";
+    row.count.textContent = st.total ? st.selected + "/" + st.total : "";
+    row.node.hidden = st.state === "empty";
+    const open = review.visible ? true : !review.collapsed.has(id);
+    if (row.toggle) {
+      row.toggle.setAttribute("aria-expanded", String(open));
+      row.node.setAttribute("aria-expanded", String(open));
+    }
+    if (row.children) row.children.hidden = !open;
+  }
+  for (const [id, chip] of review.chips) {
+    chip.input.checked = review.selected.has(id);
+    chip.label.classList.toggle("off", !chip.input.checked);
+    chip.label.hidden = !!review.visible && !review.visible.has(id);
+  }
+  for (const row of document.querySelectorAll("#rv-tree .trow.scope"))
+    row.hidden = [...row.querySelectorAll("label.op-chip")].every(l => l.hidden);
+  const ids = ReviewTree.selectedIds(t, review.selected);
+  const granted = new Set(ids.map(id => t.permissions.get(id).operation));
   const warnings = WORKFLOW_GRANTS.filter(([op]) => !granted.has(op)).map(([, text]) => "Warning: " + text + ".");
   message("rv-warnings", warnings.join(" "), warnings.length ? "warn" : "");
-  $("rv-count").textContent = chosen.length + " of " + boxes.length + " permissions selected";
-  $("rv-approve").disabled = chosen.length === 0;
-  for (const box of boxes) box.closest("tr").classList.toggle("denied", !box.checked);
+  $("rv-count").textContent = ids.length + " of " + t.total + " permissions selected";
+  const hiddenSelected = review.visible ? ids.filter(id => !review.visible.has(id)).length : 0;
+  const shown = review.visible ? review.visible.size : t.total;
+  $("rv-filter-note").textContent = review.visible
+    ? "Showing " + shown + " of " + t.total + " permissions. Filtering only hides rows: " + hiddenSelected +
+      " selected permission" + (hiddenSelected === 1 ? " stays" : "s stay") + " selected while hidden."
+    : "";
+  $("rv-approve").disabled = ids.length === 0;
+  renderAuthoritySummary();
+}
+/** The exact (operation, resource) pairs that will be signed. */
+function renderAuthoritySummary() {
+  const sum = ReviewTree.summary(review.tree, review.selected);
+  $("rv-summary-title").textContent = "Exact authority you will sign: " + sum.selected + " permission" +
+    (sum.selected === 1 ? "" : "s") + (sum.removed ? " (" + sum.removed + " removed from the proposal)" : "") +
+    (sum.directoryScoped ? " · " + sum.directoryScoped + " directory-scoped" : "");
+  const box = $("rv-summary"); box.replaceChildren();
+  if (!sum.selected) { box.appendChild(el("p", "muted small", "Nothing selected.")); return; }
+  for (const group of sum.operations) {
+    const head = el("p", "sum-head");
+    head.appendChild(el("span", "op-badge " + group.operation, group.label));
+    head.appendChild(document.createTextNode(" " + group.items.length));
+    box.appendChild(head);
+    const list = el("ul", "sum-list");
+    for (const item of group.items) {
+      const li = el("li", "res-path", item.label);
+      if (item.scope === "directory") li.appendChild(el("span", "scope-tag", "directory scope, recursive"));
+      li.title = item.resource;
+      list.appendChild(li);
+    }
+    box.appendChild(list);
+  }
+}
+function permissionChip(p) {
+  const label = el("label", "op-chip op-badge " + p.operation), input = el("input");
+  input.type = "checkbox"; input.value = p.id; input.dataset.operation = p.operation;
+  input.setAttribute("aria-label", "Grant " + p.operation + " on " + p.label);
+  input.addEventListener("change", () => {
+    review.selected = ReviewTree.setPermission(review.tree, p.id, input.checked, review.selected); updateCount();
+  });
+  label.title = p.operation + " — " + p.resource;
+  label.appendChild(input); label.appendChild(document.createTextNode(ReviewTree.OPERATION_LABELS[p.operation] || p.operation));
+  review.chips.set(p.id, {input, label});
+  return label;
+}
+function treeNode(n, depth) {
+  const t = review.tree;
+  const wrap = el("div", "tnode " + n.kind); wrap.setAttribute("role", "treeitem");
+  const row = el("div", "trow " + n.kind); row.style.setProperty("--depth", depth);
+  const hasChildren = n.children.length > 0 || n.scopePermissions.length > 0;
+  let toggle = null;
+  if (hasChildren) {
+    toggle = el("button", "tchev"); toggle.type = "button";
+    toggle.setAttribute("aria-label", "Expand or collapse " + (n.path || n.label));
+    toggle.addEventListener("click", () => {
+      if (review.collapsed.has(n.id)) review.collapsed.delete(n.id); else review.collapsed.add(n.id);
+      updateCount();
+    });
+    row.appendChild(toggle);
+  } else row.appendChild(el("span", "tchev-spacer"));
+  const box = el("input"); box.type = "checkbox"; box.className = "tbox";
+  box.setAttribute("aria-label", "Select every proposed permission under " + (n.path || n.label));
+  box.addEventListener("change", () => {
+    review.selected = ReviewTree.setNode(t, n.id, box.checked, review.selected, review.visible); updateCount();
+  });
+  row.appendChild(box);
+  const name = n.kind === "dir" ? (n.id === "d:" ? "Files" : n.label + "/") : n.label;
+  row.appendChild(el("span", "tlabel" + (n.kind === "group" ? "" : " res-path"), name));
+  const ops = el("span", "tops");
+  for (const id of n.permissions) ops.appendChild(permissionChip(t.permissions.get(id)));
+  row.appendChild(ops);
+  const count = el("span", "tcount"); row.appendChild(count);
+  wrap.appendChild(row);
+  let children = null;
+  if (hasChildren) {
+    children = el("div", "tchildren"); children.setAttribute("role", "group");
+    if (n.scopePermissions.length) {
+      const scope = el("div", "trow scope"); scope.style.setProperty("--depth", depth + 1);
+      scope.appendChild(el("span", "tchev-spacer")); scope.appendChild(el("span", "tbox-spacer"));
+      scope.appendChild(el("span", "tlabel res-path", n.id === "d:" ? "entire branch" : "entire " + n.label + "/"));
+      scope.appendChild(el("span", "scope-tag", "directory scope, recursive (explicitly proposed)"));
+      const scopeOps = el("span", "tops");
+      for (const id of n.scopePermissions) scopeOps.appendChild(permissionChip(t.permissions.get(id)));
+      scope.appendChild(scopeOps);
+      children.appendChild(scope);
+    }
+    for (const c of n.children) children.appendChild(treeNode(c, depth + 1));
+    wrap.appendChild(children);
+  }
+  review.rows.set(n.id, {node: wrap, box, count, toggle, children});
+  return wrap;
+}
+function renderReviewTree(permissions) {
+  const t = ReviewTree.build(permissions);
+  review.tree = t; review.selected = new Set(t.permissions.keys()); review.visible = null;
+  review.rows = new Map(); review.chips = new Map();
+  // Large proposals open collapsed below the first directory level.
+  review.collapsed = new Set(t.total > 60
+    ? [...t.nodes.values()].filter(n => n.kind === "dir" && n.id !== "d:" && n.path.includes("/")).map(n => n.id) : []);
+  $("rv-filter").value = ""; $("rv-kind").value = "all";
+  const host = $("rv-tree"); host.replaceChildren();
+  for (const n of t.root.children) host.appendChild(treeNode(n, 0));
+}
+function applyReviewFilter() {
+  const query = $("rv-filter").value.trim(), kind = $("rv-kind").value;
+  review.visible = query || kind !== "all" ? ReviewTree.filterIds(review.tree, {query, kind}) : null;
+  updateCount();
 }
 function openReview(s) {
   if (!s || s.phase !== "awaiting_review") return;
@@ -841,19 +972,7 @@ function openReview(s) {
     const list = $(id); list.replaceChildren();
     for (const t of items.length ? items : ["(none)"]) list.appendChild(el("li", "", t));
   }
-  const rows = $("rv-rows"); rows.replaceChildren();
-  for (const p of s.proposal.permissions) {
-    const tr = el("tr"), r = describeResource(p.resource);
-    const td = el("td"), box = el("input");
-    box.type = "checkbox"; box.checked = true; box.value = p.id; box.dataset.operation = p.operation;
-    box.setAttribute("aria-label", "Grant " + p.operation + " on " + r.path);
-    box.addEventListener("change", updateCount);
-    td.appendChild(box); tr.appendChild(td);
-    const op = el("td"); op.appendChild(el("span", "op-badge " + p.operation, p.operation)); tr.appendChild(op);
-    tr.appendChild(el("td", "res-path", r.path));
-    tr.addEventListener("click", (event) => { if (event.target !== box) { box.checked = !box.checked; updateCount(); } });
-    rows.appendChild(tr);
-  }
+  renderReviewTree(s.proposal.permissions);
   $("rv-password").value = ""; message("rv-msg", "");
   updateCount();
   $("review-dialog").showModal();
@@ -877,12 +996,22 @@ function renderProfileReview(s) {
   phases.appendChild(el("li", "muted", "Image " + profile.image + " · test files in " +
     profile.test_sources.roots.join(", ") + " (" + profile.test_sources.suffixes.join(", ") + ")"));
 }
-function setAll(value) { for (const box of document.querySelectorAll("#rv-rows input")) box.checked = value; updateCount(); }
+function setAll(value) {
+  review.selected = ReviewTree.setNode(review.tree, "root", value, review.selected, review.visible); updateCount();
+}
 $("rv-all").addEventListener("click", () => setAll(true));
 $("rv-none").addEventListener("click", () => setAll(false));
+$("rv-expand").addEventListener("click", () => { review.collapsed.clear(); updateCount(); });
+$("rv-collapse").addEventListener("click", () => {
+  review.collapsed = new Set([...review.rows.keys()]); updateCount();
+});
+$("rv-filter").addEventListener("input", () => {
+  clearTimeout(review.filterTimer); review.filterTimer = setTimeout(applyReviewFilter, 120);
+});
+$("rv-kind").addEventListener("change", applyReviewFilter);
 $("rv-close").addEventListener("click", () => $("review-dialog").close());
 $("rv-approve").addEventListener("click", async () => {
-  const ids = [...document.querySelectorAll("#rv-rows input")].filter(b => b.checked).map(b => b.value);
+  const ids = ReviewTree.selectedIds(review.tree, review.selected);
   const password = $("rv-password").value;
   if (!password) { message("rv-msg", "Enter your password to sign.", "error"); return; }
   $("rv-approve").disabled = true; message("rv-msg", "Signing and activating the operational Root…");

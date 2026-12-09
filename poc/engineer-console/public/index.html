@@ -281,13 +281,28 @@
       <span id="rv-count" class="strong" role="status"></span>
       <span class="muted small">You can only remove permissions, never add them.</span>
       <span class="grow"></span>
+      <button type="button" class="btn ghost small" id="rv-expand">Expand all</button>
+      <button type="button" class="btn ghost small" id="rv-collapse">Collapse all</button>
       <button type="button" class="btn ghost small" id="rv-all">Select all</button>
       <button type="button" class="btn ghost small" id="rv-none">Select none</button>
     </div>
-    <div class="table-wrap tall">
-      <table class="table"><thead><tr><th><span class="visually-hidden">Granted</span></th><th>Operation</th><th>Resource</th></tr></thead>
-        <tbody id="rv-rows"></tbody></table>
+    <div class="review-filter">
+      <input type="search" id="rv-filter" placeholder="Filter by path or operation" aria-label="Filter permissions by path or operation" autocomplete="off">
+      <select id="rv-kind" aria-label="Show operations">
+        <option value="all">All operations</option>
+        <option value="read">Read</option>
+        <option value="create">Create</option>
+        <option value="update">Update</option>
+        <option value="other">Other (branch, tests, pull request)</option>
+      </select>
+      <span class="op-legend" aria-hidden="true"><span class="op-badge read_file">read</span><span class="op-badge create_file">create</span><span class="op-badge update_file">update</span><span class="scope-tag">directory scope</span></span>
     </div>
+    <p class="muted small" id="rv-filter-note" role="status"></p>
+    <div class="tree-wrap tall" id="rv-tree" role="tree" aria-label="Proposed permissions by resource"></div>
+    <details class="plain authority-summary" id="rv-summary-box">
+      <summary id="rv-summary-title">Exact authority you will sign</summary>
+      <div id="rv-summary"></div>
+    </details>
     <p class="msg warn" id="rv-warnings" role="alert"></p>
     <label class="field"><span>Engineer password <em>(confirms the Ed25519 signature of the selected permissions)</em></span>
       <input type="password" id="rv-password" autocomplete="current-password"></label>
@@ -298,6 +313,7 @@
     </div>
   </dialog>
 
+  <script src="/review-tree.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
