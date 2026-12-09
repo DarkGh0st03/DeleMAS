@@ -40,7 +40,7 @@ function fixture(overrides = {}) {
       {at: T("02:10.000"), text: "Completed: Draft PR created. The merge remains a human decision."},
       {at: T("02:14.000"), text: "Operational Root revoked at the end of execution"}],
     gateway_decisions: [
-      {at: T("00:05.000"), agent: "orchestrator", tool: "read_file", decision: "allow", phase: "planning", verification_ms: 40, opa_ms: 3},
+      {at: T("00:05.000"), agent: "orchestrator", tool: "read_file", decision: "allow", phase: "planning", resource: "r0", verification_ms: 40, opa_ms: 3},
       {at: T("01:41.000"), agent: "data", tool: "update_file", decision: "allow", resource: "r1", verification_ms: 50, opa_ms: 4,
         reverification_ms: 20, gateway_timing: {vp_size_bytes: 9000, disclosed_permission_count: 2, total_ms: 80}},
       {at: T("01:42.000"), agent: "data", tool: "update_file", decision: "deny", resource: "r2", verification_ms: null, opa_ms: 2}],
@@ -187,7 +187,7 @@ test("metrics: durations by clock, attempts vs logical calls, synthetic usage ne
   assert.equal(rows[0].thinking_included_in_output, true);
   assert.equal(sum.authorization.approved_permissions, 3);
   assert.equal(sum.authorization.denied, 1);
-  assert.equal(sum.authorization.exercised_permissions_distinct, 1);
+  assert.equal(sum.authorization.exercised_permissions_distinct, 1, "the Planning read (preliminary Root) is not an exercised approved permission");
   assert.equal(sum.authorization.planning_decisions, 1);
   assert.equal(sum.authorization.verification_ms.count, 2);
   assert.equal(sum.authorization.revalidations, 1);

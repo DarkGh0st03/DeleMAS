@@ -116,15 +116,16 @@ export function authorizationRows(session) {
 
 function authorizationSummary(session, rows) {
   const allowed = rows.filter(r => r.decision === "allow"), denied = rows.filter(r => r.decision && r.decision !== "allow");
-  const exercised = new Set((session.gateway_decisions ?? []).filter(d => d.decision === "allow" && d.resource)
-    .map(d => d.tool + " " + d.resource));
+  // Execution only: Planning reads run under the preliminary Root, outside the approved set.
+  const exercised = new Set((session.gateway_decisions ?? []).filter(d => d.decision === "allow" && d.resource &&
+    d.phase !== "planning").map(d => d.tool + " " + d.resource));
   const byTool = {};
   for (const r of rows) byTool[r.tool] = (byTool[r.tool] ?? 0) + 1;
   return {
     proposed_permissions: session.proposal?.permissions?.length ?? null,
     approved_permissions: session.approval?.permission_count ?? null,
     exercised_permissions_distinct: exercised.size,
-    exercised_note: "distinct (tool, resource) pairs with an allowed decision; composite reads count once per decision",
+    exercised_note: "distinct (tool, resource) pairs with an allowed execution decision (Planning reads under the preliminary Root excluded); composite reads count once per decision",
     decisions: rows.length, allowed: allowed.length, denied: denied.length,
     planning_decisions: rows.filter(r => r.phase === "planning").length, decisions_by_tool: byTool,
     rejections_before_decision: (session.gateway_rejections ?? []).length,

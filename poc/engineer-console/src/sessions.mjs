@@ -719,6 +719,7 @@ export class EngineerSessions {
     // Retire the operational Root now: nothing else may run under it.
     this.#mark(session, "revocation_started");
     await this.#shutdown(session.id);
+    this.#mark(session, "revocation_done");
     this.#log(session, "Operational Root revoked at the end of execution");
   }
 
