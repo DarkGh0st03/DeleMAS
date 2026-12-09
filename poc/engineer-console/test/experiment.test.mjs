@@ -67,10 +67,14 @@ function fixture(overrides = {}) {
 }
 const events = [
   {event: "credential_lifecycle_timing", mechanism: "capagent", op: "issue_root", ms: 30, ok: true, permissions: 3, credential_bytes: 2000},
-  {event: "native_crypto_ipc_timing", operation: "issue_child", ok: true, round_trip_ms: 5, permissions: 2, credential_bytes: 1500},
-  {event: "mcp_crypto_timing", operation: "issue_child", ok: true, total_ms: 9, permissions: 2},
+  // The IPC line at 1004 ms is inside the MCP call that ends at 1009 ms (9 ms long): one operation.
+  {event: "native_crypto_ipc_timing", operation: "issue_child", ok: true, round_trip_ms: 5, permissions: 2, credential_bytes: 1500, t_ms: 1004},
+  {event: "mcp_crypto_timing", operation: "issue_child", ok: true, total_ms: 9, permissions: 2, t_ms: 1009},
+  // An MCP call with no IPC line inside it (worker wallet lines are not collected): its own operation.
+  {event: "mcp_crypto_timing", operation: "issue_child", ok: true, total_ms: 7, permissions: 1, credential_bytes: 900, t_ms: 3000},
+  // An owner IPC operation outside any MCP call: its own operation.
   {event: "native_crypto_ipc_timing", operation: "create_presentation", ok: true, round_trip_ms: 3, permissions: 2,
-    disclosed_permissions: 1, evidence_bytes: 800},
+    disclosed_permissions: 1, evidence_bytes: 800, t_ms: 2000},
   {event: "credential_lifecycle_timing", mechanism: "capagent", op: "revoke_root", ms: 12, ok: true}];
 
 test("experiment labels: strict, default never 'final', no free-form fields", () => {
@@ -191,7 +195,9 @@ test("metrics: durations by clock, attempts vs logical calls, synthetic usage ne
   assert.equal(sum.authorization.planning_decisions, 1);
   assert.equal(sum.authorization.verification_ms.count, 2);
   assert.equal(sum.authorization.revalidations, 1);
-  assert.equal(sum.credentials.children_issued, 1, "the MCP line wraps the IPC line: counted once");
+  assert.equal(sum.credentials.children_issued, 2, "an MCP call and the IPC line it encloses are one operation; a lone MCP call counts");
+  assert.deepEqual([sum.credentials.child_credential_bytes.min, sum.credentials.child_credential_bytes.max], [900, 1500],
+    "the enclosed IPC line supplies the size its MCP call lacks");
   assert.equal(sum.credentials.presentations_created, 1);
   assert.equal(sum.credentials.roots_issued, 1);
   assert.equal(sum.credentials.capagent.root_bundles, 1);

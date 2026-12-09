@@ -151,16 +151,30 @@ export function credentialRows(events) {
         ok: e.ok ?? null, duration_ms: e.round_trip_ms ?? e.total_ms ?? null, permissions: e.permissions ?? null,
         disclosed_permissions: e.disclosed_permissions ?? null, credential_bytes: e.credential_bytes ?? null,
         evidence_bytes: e.evidence_bytes ?? null,
-        scope: e.event === "mcp_crypto_timing" ? "MCP worker call, inclusive of the wallet IPC" : "wallet IPC round trip"});
+        scope: e.event === "mcp_crypto_timing" ? "MCP worker call, inclusive of the wallet IPC" : "wallet IPC round trip",
+        t_ms: Number.isFinite(e.t_ms) ? e.t_ms : null});
   }
   return rows;
 }
 
 function credentialSummary(session, events, rows) {
   const mechanism = session.delegation_mechanism ?? "delemas";
-  // One operation is counted once: prefer the IPC line (the MCP line wraps the same operation).
-  const ipc = rows.filter(r => r.source === "native_crypto_ipc_timing");
-  const count = (op, src = ipc) => src.filter(r => r.operation === op && r.ok !== false).length;
+  // One operation is counted once. An MCP worker call is inclusive of the wallet operation it performs; an
+  // IPC line is the same operation only when an MCP line of the same operation encloses it in time (same
+  // monotonic origin). IPC lines outside any MCP call (owner operations) are separate operations.
+  const mcp = rows.filter(r => r.source === "mcp_crypto_timing");
+  const encloses = (m, r) => m.operation === r.operation && m.t_ms !== null && r.t_ms !== null &&
+    m.duration_ms !== null && r.t_ms <= m.t_ms && r.t_ms >= m.t_ms - m.duration_ms;
+  const inner = rows.filter(r => r.source === "native_crypto_ipc_timing");
+  // An enclosed IPC line adds only the facts its MCP call lacks (sizes, counts); durations stay the MCP ones.
+  const merged = mcp.map(m => {
+    const r = inner.find(i => encloses(m, i));
+    return r ? {...m, ...Object.fromEntries(["permissions", "disclosed_permissions", "credential_bytes", "evidence_bytes"]
+      .map(k => [k, m[k] ?? r[k]]))} : m;
+  });
+  const ipc = [...merged, ...inner.filter(r => !mcp.some(m => encloses(m, r)))];
+  const collected = (events ?? []).length > 0;
+  const count = op => collected ? ipc.filter(r => r.operation === op && r.ok !== false).length : null;
   const lifecycle = rows.filter(r => r.source === "credential_lifecycle_timing");
   const approved = (session.proposal?.permissions ?? []).filter(p => (session.approval?.permission_ids ?? []).includes(p.id));
   let capagent = null;
@@ -174,11 +188,11 @@ function credentialSummary(session, events, rows) {
   }
   const verif = (events ?? []).filter(e => e.event === "vc_verification_timing" || e.event === "capagent_verification_timing");
   return {
-    mechanism, collected: (events ?? []).length > 0,
+    mechanism, collected,
     roots_issued: lifecycle.filter(r => r.operation === "issue_root" && r.ok !== false).length || null,
     roots_revoked: lifecycle.filter(r => r.operation === "revoke_root" && r.ok !== false).length || null,
-    children_issued: count("issue_child") || null,
-    presentations_created: count("create_presentation") || null,
+    children_issued: count("issue_child"),
+    presentations_created: count("create_presentation"),
     root_credential_bytes: describe(lifecycle.filter(r => r.operation === "issue_root").map(r => r.credential_bytes)),
     child_credential_bytes: describe(ipc.filter(r => r.operation === "issue_child").map(r => r.credential_bytes)),
     presentation_bytes: describe(ipc.filter(r => r.operation === "create_presentation").map(r => r.evidence_bytes)),
@@ -189,7 +203,7 @@ function credentialSummary(session, events, rows) {
     delemas_disclosure_note: mechanism === "delemas"
       ? "disclosed_permissions counts the permissions disclosed in a presentation; ancestor permissions needed to verify attenuation are not separately counted"
       : null,
-    counting_note: "counts need DELEMAS_EXPERIMENT_TIMING=1; null means not collected, not zero"
+    counting_note: "counts need DELEMAS_EXPERIMENT_TIMING=1; null means not collected, not zero. Each operation counted once: MCP worker calls plus wallet IPC operations not enclosed by one"
   };
 }
 
