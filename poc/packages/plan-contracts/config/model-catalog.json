@@ -1,0 +1,100 @@
+{
+  "schema": "delemas-model-catalog/v1",
+  "default": {"provider": "gemini", "model": "gemini-3.8-flash"},
+  "providers": {
+    "gemini": {
+      "display_name": "Google Gemini",
+      "credential_env": "GEMINI_API_KEY",
+      "endpoint_host": "generativelanguage.googleapis.com",
+      "adapter": "adk-gemini"
+    },
+    "anthropic": {
+      "display_name": "Anthropic Claude",
+      "credential_env": "ANTHROPIC_API_KEY",
+      "endpoint_host": "api.anthropic.com",
+      "adapter": "anthropic-messages"
+    }
+  },
+  "models": [
+    {
+      "provider": "gemini",
+      "id": "gemini-3.8-flash",
+      "display_name": "Gemini 3.8 Flash",
+      "status": "validated",
+      "context_window_tokens": null,
+      "max_output_tokens": null,
+      "generation_parameters": ["max_output_tokens", "thinking_level"],
+      "reasoning": {"parameter": "thinking_level", "values": ["LOW"], "default": "LOW"},
+      "usage_reporting": {
+        "input": "promptTokenCount, includes cached tokens",
+        "output": "candidatesTokenCount, excludes thinking",
+        "thinking": "reported separately as thoughtsTokenCount",
+        "cached": "cachedContentTokenCount"
+      },
+      "verification": {
+        "source": "validated configuration of the earlier real Gemini sessions; Google documentation not reachable from the build environment",
+        "date": "2026-12-09"
+      }
+    },
+    {
+      "provider": "anthropic",
+      "id": "claude-sonnet-5-5",
+      "display_name": "Claude Sonnet 5.5",
+      "status": "offline-validated",
+      "context_window_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "generation_parameters": ["max_output_tokens", "effort"],
+      "reasoning": {"parameter": "effort", "values": ["low", "medium", "high"], "default": "low"},
+      "usage_reporting": {
+        "input": "input_tokens + cache_read_input_tokens + cache_creation_input_tokens",
+        "output": "output_tokens, includes thinking",
+        "thinking": "not reported separately",
+        "cached": "cache_read_input_tokens"
+      },
+      "verification": {
+        "source": "https://platform.claude.com/docs/en/about-claude/models/overview",
+        "date": "2026-12-09"
+      }
+    },
+    {
+      "provider": "anthropic",
+      "id": "claude-opus-5-5",
+      "display_name": "Claude Opus 5.5",
+      "status": "offline-validated",
+      "context_window_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "generation_parameters": ["max_output_tokens", "effort"],
+      "reasoning": {"parameter": "effort", "values": ["low", "medium", "high"], "default": "low"},
+      "usage_reporting": {
+        "input": "input_tokens + cache_read_input_tokens + cache_creation_input_tokens",
+        "output": "output_tokens, includes thinking",
+        "thinking": "not reported separately",
+        "cached": "cache_read_input_tokens"
+      },
+      "verification": {
+        "source": "https://platform.claude.com/docs/en/about-claude/models/overview",
+        "date": "2026-12-09"
+      }
+    },
+    {
+      "provider": "anthropic",
+      "id": "claude-haiku-5-5",
+      "display_name": "Claude Haiku 5.5",
+      "status": "offline-validated",
+      "context_window_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "generation_parameters": ["max_output_tokens", "effort"],
+      "reasoning": {"parameter": "effort", "values": ["low", "medium", "high"], "default": "low"},
+      "usage_reporting": {
+        "input": "input_tokens + cache_read_input_tokens + cache_creation_input_tokens",
+        "output": "output_tokens, includes thinking",
+        "thinking": "not reported separately",
+        "cached": "cache_read_input_tokens"
+      },
+      "verification": {
+        "source": "https://platform.claude.com/docs/en/about-claude/models/overview",
+        "date": "2026-12-09"
+      }
+    }
+  ]
+}
