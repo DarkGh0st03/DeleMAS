@@ -1,0 +1,12 @@
+# Secret-scanner exceptions (exact findings only). Each line is the SHA-256 integrity
+# digest of the export section "credential_operations" in a synthetic measurement
+# example (docs/reproducibility/measurement-examples); the generic API-key rule reads
+# the section name followed by a 64-hex digest as a key. No credential is involved.
+c1e18794a06335e54b8ed14520d07440312b7dfa:docs/reproducibility/measurement-examples/sessions/s-30da340976b2.json:generic-api-key:2800
+c1e18794a06335e54b8ed14520d07440312b7dfa:docs/reproducibility/measurement-examples/sessions/s-b7e444f4133d.json:generic-api-key:1905
+c1e18794a06335e54b8ed14520d07440312b7dfa:docs/reproducibility/measurement-examples/sessions/s-433f9a610afd.json:generic-api-key:2867
+c1e18794a06335e54b8ed14520d07440312b7dfa:docs/reproducibility/measurement-examples/sessions/s-3645d3f2c4b7.json:generic-api-key:2289
+docs/reproducibility/measurement-examples/sessions/s-30da340976b2.json:generic-api-key:2800
+docs/reproducibility/measurement-examples/sessions/s-3645d3f2c4b7.json:generic-api-key:2289
+docs/reproducibility/measurement-examples/sessions/s-b7e444f4133d.json:generic-api-key:1905
+docs/reproducibility/measurement-examples/sessions/s-433f9a610afd.json:generic-api-key:2867
