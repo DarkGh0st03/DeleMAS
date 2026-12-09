@@ -246,6 +246,30 @@ test("the console starts only Gemini sessions (free modes are test-only)", async
   assert.deepEqual(started, ["gemini"]);
 });
 
+test("the console passes the Engineer's model choice to the session; malformed choices are refused", async (t) => {
+  const started = [];
+  const sessions = {list: () => [], start: (input) => { started.push(input); return {id: "s-" + "b".repeat(12)}; }};
+  const {call, login} = await startConsole(t, {sessions});
+  const cookie = await login();
+  const request = await (await call("POST", "/api/requests", {cookie,
+    body: {repository: "sample-app", requirement: "Allow searching users by name"}})).json();
+  const url = "/api/requests/" + request.request.id + "/planning";
+  const live = await call("POST", url, {cookie, body: {mode: "live", cost_consent: true, delegation_mechanism: "capagent",
+    model: {provider: "anthropic", model: "claude-sonnet-5-5", reasoning: "low"}}});
+  assert.equal(live.status, 202);
+  assert.deepEqual(started[0].modelSelection, {provider: "anthropic", model: "claude-sonnet-5-5", reasoning: "low"});
+  assert.equal(started[0].costConsent, true);
+  assert.equal(started[0].delegationMechanism, "capagent");
+  for (const model of [null, "anthropic", ["anthropic"], {provider: 1}, {provider: {x: 1}}])
+    assert.equal((await call("POST", url, {cookie, body: {mode: "live", cost_consent: true, model}})).status, 400,
+      JSON.stringify(model));
+  assert.equal(started.length, 1);
+  const me = await (await call("GET", "/api/me", {cookie})).json();
+  assert.deepEqual(me.models.providers.map(p => p.id), ["gemini", "anthropic"]);
+  assert.ok(me.models.models.some(m => m.id === "claude-opus-5-5"));
+  assert.doesNotMatch(JSON.stringify(me), /AIza|sk-ant/u);
+});
+
 test("old sessions are archived (moved, never deleted), keeping the newest", async (t) => {
   const {mkdirSync, writeFileSync, existsSync} = await import("node:fs");
   const {archiveSessions} = await import("../scripts/archive-sessions.mjs");

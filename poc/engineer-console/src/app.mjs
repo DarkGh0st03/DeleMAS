@@ -8,6 +8,7 @@
  * - static files come from a fixed allow-list (no path traversal);
  * - Gitea admin credentials stay server-side.
  */
+import {publicModelCatalog, trustedModelCatalog} from "../../packages/plan-contracts/src/model-catalog.mjs";
 import {readFileSync} from "node:fs";
 import {dirname, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -155,7 +156,9 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
       if (method === "GET" && path === "/api/me") {
         const user = auth.verify(sessionTokenFromCookie(req.headers.cookie));
         return send(res, 200, {username: user ?? null, users_configured: auth.hasUsers,
-          gemini_available: Boolean(process.env.GEMINI_API_KEY)});
+          gemini_available: Boolean(process.env.GEMINI_API_KEY?.trim()),
+          // Trusted model catalog with per-provider availability (no key values).
+          ...(user ? {models: publicModelCatalog(trustedModelCatalog())} : {})});
       }
       if (method === "POST" && path === "/api/login") {
         const body = await readJson(req);
@@ -286,10 +289,17 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
         const request = store.getRequest(planningMatch[1]);
         if (!request) throw new HttpError(404, "Request not found");
         const body = await readJson(req);
-        // The console runs Gemini sessions; the free scripted mode
-        // remain only for automated tests and the offline sandbox.
-        if (body.mode !== "gemini" && projectEnv("FREE_MODES") !== "1")
-          throw new HttpError(400, "Mode not available: the console only uses Gemini");
+        // The console runs sessions with a real model ("live"; "gemini" is
+        // the earlier name of the same mode); the free scripted mode remains
+        // only for automated tests and the offline sandbox.
+        if (!["live", "gemini"].includes(body.mode) && projectEnv("FREE_MODES") !== "1")
+          throw new HttpError(400, "Mode not available: the console only uses real models");
+        // Provider, model and reasoning setting chosen before Planning;
+        // validated against the trusted catalog and fixed by the session.
+        const selection = body.model;
+        if (selection !== undefined && (selection === null || typeof selection !== "object" ||
+            Array.isArray(selection) || Object.values(selection).some(v => typeof v !== "string")))
+          throw new HttpError(400, "Invalid model selection");
         try {
           // Delegation framework chosen in the console before Planning
           // ("delemas" when absent); validated and fixed by the session.
@@ -297,7 +307,8 @@ export function createConsoleHandler({auth, gitea, store, health, port, opa, ses
             throw new HttpError(400, "Invalid delegation framework");
           const session = sessions.start({request, mode: body.mode,
             delegationMechanism: body.delegation_mechanism,
-            geminiConsent: body.gemini_consent === true, username,
+            ...(selection !== undefined ? {modelSelection: {...selection}} : {}),
+            geminiConsent: body.gemini_consent === true, costConsent: body.cost_consent === true, username,
             userRecord: auth.userRecord(username)});
           return send(res, 202, {session});
         } catch (error) { throw new HttpError(409, error.message); }

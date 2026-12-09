@@ -20,8 +20,8 @@ import {APPLICATION_ROLES, SPECIALIST_ROLES, TEST_ROLE, roleEnvKey}
   from "../../packages/plan-contracts/src/agent-roles.mjs";
 import {repositoryDefaultPolicy, validatePolicy, profileChanges} from "./policy.mjs";
 import {ScriptedPlannerModel} from "./scripted-planner-model.mjs";
-import {preflightGemini, createSessionGeminiModels, GEMINI_WORKER_SETTINGS, VALIDATED_GEMINI_MODEL}
-  from "./gemini-models.mjs";
+import {preflightModel, createSessionModels, workerSettingsFor} from "./gemini-models.mjs";
+import {resolveModelSelection, trustedModelCatalog} from "../../packages/plan-contracts/src/model-catalog.mjs";
 import {describeProviderFailure} from "./provider-retry.mjs";
 import {DEFAULT_DELEGATION_MECHANISM, assertDelegationMechanism}
   from "../../packages/plan-contracts/src/delegation-mechanisms.mjs";
@@ -30,8 +30,35 @@ import {DEFAULT_DELEGATION_MECHANISM, assertDelegationMechanism}
  * every approved permission, and a delegation credential holds at most 128
  * (DeleMAS credential bound, mirrored by the CapAgent adapter). Unchanged. */
 export const MAX_APPROVED_PERMISSIONS = 128;
-const geminiModelName = () => process.env.GEMINI_MODEL || VALIDATED_GEMINI_MODEL;
 
+/**
+ * Paid mode: a real model of the trusted catalog, chosen before Planning.
+ * "gemini" is the earlier name of the same mode (Gemini only); it stays
+ * accepted for existing clients and stored sessions.
+ */
+const LIVE_MODES = new Set(["live", "gemini"]);
+export const isLiveMode = mode => LIVE_MODES.has(mode);
+const PROVIDER_LABELS = {gemini: "Gemini", anthropic: "Claude"};
+const providerLabel = session => PROVIDER_LABELS[session?.model_config?.provider] ?? "Gemini";
+
+/**
+ * The session's effective model configuration, from the Engineer's choice
+ * and the trusted catalog. Legacy "gemini" requests select Gemini with the
+ * operator's GEMINI_MODEL (or the catalog default). No fallback: an unknown
+ * provider, model or reasoning setting, or a missing key, refuses the start.
+ */
+export function sessionModelConfig({mode, modelSelection, env = process.env, catalog = trustedModelCatalog()}) {
+  const selection = mode === "gemini"
+    ? {provider: "gemini", model: env.GEMINI_MODEL ||
+        (catalog.default.provider === "gemini" ? catalog.default.model
+          : catalog.models.find(m => m.provider === "gemini")?.id)}
+    : modelSelection ?? {};
+  const config = resolveModelSelection(catalog, selection);
+  if (!env[config.credential_env]?.trim())
+    throw Error(`${config.credential_env} is not set in the .env file: ${config.provider_display_name} ` +
+      "sessions cannot start");
+  return config;
+}
 /** Free modes: no AI provider is ever called. */
 const FREE_MODES = new Set(["scripted"]);
 import {simulatedExecutionPlan, ScriptedWorkerModel, ScriptedTestModel, ScriptedTestFileWorker,
@@ -86,12 +113,12 @@ export function friendlyExecutionError(error) {
       "the Root has been revoked. Details: docker compose logs runner";
   if (/Protected A2A task ended without completion/u.test(text))
     return "an agent ended its Task without completing it (for example it answered with text " +
-      "instead of modifying the file). The Root has been revoked. See the \"Gemini calls\" table: " +
+      "instead of modifying the file). The Root has been revoked. See the \"Model calls\" table: " +
       "the last call of that role shows what the model answered";
   if (/Gemini request budget NO-GO/u.test(text))
-    return "the Gemini safety limit discarded a call (budget exhausted, truncated or blocked " +
-      "response, or a Google error). The Root has been revoked. See the session's " +
-      "\"Gemini calls\" table";
+    return "the model safety limit discarded a call (budget exhausted, truncated or blocked " +
+      "response, or a provider error). The Root has been revoked. See the session's " +
+      "\"Model calls\" table";
   if (/PR forbidden without latest independently completed Test/u.test(text))
     return "the tests did not complete successfully, so the Draft PR was not created " +
       "and the Root has been revoked";
@@ -117,7 +144,7 @@ export function providerFailureMessage(failure, stage) {
     (stage === "Execution" ? "The Root has been revoked and no Draft PR was created; " +
       "the changes already published remain on the work branch. " : "") +
     (failure.category === "provider_unavailable" ? "Start a new session later." :
-      "See the session's \"Gemini calls\" table.");
+      "See the session's \"Model calls\" table.");
 }
 
 /**
@@ -128,20 +155,22 @@ export function providerFailureMessage(failure, stage) {
 export function recordProviderEvent(session, entry) {
   session.provider_events ??= [];
   const {event, phase, category, http_status, api_status, attempts, retry, max_retries, delay_ms, reason} = entry;
+  const name = PROVIDER_LABELS[entry.provider] ?? "Gemini";
   if (session.provider_events.length < 200)
-    session.provider_events.push({at: new Date().toISOString(), event, phase, category: category ?? null,
+    session.provider_events.push({at: new Date().toISOString(), event, provider: entry.provider ?? "gemini", phase,
+      category: category ?? null,
       http_status: http_status ?? null, api_status: api_status ?? null, attempts: attempts ?? null,
       ...(retry ? {retry, max_retries, delay_ms} : {}), ...(reason ? {reason} : {})});
   const code = [http_status ? "HTTP " + http_status : null, api_status].filter(Boolean).join(" ");
   const text = event === "provider_retry"
-    ? `Gemini (${phase}): temporarily unavailable${code ? ` (${code})` : ""}; automatic retry ${retry} of ` +
+    ? `${name} (${phase}): temporarily unavailable${code ? ` (${code})` : ""}; automatic retry ${retry} of ` +
       `${max_retries} in ${Math.round(delay_ms / 1000)} s (the same request; nothing else is repeated)`
     : event === "provider_recovered"
-    ? `Gemini (${phase}): the request succeeded at attempt ${attempts}`
-    : `Gemini (${phase}): provider failure, ${describeProviderFailure(entry)} (${reason})`;
+    ? `${name} (${phase}): the request succeeded at attempt ${attempts}`
+    : `${name} (${phase}): provider failure, ${describeProviderFailure(entry)} (${reason})`;
   session.log.push({at: new Date().toISOString(), text});
   if (event === "provider_failed")
-    session.provider_failure = {at: new Date().toISOString(), phase, category, http_status: http_status ?? null,
+    session.provider_failure = {at: new Date().toISOString(), provider: entry.provider ?? "gemini", phase, category, http_status: http_status ?? null,
       api_status: api_status ?? null, attempts, retries: entry.retries ?? 0, reason};
 }
 
@@ -256,8 +285,11 @@ export class EngineerSessions {
   // Measurement only (DELEMAS_EXPERIMENT_TIMING=1): monotonic origin of each session of this process.
   #origin = new Map();
 
-  constructor({config, core, gitea, store, opa, staging}) {
+  #preflight;
+  constructor({config, core, gitea, store, opa, staging, modelPreflight = preflightModel}) {
     this.#config = config; this.#core = core; this.#gitea = gitea;
+    // Free provider check before Planning (offline tests inject a stand-in).
+    this.#preflight = modelPreflight;
     this.#store = store; this.#opa = opa; this.#staging = staging;
     this.#dir = join(config.stateDir, "sessions");
     mkdirSync(this.#dir, {recursive: true, mode: 0o700});
@@ -566,10 +598,16 @@ export class EngineerSessions {
           instruction: "Crea la Draft PR sul commit testato; non fare mai merge"});
       else delete operational.workflow.draftPullRequest;
     } else {
-      if (!live.gemini) throw Error("The session's Gemini models are not available");
-      const m = live.gemini.execution(), w = operational.localWorkers.workers;
+      if (!live.models) throw Error("The session's models are not available");
+      // The stored configuration must still be the one bound at Planning.
+      if (JSON.stringify(session.model_config) !== JSON.stringify(live.models.config))
+        throw Error("The session's model configuration changed after Planning: repeat the Planning");
+      // The models and settings bound at Planning: never re-read from the
+      // environment or the catalog for an approved session.
+      const m = live.models.execution(), w = operational.localWorkers.workers;
+      const settings = workerSettingsFor(live.models.config);
       for (const role of SPECIALIST_ROLES)
-        w[role].adk = {...w[role].adk, model: m[role], ...GEMINI_WORKER_SETTINGS[role]};
+        w[role].adk = {...w[role].adk, model: m[role], ...settings[role]};
       // One Orchestrator model: Branch proposal, every Task decision, PR proposal.
       operational.workflow.createBranch.model = m.orchestrator;
       operational.workflow.adaptive.model = m.orchestrator;
@@ -592,7 +630,8 @@ export class EngineerSessions {
     const provision = await createProtectedCanonicalOperationalProvision(authority, operational);
     live.handoff = live.host.createReviewedCanonicalHandoff({provision});
     this.#log(session, scripted ? "SIMULATED agents (no AI): " + plan.tasks.length + " Tasks planned"
-      : "Gemini agents: the Orchestrator selects Tasks within the signed permissions");
+      : `${providerLabel(session)} agents (${session.model_config?.model}): the Orchestrator selects Tasks ` +
+        "within the signed permissions");
     let result;
     this.#mark(session, "execution_handoff_started");
     try { result = await live.handoff.runApprovedCanonical(); }
@@ -605,9 +644,10 @@ export class EngineerSessions {
     }
     this.#mark(session, "execution_handoff_returned");
     session.result = summarizeResult(result);
-    if (live.gemini) {
-      const g = live.gemini.summary();
-      this.#log(session, `Gemini: ${g.calls_started} calls, ${g.reported_tokens ?? g.reported_total_tokens ?? "?"} tokens reported in the session` +
+    if (live.models) {
+      const g = live.models.summary();
+      session.model_usage_summary = g;
+      this.#log(session, `${providerLabel(session)}: ${g.calls_started} calls, ${g.reported_tokens ?? g.reported_total_tokens ?? "?"} tokens reported in the session` +
         (g.provider_retries ? `, ${g.provider_retries} automatic provider retries (${g.provider_attempts} physical attempts)` : ""));
     }
     if (result?.pr_created) {
@@ -643,10 +683,11 @@ export class EngineerSessions {
     }
     session.model_calls ??= [];
     if (session.model_calls.length < 400) session.model_calls.push({at: new Date().toISOString(), ...entry});
+    const name = providerLabel(session);
     if (!entry.ok) session.log.push({at: new Date().toISOString(),
-      text: `Gemini (${entry.phase}${entry.layer === "budget" && !entry.provider_category ? ", safety limit" : ""}): ${entry.error}`});
+      text: `${name} (${entry.phase}${entry.layer === "budget" && !entry.provider_category ? ", safety limit" : ""}): ${entry.error}`});
     else if (entry.finish && entry.finish !== "STOP") session.log.push({at: new Date().toISOString(),
-      text: `Gemini (${entry.phase}): response ended with ${entry.finish} (it will be discarded)`});
+      text: `${name} (${entry.phase}): response ended with ${entry.finish} (it will be discarded)`});
     this.#save(session);
   }
 
@@ -766,7 +807,7 @@ export class EngineerSessions {
     if (!live) { this.#closeAudits(id); return; }
     this.#live.delete(id);
     clearInterval(live.auditTimer);
-    try { live.gemini?.cancel(); } catch { /* already fenced */ }
+    try { live.models?.cancel(); } catch { /* already fenced */ }
     try { await (live.handoff ?? live.host).close(); }
     finally {
       await new Promise(ok => live.gatewayServer.close(() => ok()));
@@ -811,7 +852,7 @@ export class EngineerSessions {
   }
 
   /** Start Planning for a saved requirement. Returns immediately. */
-  start({request, mode, geminiConsent, username, userRecord, delegationMechanism}) {
+  start({request, mode, geminiConsent, costConsent, modelSelection, username, userRecord, delegationMechanism}) {
     // Delegation mechanism of the session: chosen by the Engineer before
     // Planning, validated here, persisted with the session and never changed.
     const mechanism = delegationMechanism ?? DEFAULT_DELEGATION_MECHANISM;
@@ -821,18 +862,25 @@ export class EngineerSessions {
       throw Error("The Engineer Rust core or the Gateway verifier is not ready");
     if (mechanism === "capagent" && !this.#core.capagent?.ok)
       throw Error("CapAgent is not available in this installation: " + (this.#core.capagent?.detail ?? "not started"));
-    if (!FREE_MODES.has(mode) && mode !== "gemini") throw Error("Invalid Planning mode");
-    if (mode === "gemini") {
-      if (!process.env.GEMINI_API_KEY) throw Error("GEMINI_API_KEY is not set in the .env file");
-      if (geminiConsent !== true)
-        throw Error("Using Gemini requires explicit consent to its costs");
+    if (!FREE_MODES.has(mode) && !isLiveMode(mode)) throw Error("Invalid Planning mode");
+    if (FREE_MODES.has(mode) && modelSelection !== undefined)
+      throw Error("A free scripted session does not use a model");
+    let modelConfig;
+    if (isLiveMode(mode)) {
+      // Provider, model and reasoning setting: validated against the trusted
+      // catalog, bound to the session now and never changed afterwards.
+      modelConfig = sessionModelConfig({mode, modelSelection});
+      if (geminiConsent !== true && costConsent !== true)
+        throw Error(`Using ${PROVIDER_LABELS[modelConfig.provider]} requires explicit consent to its costs`);
     }
     const id = "s-" + randomBytes(6).toString("hex");
     this.#origin.set(id, monotonicMs());
     mkdirSync(this.#path(id), {recursive: true, mode: 0o700});
     this.#owned.add(id);
     const session = {
-      id, phase: "planning", mode, created_at: new Date().toISOString(), created_by: username,
+      id, phase: "planning", mode: isLiveMode(mode) ? "live" : mode,
+      created_at: new Date().toISOString(), created_by: username,
+      ...(modelConfig ? {model_config: modelConfig} : {}),
       delegation_mechanism: mechanism,
       ...(mechanism === "capagent" ? {delegation_mechanism_revision: this.#core.capagent.revision} : {}),
       request_id: request.id, requirement: request.requirement,
@@ -855,10 +903,13 @@ export class EngineerSessions {
 
   async #runPlanning(session, userRecord) {
     // 0. Paid mode: free, read-only check of key and model before anything starts.
-    if (session.mode === "gemini") {
-      this.#log(session, `Free check of the Gemini key and model (${geminiModelName()})...`);
-      await preflightGemini({apiKey: process.env.GEMINI_API_KEY, model: geminiModelName()});
-      this.#log(session, "Gemini key and model accepted by Google");
+    if (isLiveMode(session.mode)) {
+      const c = session.model_config;
+      this.#log(session, `Free check of the ${providerLabel(session)} key and model (${c.model}, ` +
+        `${c.reasoning.parameter} ${c.reasoning.value})...`);
+      await this.#preflight(c);
+      this.#log(session, `${providerLabel(session)} key and model accepted by ` +
+        (c.provider === "anthropic" ? "Anthropic" : "Google"));
     }
     const {owner, name} = session.repository;
     const repo = await this.#gitea.repositoryDetail(name);
@@ -1011,18 +1062,20 @@ export class EngineerSessions {
         expectedBaseRevision: session.base_sha, expectedWorkBranch: session.work_branch,
         expectedRequirement: session.requirement}});
 
-    // 5. Planning model: free scripted stand-in, or Gemini with consent.
+    // 5. Planning model: free scripted stand-in, or the session's model with consent.
     let model;
     // Paid-call records must go to the CURRENT in-memory session object: the
     // Execution phase works on a fresh copy loaded at approval time.
     const sessionRef = {current: session};
-    let gemini;
-    if (session.mode === "gemini") {
-      gemini = await createSessionGeminiModels({apiKey: process.env.GEMINI_API_KEY,
-        model: geminiModelName(), workBranch: session.work_branch,
+    let models;
+    if (isLiveMode(session.mode)) {
+      const config = session.model_config;
+      models = await createSessionModels({config, apiKey: process.env[config.credential_env],
+        workBranch: session.work_branch,
         record: entry => this.#recordModelCall(sessionRef.current, entry)});
-      model = gemini.planning();
-      this.#log(session, `Planner: Gemini (${geminiModelName()}), with per-session call and token limits`);
+      model = models.planning();
+      this.#log(session, `Planner: ${providerLabel(session)} (${config.model}, ${config.reasoning.parameter} ` +
+        `${config.reasoning.value}), with per-session call and token limits`);
     } else {
       model = new ScriptedPlannerModel({snapshotFiles: tree.files, snapshotDirectories: tree.directories,
         requirement: session.requirement, baseBranch: session.base_branch,
@@ -1072,9 +1125,12 @@ export class EngineerSessions {
         publicKeyPem: engineerPublicPem, privateKeyFile: engineerKeyFile,
         receiptDirectory: dirs.approvals,
         passwordSaltHex: userRecord.salt, passwordScryptHex: userRecord.hash},
-      planner: {...(session.mode === "gemini"
+      planner: {...(isLiveMode(session.mode)
         ? {model, planId: session.id, maxModelTurns: 24, maxProposalRevisions: 2,
-           thinkingLevel: "LOW", maxModelCallMs: 180000, maxOutputTokens: 12288, maxPlanningMs: 600000}
+           ...(session.model_config.provider === "gemini"
+             ? {thinkingLevel: session.model_config.reasoning.value} : {}),
+           maxModelCallMs: 180000, maxOutputTokens: session.model_config.roles.planning.max_output_tokens,
+           maxPlanningMs: 600000}
         : {model, planId: session.id, maxModelTurns: 3, maxProposalRevisions: 0}),
         projectProfileSha256: session.project_profile_sha256},
       projectTestSourceProfile: testSourceProfileOf(session.project_profile),
@@ -1105,12 +1161,12 @@ export class EngineerSessions {
     };
     session.phase = "awaiting_review";
     this.#live.set(session.id, {mechanism: mechanismOf(session), host, gatewayServer, gatewayBaseUrl, revisions, checkpointStore,
-      snapshot, dirs, preliminaryRoot, operationalSessionStore, trustedAgentRegistry, gemini, sessionRef,
+      snapshot, dirs, preliminaryRoot, operationalSessionStore, trustedAgentRegistry, models, sessionRef,
       engineerKeyFile, engineerPublicPem});
     this.#log(session, `Proposal ready: ${session.proposal.permissions.length} permissions to review`);
-    if (gemini) {
-      const g = gemini.summary();
-      this.#log(session, `Gemini during Planning: ${g.calls_started} calls, ${g.reported_total_tokens} tokens reported`);
+    if (models) {
+      const g = models.summary();
+      this.#log(session, `${providerLabel(session)} during Planning: ${g.calls_started} calls, ${g.reported_total_tokens} tokens reported`);
     }
   }
 }
