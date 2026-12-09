@@ -966,6 +966,8 @@ async function renderExperiment(s) {
   const sec = v => v == null ? "—" : (v / 1000).toFixed(1) + " s";
   const num = v => v == null ? "—" : Number(v).toLocaleString("en-US");
   stat(dl, "Outcome", x.outcome.category.replaceAll("_", " "));
+  stat(dl, "Framework", x.mechanism === "capagent" ? "CapAgent" : "DeleMAS");
+  stat(dl, "Model", x.model_id ? x.provider + " / " + x.model_id : "none (scripted, no model stack)");
   stat(dl, "Run class", x.run_class);
   stat(dl, "Total", sec(x.durations.wall.total_ms));
   stat(dl, "Planning", sec(x.durations.wall.planning_ms));

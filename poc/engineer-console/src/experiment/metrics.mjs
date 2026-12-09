@@ -245,7 +245,7 @@ export function summarizeSession(session, eventsBundle = {}, pricing = trustedPr
   return {
     schema: SUMMARY_SCHEMA, session_id: session.id,
     mechanism: session.delegation_mechanism ?? "delemas",
-    provider: session.model_config?.provider ?? null, model: session.model_config?.model ?? null,
+    provider: session.model_config?.provider ?? null, model_id: session.model_config?.model ?? null,
     responses: manifest?.model?.responses ?? (session.mode === "scripted" ? (session.scripted_provider ? "scripted-through-provider-adapter" : "scripted") : "real"),
     run_class: manifest?.experiment?.run_class ?? "unspecified",
     outcome: classifyOutcome(session),

@@ -259,6 +259,7 @@ test("export: versioned bundle, integrity verified, tampering detected, secrets 
   assert.equal(row.run_class, "validation");
   assert.equal(row.campaign_id, "pilot-1");
   assert.equal(row.estimated_cost_usd, null);
+  assert.equal(row.model, s.model_config.model, "the model id, not the usage summary");
   // The configuration digest ignores the mechanism (for paired comparisons) but not the model.
   const other = fixture({delegation_mechanism: "delemas", delegation_mechanism_revision: undefined});
   assert.equal(configurationDigest(other.experiment_manifest), configurationDigest(s.experiment_manifest));

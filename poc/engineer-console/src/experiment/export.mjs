@@ -117,7 +117,7 @@ export function sessionRow(bundle) {
   const d = s.durations?.wall ?? {}, mo = s.durations?.monotonic ?? {};
   return {
     session_id: s.session_id, campaign_id: m.experiment?.campaign_id ?? null, repetition: m.experiment?.repetition ?? null,
-    run_class: s.run_class, synthetic: bundle.synthetic, mechanism: s.mechanism, provider: s.provider, model: s.model,
+    run_class: s.run_class, synthetic: bundle.synthetic, mechanism: s.mechanism, provider: s.provider, model: s.model_id ?? null,
     reasoning: m.model?.reasoning ? `${m.model.reasoning.parameter}=${m.model.reasoning.value}` : null,
     repository: m.repository ? `${m.repository.owner}/${m.repository.name}` : null,
     base_revision: m.repository?.base_revision ?? null, requirement_id: m.requirement?.external_id ?? null,
