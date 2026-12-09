@@ -231,6 +231,10 @@ export function taskRows(session) {
 
 /** Full summary of one session (Level 3 with Level 1–2 aggregates). */
 export function summarizeSession(session, eventsBundle = {}, pricing = trustedPricing()) {
+  // Events count as collected only if the collector hooked the streams and the manifest records timing on
+  // (event files written before the collector reported its hook state still say collected).
+  const timingOff = session.experiment_manifest?.instrumentation?.experiment_timing === false;
+  eventsBundle = timingOff ? {...eventsBundle, collected: false} : eventsBundle;
   const events = eventsBundle.events ?? [];
   const models = modelInvocations(session, pricing);
   const auth = authorizationRows(session);

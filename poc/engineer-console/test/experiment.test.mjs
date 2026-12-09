@@ -206,6 +206,12 @@ test("metrics: durations by clock, attempts vs logical calls, synthetic usage ne
   assert.equal(sumOff.authorization.exercised_permissions_distinct, 1);
   assert.equal(sumOff.completeness.timing_events, false);
   assert.equal(sumOff.credentials.children_issued, null, "nothing collected: unknown, not zero");
+  // An older event file says collected, but the manifest records timing off: not complete.
+  const off = fixture(); off.experiment_manifest = {...off.experiment_manifest,
+    instrumentation: {...(off.experiment_manifest?.instrumentation ?? {}), experiment_timing: false}};
+  const sumOld = summarizeSession(off, {events: [], collected: true});
+  assert.equal(sumOld.completeness.timing_events, false);
+  assert.equal(sumOld.completeness.complete, false);
   assert.equal(sum.authorization.verification_ms.count, 2);
   assert.equal(sum.authorization.revalidations, 1);
   assert.equal(sum.credentials.children_issued, 2, "an MCP call and the IPC line it encloses are one operation; a lone MCP call counts");
