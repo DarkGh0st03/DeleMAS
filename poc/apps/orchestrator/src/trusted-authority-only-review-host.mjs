@@ -118,7 +118,11 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
   !fields(options.planner,['model','planId','onObservation','maxModelTurns',
     'maxProposalRevisions','thinkingLevel','maxModelCallMs','maxOutputTokens','maxPlanningMs',
     'projectProfileSha256'])||
-  !fields(options.gateway,['gatewayBaseUrl','adapterToken','fetchFn','timeoutMs']))
+  !fields(options.gateway,['gatewayBaseUrl','adapterToken','fetchFn','timeoutMs','delegationMechanism'])||
+  // Trusted owner value of the session (comparison platform): the wallet
+  // and disclosure of the Planning presentations; DeleMAS when absent.
+  (Object.hasOwn(options.gateway,'delegationMechanism')&&
+   !['delemas','capagent'].includes(options.gateway.delegationMechanism)))
   deny('explicit trusted dependencies required; legacy/context overrides forbidden');
  const projectTestSourceProfile=options.projectTestSourceProfile;
  if(!isTrustedProjectTestSourceProfile(projectTestSourceProfile))
