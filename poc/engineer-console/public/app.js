@@ -451,7 +451,9 @@ const selectedModel = () => {
 const modelName = s => {
   const c = s?.model_config;
   if (c) return (PROVIDERS[c.provider] || c.provider) + " · " + c.model + " · " +
-    (REASONING_LABELS[c.reasoning.parameter] || c.reasoning.parameter) + " " + c.reasoning.value;
+    (REASONING_LABELS[c.reasoning.parameter] || c.reasoning.parameter) + " " + c.reasoning.value +
+    // Test installations: scripted answers through the model stack, no provider call.
+    (s.scripted_provider ? " · scripted offline" : "");
   return s?.mode === "scripted" ? "no model (simulated)" : "Gemini · gemini-3.8-flash (earlier session)";
 };
 // Delegation framework of the next session (DeleMAS by default). The server
@@ -934,7 +936,8 @@ function renderStats(s) {
   stat(dl, "Model", modelName(s));
   stat(dl, "Signed permissions", s.approval ? s.approval.permission_count + "/" + s.proposal.permissions.length : "—");
   stat(dl, "Duration", minutes + " min");
-  if (calls.length) { stat(dl, "AI calls", calls.length); stat(dl, "Tokens", tokens.toLocaleString("en-US")); }
+  if (calls.length) { stat(dl, "AI calls", calls.length);
+    stat(dl, s.scripted_provider ? "Tokens (synthetic)" : "Tokens", tokens.toLocaleString("en-US")); }
 }
 function renderPr(s, preview) {
   const card = $("sv-pr"); card.replaceChildren();
