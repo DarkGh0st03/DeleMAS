@@ -1,0 +1,39 @@
+== positive (median over reps; warmup excluded by tool) ==
+config         mode     k |  vp_bytes/VP B       F     d% |  gen_us/VP B        F | verify_us/VP B        F     d%
+child          multi    1 |           2614    3160   20.9 |          547      543 |           8044     8045    0.0
+child          multi    2 |           3040    3587   18.0 |          532      548 |          11477    11615    1.2
+child          multi    5 |           4320    4867   12.7 |          546      552 |          21875    22059    0.8
+child          multi   10 |           6454    7000    8.5 |          562      574 |          39226    39702    1.2
+child          multi   15 |           8587    9134    6.4 |          567      584 |          56694    57122    0.8
+child          single   1 |           2614    3160   20.9 |          532      550 |           8004     8080    0.9
+child          single   2 |           2614    3160   20.9 |          532      551 |           8057     8086    0.4
+child          single   5 |           2614    3160   20.9 |          535      552 |           8120     8110   -0.1
+child          single  10 |           2614    3160   20.9 |          540      547 |           8111     8230    1.5
+child          single  15 |           2614    3160   20.9 |          529      549 |           8074     8400    4.0
+child_dirscope multi    1 |           2603    3150   21.0 |          534      524 |           8077     8223    1.8
+child_dirscope multi    2 |           3019    3566   18.1 |          536      541 |          11635    12013    3.2
+child_dirscope multi    5 |           4267    4814   12.8 |          554      549 |          22033    22314    1.3
+child_dirscope multi   10 |           6347    6894    8.6 |          570      549 |          40006    39969   -0.1
+child_dirscope multi   15 |           8427    8974    6.5 |          567      566 |          57039    57615    1.0
+child_dirscope single   1 |           2603    3150   21.0 |          546      542 |           8080     8210    1.6
+child_dirscope single   2 |           2603    3150   21.0 |          546      526 |           8194     8220    0.3
+child_dirscope single   5 |           2603    3150   21.0 |          534      548 |           8066     8535    5.8
+child_dirscope single  10 |           2603    3150   21.0 |          536      540 |           8196     8276    1.0
+child_dirscope single  15 |           2603    3150   21.0 |          538      533 |           8149     8369    2.7
+root           multi    1 |           1550    2060   32.9 |          492      515 |           4120     4168    1.2
+root           multi    2 |           1763    2274   29.0 |          504      501 |           5792     5849    1.0
+root           multi    5 |           2403    2914   21.3 |          493      501 |          10962    11019    0.5
+root           multi   10 |           3470    3980   14.7 |          507      504 |          19756    19931    0.9
+root           multi   15 |           4536    5047   11.3 |          516      520 |          28176    28736    2.0
+root           single   1 |           1550    2060   32.9 |          491      484 |           4076     4149    1.8
+root           single   2 |           1550    2060   32.9 |          503      492 |           4132     4133    0.0
+root           single   5 |           1550    2060   32.9 |          491      491 |           4089     4096    0.2
+root           single  10 |           1550    2060   32.9 |          489      488 |           4101     4126    0.6
+root           single  15 |           1550    2060   32.9 |          488      506 |           4097     4196    2.4
+== negatives: outcome per case (rows, rejected) ==
+bench-2304d923 306 rows [(('batch_over_128', 'true'), 9), (('control_valid_batch', 'false'), 27), (('forged_permission_reused_witness', 'true'), 27), (('issuer_signature_of_other_credential', 'true'), 27), (('issuer_signature_removed', 'true'), 27), (('operation_escalation', 'true'), 27), (('required_not_delegated', 'true'), 27), (('required_not_disclosed', 'true'), 18), (('revoked_child', 'true'), 18), (('revoked_root', 'true'), 27), (('unheld_permission_requested', 'true'), 27), (('witness_swap', 'true'), 18), (('wrong_challenge', 'true'), 27)]
+bench-feature 306 rows [(('batch_over_128', 'true'), 9), (('control_valid_batch', 'false'), 27), (('forged_permission_reused_witness', 'true'), 27), (('issuer_signature_of_other_credential', 'true'), 27), (('issuer_signature_removed', 'true'), 27), (('operation_escalation', 'true'), 27), (('required_not_delegated', 'true'), 27), (('required_not_disclosed', 'true'), 18), (('revoked_child', 'true'), 18), (('revoked_root', 'true'), 27), (('unheld_permission_requested', 'true'), 27), (('witness_swap', 'true'), 18), (('wrong_challenge', 'true'), 27)]
+identical negative outcomes: True
+== issuance (median) ==
+root bytes 21275.0 -> 21457.0 | issue_us 4353 -> 4352 | accumulated_elements {'129'} {'129'}
+child bytes 42404.0 -> 42613.0 | issue_us 8569 -> 8059 | accumulated_elements {'129'} {'129'}

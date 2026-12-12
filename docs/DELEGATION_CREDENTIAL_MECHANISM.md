@@ -106,9 +106,12 @@ canonical decimal):
 
 ```
 permission:<len>:<Permission::canonical_value>
-metadata:<len>:<credential id>:<len>:<delegatee>:<len>:<iat>:<len>:<exp>
+metadata:<len>:<credential id>:<len>:<delegatee>:<len>:<issuedAtNs>:<len>:<expiresAtNs>
          :<len>:<material version>:<len>:<status entry canonical value>
 ```
+
+(The element contains the timestamp values, not the JSON property names, so
+the W3C-alignment renaming of `iat`/`exp` did not change it.)
 
 $$y = h(x) = \mathrm{int}\big(\mathrm{SHA256}(\texttt{"DeleMAS/accumulator-element"} \,\|\, \texttt{0x00} \,\|\, x)\big) \bmod p .$$
 
@@ -154,15 +157,17 @@ $e(w, (y + \alpha_v)\tilde P_v) = e((y + \alpha_v) w, \tilde P_v)$.
 
 ### 4.1 Representation
 
-A Delegation Credential is the `credentialSubject` of a W3C Verifiable
-Credential (`id` = credential identifier, `issuer`, `validFrom`,
-`credentialStatus` = Bitstring Status List entry).
+A Delegation Credential is the `credentialSubject` of a credential in the
+DeleMAS profile of the W3C VCDM 2.0 ([`W3C_VCDM_PROFILE.md`](W3C_VCDM_PROFILE.md)):
+`@context` [W3C v2, DeleMAS v1], `type` [`VerifiableCredential`,
+`DelegationCredential`], `id` = credential identifier, `issuer`,
+`validFrom`/`validUntil`, `credentialStatus` = Bitstring Status List entry.
 
 | Field | Content | Authenticated by |
 |---|---|---|
 | `sub` | delegatee DID | metadata witness |
 | `av` | accumulator value $V$ (canonical compressed $\mathbb{G}_1$, base64url) | issuer signature |
-| `iat`, `exp` | validity interval (ns since epoch) | metadata witness |
+| `issuedAtNs`, `expiresAtNs` | validity interval (ns since epoch) | metadata witness |
 | `imv` | accumulator material version $v$ | issuer signature and metadata witness |
 | `per` | disclosed permissions | one witness each |
 | `mw` | metadata witness | (is the proof) |
@@ -170,12 +175,22 @@ Credential (`id` = credential identifier, `issuer`, `validFrom`,
 | `hierarchy` | ancestor entries, root first | each entry's own signature and witnesses |
 | `ias` | issuer signature over the commitment (§4.2) | (is the signature) |
 
-`validFrom`, `@context` and `type` are not authenticated and are not used
-by any decision.
+`validFrom` and `validUntil` are not signed: the verifier accepts them only
+if they equal the canonical rendering of the authenticated `issuedAtNs` and
+`expiresAtNs` (consistency validation). `@context` and `type` are not signed
+either: they are fixed by the profile and validated as exact values
+(fixed-value validation, not issuer authentication). None of the four is
+used by an authorization decision. Unknown properties are rejected.
+
+The serialized names `issuedAtNs`, `expiresAtNs` and `ancestorIssuer`
+replaced `iat`, `exp` and the ancestor `id` (W3C alignment): only JSON
+property names changed; the metadata element, the issuer commitment and every
+other authenticated byte are identical (cross-version test
+`w3c_alignment.rs`).
 
 A hierarchy entry describes one ancestor credential:
-- its issuer `id`, `credentialId`, `credentialStatus`, `sub`, `iat`, `exp`,
-  `imv`, `av`, `mw` and `ias`;
+- its issuer `ancestorIssuer`, `credentialId`, `credentialStatus`, `sub`,
+  `issuedAtNs`, `expiresAtNs`, `imv`, `av`, `mw` and `ias`;
 - `pp`, the ancestor permissions aligned with the child's permissions (§2),
   with their witnesses `pw`.
 
@@ -250,7 +265,7 @@ verifies each signature (§7.4).
    - check that the parent credential was issued to this issuer;
    - check that every permission is covered by a parent permission with the
      same operation;
-   - cap `exp` at the parent's expiry and at every ancestor's.
+   - cap `expiresAtNs` at the parent's expiry and at every ancestor's.
 3. Sample $r$ and set $V_0 = rP_v$.
 4. Accumulate the permission elements and the metadata element. Reject
    $V = \mathcal{O}$.
@@ -272,14 +287,17 @@ For itself and for every ancestor entry, the holder keeps only:
 
 Values, metadata witnesses and signatures are kept for every credential of
 the chain. The holder then signs a VP (EdDSA JWS) bound to the verifier's
-audience and a fresh challenge.
+audience and a fresh challenge: a `VerifiablePresentation` whose
+`verifiableCredential` is the single derived credential.
 
 ### 5.3 Verification (`DelegationVerifier::verify_verifiable_presentation`)
 
-1. Resolve the presenter's DID key and verify the VP signature. Require
-   holder = presenter = credential delegatee, and audience and challenge
-   equal to the verifier's context (the Gateway issues single-use
-   challenges).
+1. Resolve the presenter's DID key and verify the VP signature. Enforce the
+   presentation and credential profile (exact contexts and types, exactly one
+   presented credential, canonical validity consistent with the
+   authenticated metadata, no unknown property). Require holder = presenter
+   = credential delegatee, and audience and challenge equal to the
+   verifier's context (the Gateway issues single-use challenges).
 2. Every required permission is covered by a disclosed permission. This is
    all-or-nothing for multi-permission requests.
 3. Apply the trusted depth policy of the verifier to the presented chain
@@ -691,7 +709,7 @@ keys.
 - **[N05]** L. Nguyen. Accumulators from Bilinear Pairings and Applications. *CT-RSA 2005*, LNCS 3376, pp. 275–292. doi:10.1007/978-3-540-30574-3_19.
 - **[RFC8032]** S. Josefsson, I. Liusvaara. Edwards-Curve Digital Signature Algorithm (EdDSA). RFC 8032, January 2017. doi:10.17487/RFC8032.
 - **[VB]** G. Vitto, A. Biryukov. Dynamic Universal Accumulator with Batch Update over Bilinear Groups. *CT-RSA 2022*, LNCS 13161, pp. 395–426. doi:10.1007/978-3-030-95312-6_17. Full version: Cryptology ePrint Archive, Paper 2020/777.
-- W3C Verifiable Credentials Data Model, W3C Bitstring Status List v1.0, W3C Decentralized Identifiers (DIDs) v1.0, ERC-1056 (`did:ethr`).
+- W3C Verifiable Credentials Data Model v2.0 (W3C Recommendation, 15 May 2025), JSON-LD 1.1, W3C Bitstring Status List v1.0, W3C Decentralized Identifiers (DIDs) v1.0, ERC-1056 (`did:ethr`). Alignment and remaining deviations: [`W3C_VCDM_PROFILE.md`](W3C_VCDM_PROFILE.md).
 
 ## 10. Implementation map
 

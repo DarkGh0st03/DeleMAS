@@ -217,7 +217,7 @@ The Engineer can stop a session at any time, which revokes its Root.
 
 | Area | Technologies |
 |---|---|
-| Delegation core | Rust: W3C Verifiable Credentials, pairing-based accumulators on BN254 (`arkworks`, `vb_accumulator`), Ed25519 |
+| Delegation core | Rust: credentials and presentations in the data model of W3C VCDM 2.0 (DeleMAS profile, own securing mechanism), pairing-based accumulators on BN254 (`arkworks`, `vb_accumulator`), Ed25519 |
 | Trust layer | Solidity contracts on a local EVM chain (Foundry, Anvil), `did:ethr` (ERC-1056), W3C Bitstring Status List |
 | Gateway, Orchestrator, console | Node.js 22 and TypeScript, native Rust modules through N-API |
 | Agents | Google Agent Development Kit with Gemini; A2A between Orchestrator and specialists; MCP for wallet workers |
@@ -436,8 +436,13 @@ Details: [`docs/POC_LIMITATIONS.md`](docs/POC_LIMITATIONS.md).
   disclosure is inspired by A. Buldini, C. Mazzocca, R. Montanari and
   S. Uluagac, *Compact and Selective Disclosure for Verifiable Credentials*
   (CSD-JWT), ACSAC 2025.
-- **Standards and protocols.** W3C Verifiable Credentials and Bitstring Status
-  List, `did:ethr` (ERC-1056), A2A and the Model Context Protocol.
+- **Standards and protocols.** W3C Verifiable Credentials Data Model 2.0
+  (credentials and presentations follow its data model; they are secured by
+  the DeleMAS mechanism, not by a W3C securing mechanism, so they are aligned
+  with, not conforming to, the specification: see
+  [`docs/W3C_VCDM_PROFILE.md`](docs/W3C_VCDM_PROFILE.md)), JSON-LD 1.1,
+  Bitstring Status List, `did:ethr` (ERC-1056), A2A and the Model Context
+  Protocol.
 - **Vendored ERC-1056 registry.** The registry in `blockchain/src/vendor/`
   is the ERC-1056 registry by Pelle Braendgaard (uPort), MIT licence.
 

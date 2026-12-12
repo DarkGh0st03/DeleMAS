@@ -10,6 +10,7 @@ The root [README](../README.md) describes the scenario and how to run it.
 | Layer | Guarantee | Specification |
 |---|---|---|
 | Delegation Credentials | authority is a set of `operation` on `resource` permissions in an issuer-authenticated accumulator; only the issuer can create valid evidence; the holder discloses only the permissions it uses | [`DELEGATION_CREDENTIAL_MECHANISM.md`](DELEGATION_CREDENTIAL_MECHANISM.md) |
+| Credential and presentation format | DeleMAS profile of W3C VCDM 2.0: fixed contexts and types, validity derived from the authenticated metadata, one derived credential per presentation, strict parsing; aligned with, not conforming to, VCDM 2.0 | [`W3C_VCDM_PROFILE.md`](W3C_VCDM_PROFILE.md) |
 | Delegation chain | each Child is bound to its exact parent by a signed digest; permissions can only narrow; revoking an ancestor revokes its descendants | same, §5 and §6.4 |
 | Depth policy | the verifier accepts only the configured issuance depth per presenter | [`DELEGATION_DEPTH_POLICY.md`](DELEGATION_DEPTH_POLICY.md) |
 | Trust layer | `did:ethr` keys, trust anchors, accumulator material and Status List anchors on an EVM chain; credentials stay off-chain | README, "Key features" and "Architecture" |

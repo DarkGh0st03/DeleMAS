@@ -1,0 +1,25 @@
+{
+  "n_permissions_in_credential": 128,
+  "ks": [
+    1,
+    2,
+    5,
+    10,
+    15
+  ],
+  "reps": 30,
+  "warmup": 3,
+  "negative_reps": 3,
+  "issuance_reps": 30,
+  "key_mode": "scoped",
+  "seed": 104372539625765,
+  "configs": [
+    "root",
+    "child",
+    "child_dirscope"
+  ],
+  "features": {
+    "parallel_verification": false
+  },
+  "elapsed_s": 51.250595638
+}

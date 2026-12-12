@@ -17,6 +17,7 @@ These documents describe the implementation on `main`. The root
 |---|---|
 | [`DELEGATION_CREDENTIAL_MECHANISM.md`](DELEGATION_CREDENTIAL_MECHANISM.md) | Representation, accumulator, issuer commitment, parent binding, algorithms, revocation, key resolution, security arguments |
 | [`DELEGATION_DEPTH_POLICY.md`](DELEGATION_DEPTH_POLICY.md) | Trusted delegation depth policy in the Rust verifier |
+| [`W3C_VCDM_PROFILE.md`](W3C_VCDM_PROFILE.md) | DeleMAS profile of the W3C VCDM 2.0: credential and presentation format, what is authenticated vs. validated, JSON-LD context and vocabulary, remaining deviations |
 
 ## Security and trust assumptions
 

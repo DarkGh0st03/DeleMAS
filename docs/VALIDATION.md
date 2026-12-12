@@ -512,3 +512,56 @@ MCP helpers 42, OPA 52/52, Solidity 24 (now also in CI), Rust as in CI.
 **Not established.** Scripted models do not exercise model behaviour; the
 User Search scenario has no scripted equivalent. Real-model acceptance is
 the student's manual sessions.
+
+## 11. W3C VCDM 2.0 alignment (12/12/2026, branch `feature/w3c-vcdm-alignment`)
+
+Scope: credential and presentation representation only
+([`W3C_VCDM_PROFILE.md`](W3C_VCDM_PROFILE.md)); the cryptographic
+construction is unchanged. Baseline: `2304d923`. Records:
+[`reproducibility/w3c-alignment/`](reproducibility/w3c-alignment/README.md).
+
+**Cryptographic invariance.** A Root → Child → Grandchild chain issued by
+the unmodified baseline code is stored with the canonical inputs that code
+computed (`tests/fixtures/w3c-alignment/`). Re-expressed in the aligned
+format, its metadata elements, permission elements and scalars, issuer
+commitment messages, parent digests and issuer signatures are
+byte-identical, and the current verifier accepts it (`w3c_alignment.rs`).
+
+**Suites.** Rust core library 138 (baseline 129: +10 new, the old fixture parse test replaced); adapter 42 (baseline 41),
+Gateway binding 2, Engineer binding 2, benchmarks compile; console 116, plan
+contracts 31, Gateway 288 (285 + 3 opt-in), agent runtime 245, Orchestrator
+runtime 429 (baseline 423), Orchestrator 81, Runner 50, MCP helpers 42;
+OPA 52/52; Solidity 24/24. New tests cover the profile (contexts, types,
+canonical validity, unknown properties, legacy formats refused), the
+canonical date-time conversion (boundaries, leap years, 20 000 round trips,
+non-canonical forms), holder edits of outer properties, and the owner
+lifecycle (no `valid_from`, Root outliving the approval revoked, Child
+outliving the Root refused).
+
+**JSON-LD 1.1 processing** (development tool, `tools/jsonld-validation`,
+jsonld.js 8.3.3, safe mode, local contexts only): Root, Child, Grandchild
+with two ancestors and a presentation expand and convert to RDF without
+dropped terms; IRIs, `@list` order of `per`/`pw`/`pp`/`hierarchy`, ancestor
+entries as blank nodes, the nested credential in its own graph and nested
+status entries are checked; legacy documents, protected-term redefinitions
+and undefined properties are refused. This does not establish W3C
+conformance.
+
+**Offline measurements.** Presentation +510 B (Root) and +546–547 B (Child),
+constant in the number of disclosed permissions; verification time within
+run-to-run variation (−0.1% to +5.8%); identical outcomes of the 306
+negative cases; 129 accumulated elements in both.
+
+**Real-stack scripted sessions** (images built from both checkpoints, same
+installation): Account Suspension and User Search requirements (completed
+with Draft PR), STOP, and the Child revocation probe during a write-set
+(rejected at the strict second verification, no publication). Outcomes,
+error messages and Gateway decision sequences are identical to the
+baseline; 80 of 80 allowed decisions carry verified attribution. The
+repository was imported operator-side and the Runner profile set offline
+because the containers of the validation host have no GitHub or registry
+egress (details in the records).
+
+**Format policy.** Pre-alignment credentials and presentations are refused;
+running sessions must end before an upgrade. Owner journals, receipts and
+audit trails carry no credential bodies and remain readable.
