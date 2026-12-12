@@ -363,21 +363,37 @@ mod tests {
         }
     }
     const DIRS: [&str; 7] = ["src", "src/a", "src/a/b", "src/c", "lib", "lib/d", "src/a/e"];
+    const OPS: [Operation; 2] = [Operation::ReadFile, Operation::UpdateFile];
+    /// A random resource: a directory scope, a file below a directory, a file
+    /// at the path of a directory (covered by that directory scope), or a
+    /// non-Gitea resource (covered by equality only).
+    fn random_resource(rng: &mut Lcg, i: usize, dirs_allowed: bool) -> Permission {
+        let op = OPS[rng.next(OPS.len())];
+        let d = DIRS[rng.next(DIRS.len())];
+        match rng.next(if dirs_allowed { 4 } else { 3 }) {
+            0 => file(&format!("{d}/f{i}.ts"), op),
+            1 => file(d, op),
+            2 => Permission::new(format!("https://service.example/items/{}", rng.next(3)), op).unwrap(),
+            _ => dir(d, op),
+        }
+    }
     fn random_case(rng: &mut Lcg) -> (Vec<Permission>, Vec<Permission>) {
-        // Ancestor: random directories (some nested) and a few exact files.
+        // Ancestor: random directories (some nested), files and other URIs,
+        // with two operations.
         let mut ancestor: Vec<Permission> = vec![];
-        for d in DIRS {
-            if rng.next(2) == 0 {
-                ancestor.push(dir(d, Operation::ReadFile));
+        for _ in 0..1 + rng.next(9) {
+            let i = rng.next(3);
+            let r = random_resource(rng, i, true);
+            if !ancestor.contains(&r) {
+                ancestor.push(r);
             }
         }
-        for i in 0..rng.next(3) {
-            ancestor.push(file(&format!("{}/f{i}.ts", DIRS[rng.next(DIRS.len())]), Operation::ReadFile));
-        }
-        // Child: files under random directories that the ancestor covers.
+        // Child: random permissions that the ancestor covers (directories
+        // included, so that intermediate levels can be scopes too).
         let mut child: Vec<Permission> = vec![];
-        for i in 0..1 + rng.next(6) {
-            let q = file(&format!("{}/f{i}.ts", DIRS[rng.next(DIRS.len())]), Operation::ReadFile);
+        for _ in 0..1 + rng.next(8) {
+            let (i, dirs) = (rng.next(3), rng.next(3) == 0);
+            let q = random_resource(rng, i, dirs);
             if ancestor.iter().any(|r| r.covers(&q)) && !child.contains(&q) {
                 child.push(q);
             }
@@ -389,7 +405,7 @@ mod tests {
     fn selection_properties_hold_on_random_trees() {
         let mut rng = Lcg(0x5eed);
         let mut checked = 0;
-        for _ in 0..3000 {
+        for _ in 0..6000 {
             let (ancestor, child) = random_case(&mut rng);
             if child.is_empty() {
                 continue;
@@ -435,6 +451,6 @@ mod tests {
                 assert!(fewer.is_empty() || check_adjacent_coverage(&fewer, &disclosed).is_err());
             }
         }
-        assert!(checked > 1000, "{checked}");
+        assert!(checked > 2000, "{checked}");
     }
 }

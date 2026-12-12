@@ -148,7 +148,9 @@ because they disclose less of the ancestor's authority.
 The verifier enforces sufficiency, relevance and canonical order, not
 inclusion-minimality: a holder that presents redundant but relevant evidence
 (for example its stored evidence unchanged) only discloses more and costs
-more verification.
+more verification. The canonical order makes the encoding of the permission
+list `pp` unique for a given set; it says nothing about the encoding of
+witnesses or about which (relevant) set a holder chooses to present.
 - **Requirements.** A required permission is accepted if it is **covered**
   by a disclosed leaf permission; it need not be literally disclosed. The
   PoC Gateway is stricter: it accepts coverage through a directory scope only
@@ -676,7 +678,8 @@ computational.
   the first cover the positional representation disclosed for it; a broader
   one appears only when it is itself the narrowest cover of another disclosed
   permission, and then replaces the narrower ones it covers.
-- *What the evidence depends on.* The presented evidence of every level is a
+- *What the evidence depends on.* When every issuer of the chain is honest
+  and applies this selection, the presented evidence of every level is a
   function of the disclosed permissions and of the ancestors' permission
   sets only: not of their order, and not of the undisclosed permissions of
   the leaf or of intermediate credentials (narrowest covers are chosen per
@@ -690,7 +693,20 @@ computational.
 - With the honest selection, the number of evidence permissions per level is
   at most the number of permissions one level below (by inclusion
   minimality, each kept permission is the only kept cover of some permission
-  below); the number of distinct values was already visible before.
+  below). It can differ from the number of distinct values the positional
+  representation showed, in both directions: for [`src/server`, `src`] and
+  disclosed files below `src/server` and `src/lib`, 2 before and 1 now; for
+  [`src`, `src/a`, `src/b`] and files below `src/a` and `src/b`, 1 before and
+  2 now.
+- *Towards the delegatee.* A credential stores, for every ancestor, the
+  narrowest covers of all its permissions, and its holder sees them. When an
+  ancestor's grants overlap, this can show the holder a narrower grant that
+  the order-dependent first-covering rule happened to hide (for [`src`,
+  `src/server`] and a child holding files below `src/server` and `src/lib`:
+  before, `src` twice; now `src` and `src/server`). The positional rule could
+  instead show a broader grant the narrowest rule does not need. Neither rule
+  hides the ancestor's grants from the delegatee in general; the narrowest
+  rule makes what is shown independent of the ancestor's order.
 - The narrowest-cover rule is a property of the selection, not of the
   credential: a holder may disclose broader evidence than necessary, never
   evidence outside its ancestors' credentials.
