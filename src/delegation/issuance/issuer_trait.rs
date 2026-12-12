@@ -13,10 +13,8 @@ pub trait Issuer<E: Pairing, C: Credential> {
 
     fn issue_delegation_verifiable_credential(
         &self,
-        context: Vec<String>,
         credential_id: String,
         credential_status: BitstringStatusListEntry,
-        valid_from: String,
         delegatee_id: String,
         validity_period: Duration,
         permissions: Vec<C::Claim>,

@@ -72,10 +72,8 @@ fn chain(cards: &[usize], disclose: &[Permission]) -> Result<Chain, String> {
     let mut previous = None;
     for (level, cardinality) in cards.iter().enumerate() {
         let vc = issuer.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             format!("http://delegation.example/credentials/cardinality-{level}"),
             test_status(500 + level as u64),
-            String::from("2026-01-01T00:00:00Z"),
             node(level + 1),
             Duration::new(3600, 0),
             permissions(*cardinality),
@@ -401,10 +399,10 @@ fn presentation_transmits_only_disclosed_permissions_and_their_witnesses() -> Re
     // The ancestor keeps exactly the permission and witness needed to check
     // non-amplification of the disclosed permission.
     let vp = c.parsed();
-    let entry = &vp.credential().hierarchy()[0];
+    let entry = &vp.presented_credential()?.credential().hierarchy()[0];
     assert_eq!(entry.permissions_for_verification(&vec![]), &only_a);
     assert_eq!(entry.permission_witnesses().len(), 1);
-    assert_eq!(vp.credential().permissions(), &only_a);
+    assert_eq!(vp.presented_credential()?.credential().permissions(), &only_a);
     Ok(())
 }
 
@@ -479,29 +477,29 @@ fn holder_cannot_amplify_by_editing_disclosed_evidence() -> Result<(), String> {
     );
     // 4. Ancestor witness and permission removed (insufficient evidence).
     let mut vp = presented.clone();
-    vp["credentialSubject"]["hierarchy"][0]["pw"] = json!([]);
-    vp["credentialSubject"]["hierarchy"][0]["pp"] = json!([]);
+    vp["verifiableCredential"][0]["credentialSubject"]["hierarchy"][0]["pw"] = json!([]);
+    vp["verifiableCredential"][0]["credentialSubject"]["hierarchy"][0]["pp"] = json!([]);
     assert!(!accepts(&hop, sign_vp(vp, &key), vec![a.clone()]));
     // 5. Ancestor witness replaced by an invalid one (the leaf's witness).
     let mut vp = presented.clone();
-    vp["credentialSubject"]["hierarchy"][0]["pw"][0] = vp["credentialSubject"]["pw"][0].clone();
+    vp["verifiableCredential"][0]["credentialSubject"]["hierarchy"][0]["pw"][0] = vp["verifiableCredential"][0]["credentialSubject"]["pw"][0].clone();
     assert!(!accepts(&hop, sign_vp(vp, &key), vec![a.clone()]));
     // 6. Ancestor permission widened (claims the ancestor held more).
     let mut vp = presented.clone();
-    vp["credentialSubject"]["hierarchy"][0]["pp"][0] = permission_json(&broader);
+    vp["verifiableCredential"][0]["credentialSubject"]["hierarchy"][0]["pp"][0] = permission_json(&broader);
     assert!(!accepts(&hop, sign_vp(vp, &key), vec![a.clone()]));
     // 6b. Ancestor permission replaced by one that does not cover the child.
     let mut vp = presented.clone();
-    vp["credentialSubject"]["hierarchy"][0]["pp"][0] =
+    vp["verifiableCredential"][0]["credentialSubject"]["hierarchy"][0]["pp"][0] =
         permission_json(&file_permission("unrelated.ts"));
     assert!(!accepts(&hop, sign_vp(vp, &key), vec![a.clone()]));
     // 6c. Whole ancestor entry dropped (claims a direct root grant).
     let mut vp = presented.clone();
-    vp["credentialSubject"]["hierarchy"] = json!([]);
+    vp["verifiableCredential"][0]["credentialSubject"]["hierarchy"] = json!([]);
     assert!(!accepts(&hop, sign_vp(vp, &key), vec![a.clone()]));
     // 7. Leaf widened while the ancestor keeps the narrower permission.
     let mut vp = presented;
-    vp["credentialSubject"]["per"][0] = permission_json(&broader);
+    vp["verifiableCredential"][0]["credentialSubject"]["per"][0] = permission_json(&broader);
     assert!(!accepts(&hop, sign_vp(vp, &key), vec![broader]));
     Ok(())
 }

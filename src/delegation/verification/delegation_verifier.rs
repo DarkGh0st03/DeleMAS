@@ -82,7 +82,11 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
 
         let vp: VerifiablePresentation<DelegationCredential> =
             VerifiablePresentation::<DelegationCredential>::from_signed_jwt(signed_jwt, &ecc_pk)?;
-        let dc = vp.credential();
+        // `from_signed_jwt` has already enforced the presentation and
+        // credential profiles (contexts, types, canonical validity, no
+        // unknown properties). The derived credential is the only one.
+        let vc = vp.presented_credential()?;
+        let dc = vc.credential();
 
         if vp.holder() != presenter_id {
             return Err(format!(
@@ -174,7 +178,7 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
             prepared.push(PreparedEvidence { commitment, value });
         }
         let (leaf_commitment, leaf_value) =
-            evidence_commitment::<E, _>(vp.issuer(), vp.id(), dc, parent.as_ref())?;
+            evidence_commitment::<E, _>(vc.issuer(), vc.id(), dc, parent.as_ref())?;
         let leaf = PreparedEvidence {
             commitment: leaf_commitment,
             value: leaf_value,
@@ -182,7 +186,7 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
         self.record(|t| &mut t.commitment_reconstruction, t_prepare);
 
         let mut previous: &String;
-        let mut current: &String = vp.issuer();
+        let mut current: &String = vc.issuer();
         // !!! It's in reverse order !!!
         let mut descendant_permissions = &permissions;
         for (delegator, evidence) in hierarchy.iter().zip(prepared).rev() {
@@ -216,14 +220,14 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
             descendant_permissions = ancestor_permissions;
             current = delegator.id();
         }
-        let credential_status = vp.credential_status().ok_or_else(|| {
+        let credential_status = vc.credential_status().ok_or_else(|| {
             String::from("Presented Delegation Credential has no credentialStatus")
         })?;
         self.verify_delegation(
             dc,
             leaf,
-            vp.issuer(),
-            vp.id(),
+            vc.issuer(),
+            vc.id(),
             credential_status,
             &permissions,
             now_ns,
@@ -234,7 +238,7 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
         let root_issuer = hierarchy
             .first()
             .map(|delegator| delegator.id())
-            .unwrap_or(vp.issuer());
+            .unwrap_or(vc.issuer());
         self.trust_resolver.ensure_trust_anchor(root_issuer)?;
 
         let expiration = match u128::from_str(dc.exp()) {
@@ -253,12 +257,12 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
         let verified_root_credential_id = hierarchy
             .first()
             .map(|entry| entry.credential_id().clone())
-            .unwrap_or_else(|| vp.id().clone());
+            .unwrap_or_else(|| vc.id().clone());
 
         Ok(VerifiedDelegation::new(
             presenter_id.clone(),
-            vp.id().clone(),
-            vp.issuer().clone(),
+            vc.id().clone(),
+            vc.issuer().clone(),
             permissions,
             hierarchy.len(),
             expiration,
@@ -605,10 +609,8 @@ mod tests {
 
         let root = prepared_issuer(root_id.clone(), source_registry.clone())?;
         let vc = root.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/evm-backed"),
             test_status(950),
-            String::from("2026-01-01T00:00:00Z"),
             holder_id.clone(),
             Duration::new(3600, 0),
             vec![permission(Operation::ReadFile)],
@@ -690,9 +692,7 @@ mod tests {
         let previous_vc = None;
         let issuer: DelegationIssuer<Curve> = prepared_issuer(id, trust_registry.clone())?;
         trust_registry.set_trust_anchor(issuer.holder_id(), true)?;
-        let context: Vec<String> = vec![String::from("https://www.w3.org/ns/credentials/v2")];
         let credential_id = String::from("http://delegation.example/credentials/1337");
-        let valid_from = String::from("2026-01-01T00:00:00Z");
         let delegatee_id = String::from("https://vc.example/delegators/d1");
         let validity_period: Duration = Duration::new(3600, 0);
         let permissions: Vec<Permission> = vec![
@@ -701,10 +701,8 @@ mod tests {
             permission(Operation::CreateBranch),
         ];
         let vc = issuer.issue_delegation_verifiable_credential(
-            context,
             credential_id,
             test_status(101),
-            valid_from,
             delegatee_id,
             validity_period,
             permissions,
@@ -716,9 +714,7 @@ mod tests {
         let id = String::from("https://vc.example/delegators/d1");
         let previous_vc = Some(vc);
         let issuer: DelegationIssuer<Bn254> = prepared_issuer(id, trust_registry.clone())?;
-        let context: Vec<String> = vec![String::from("https://www.w3.org/ns/credentials/v2")];
         let credential_id = String::from("http://delegation.example/credentials/1338");
-        let valid_from = String::from("2026-01-01T00:00:00Z");
         let delegatee_id = String::from("https://vc.example/delegators/d2");
         let validity_period: Duration = Duration::new(3600, 0);
         let permissions: Vec<Permission> = vec![
@@ -726,10 +722,8 @@ mod tests {
             permission(Operation::WriteFile),
         ];
         let vc = issuer.issue_delegation_verifiable_credential(
-            context.clone(),
             credential_id,
             test_status(102),
-            valid_from.clone(),
             delegatee_id.clone(),
             validity_period,
             permissions,
@@ -748,10 +742,8 @@ mod tests {
             permission(Operation::WriteFile),
         ];
         let vc = issuer.issue_delegation_verifiable_credential(
-            context.clone(),
             credential_id,
             test_status(103),
-            valid_from.clone(),
             delegatee_id.clone(),
             validity_period,
             permissions,
@@ -767,10 +759,8 @@ mod tests {
         let delegatee_id = String::from("https://vc.example/delegators/d4");
         let permissions: Vec<Permission> = vec![permission(Operation::ReadFile)];
         let vc = issuer.issue_delegation_verifiable_credential(
-            context.clone(),
             credential_id,
             test_status(104),
-            valid_from.clone(),
             delegatee_id.clone(),
             validity_period,
             permissions,
@@ -828,17 +818,13 @@ mod tests {
         let previous_vc = None;
         let issuer: DelegationIssuer<Curve> = prepared_issuer(id, trust_registry.clone())?;
         trust_registry.set_trust_anchor(issuer.holder_id(), true)?;
-        let context: Vec<String> = vec![String::from("https://www.w3.org/ns/credentials/v2")];
         let credential_id = String::from("http://delegation.example/credentials/1337");
-        let valid_from = String::from("2026-01-01T00:00:00Z");
         let delegatee_id = String::from("https://vc.example/delegators/d1");
         let validity_period: Duration = Duration::new(3600, 0);
         let permissions: Vec<Permission> = vec![scoped("directories/apps")];
         let vc = issuer.issue_delegation_verifiable_credential(
-            context,
             credential_id,
             test_status(101),
-            valid_from,
             delegatee_id,
             validity_period,
             permissions,
@@ -850,9 +836,7 @@ mod tests {
         let id = String::from("https://vc.example/delegators/d1");
         let previous_vc = Some(vc);
         let issuer: DelegationIssuer<Bn254> = prepared_issuer(id, trust_registry.clone())?;
-        let context: Vec<String> = vec![String::from("https://www.w3.org/ns/credentials/v2")];
         let credential_id = String::from("http://delegation.example/credentials/1338");
-        let valid_from = String::from("2026-01-01T00:00:00Z");
         let delegatee_id = String::from("https://vc.example/delegators/d2");
         let validity_period: Duration = Duration::new(3600, 0);
         let permissions: Vec<Permission> = vec![
@@ -860,10 +844,8 @@ mod tests {
             scoped("directories/apps/backend"),
         ];
         let vc = issuer.issue_delegation_verifiable_credential(
-            context.clone(),
             credential_id,
             test_status(102),
-            valid_from.clone(),
             delegatee_id.clone(),
             validity_period,
             permissions,
@@ -882,10 +864,8 @@ mod tests {
             scoped("files/apps/frontend/user.ts"),
         ];
         let vc = issuer.issue_delegation_verifiable_credential(
-            context.clone(),
             credential_id,
             test_status(103),
-            valid_from.clone(),
             delegatee_id.clone(),
             validity_period,
             permissions,
@@ -901,10 +881,8 @@ mod tests {
         let delegatee_id = String::from("https://vc.example/delegators/d4");
         let permissions: Vec<Permission> = vec![scoped("files/apps/backend/user.rs")];
         let vc = issuer.issue_delegation_verifiable_credential(
-            context.clone(),
             credential_id,
             test_status(104),
-            valid_from.clone(),
             delegatee_id.clone(),
             validity_period,
             permissions,
@@ -961,10 +939,8 @@ mod tests {
 
         let holder_id = String::from("https://vc.example/delegators/multipermission-holder");
         let vc = root.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/multipermission"),
             test_status(130),
-            String::from("2026-01-01T00:00:00Z"),
             holder_id.clone(),
             Duration::new(3600, 0),
             vec![
@@ -1128,10 +1104,8 @@ mod tests {
 
         let holder_id = String::from("https://vc.example/delegators/d1");
         let vc = root.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/audience-test"),
             test_status(105),
-            String::from("2026-01-01T00:00:00Z"),
             holder_id.clone(),
             Duration::new(3600, 0),
             vec![permission(Operation::ReadFile)],
@@ -1176,10 +1150,8 @@ mod tests {
 
         let holder_id = String::from("https://vc.example/delegators/d1");
         let vc = root.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/challenge-test"),
             test_status(106),
-            String::from("2026-01-01T00:00:00Z"),
             holder_id.clone(),
             Duration::new(3600, 0),
             vec![permission(Operation::ReadFile)],
@@ -1229,10 +1201,8 @@ mod tests {
         let holder_id = String::from("https://vc.example/delegators/r299-holder");
         let scoped = scope("directories/apps/backend", Operation::ReadFile);
         let credential = root.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/r299-directory"),
             test_status(299),
-            String::from("2026-01-01T00:00:00Z"),
             holder_id.clone(),
             Duration::new(3600, 0),
             vec![scoped.clone()],
@@ -1314,10 +1284,8 @@ mod tests {
 
         let holder_id = String::from("https://vc.example/delegators/d1");
         let vc = root.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/permission-test"),
             test_status(107),
-            String::from("2026-01-01T00:00:00Z"),
             holder_id.clone(),
             Duration::new(3600, 0),
             vec![
@@ -1364,10 +1332,8 @@ mod tests {
         trust_registry.set_trust_anchor(root.holder_id(), true)?;
 
         let vc = root.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/holder-test"),
             test_status(108),
-            String::from("2026-01-01T00:00:00Z"),
             String::from("https://vc.example/delegators/d1"),
             Duration::new(3600, 0),
             vec![permission(Operation::ReadFile)],
@@ -1416,10 +1382,8 @@ mod tests {
 
         let holder_id = String::from("https://vc.example/delegators/d1");
         let vc = root.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/status-binding-test"),
             test_status(900),
-            String::from("2026-01-01T00:00:00Z"),
             holder_id.clone(),
             Duration::new(3600, 0),
             vec![permission(Operation::ReadFile)],
@@ -1431,13 +1395,11 @@ mod tests {
         status_resolver.set_status(&tampered_status, false);
 
         let tampered_vc = VerifiableCredential::new_with_status(
-            vc.context().clone(),
             vc.id().clone(),
             vc.issuer().clone(),
-            vc.valid_from().clone(),
             tampered_status,
             vc.credential().clone(),
-        );
+        )?;
 
         let holder = prepared_issuer(holder_id.clone(), trust_registry.clone())?;
         let signed_vp = holder.issue_delegation_verifiable_presentation(
@@ -1476,10 +1438,8 @@ mod tests {
 
         let holder_id = String::from("https://vc.example/delegators/d1");
         let vc = root.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/revoked-current"),
             test_status(920),
-            String::from("2026-01-01T00:00:00Z"),
             holder_id.clone(),
             Duration::new(3600, 0),
             vec![permission(Operation::ReadFile)],
@@ -1527,10 +1487,8 @@ mod tests {
         trust_registry.set_trust_anchor(root.holder_id(), true)?;
 
         let parent_vc = root.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/revoked-ancestor"),
             test_status(930),
-            String::from("2026-01-01T00:00:00Z"),
             String::from("https://vc.example/delegators/d1"),
             Duration::new(3600, 0),
             vec![permission(Operation::ReadFile)],
@@ -1543,10 +1501,8 @@ mod tests {
         )?;
         let holder_id = String::from("https://vc.example/delegators/d2");
         let child_vc = child_issuer.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/revoked-descendant"),
             test_status(931),
-            String::from("2026-01-01T00:00:00Z"),
             holder_id.clone(),
             Duration::new(3600, 0),
             vec![permission(Operation::ReadFile)],
@@ -1596,10 +1552,8 @@ mod tests {
 
         let holder_id = String::from("https://vc.example/delegators/d1");
         let vc = root.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/untrusted-root"),
             test_status(940),
-            String::from("2026-01-01T00:00:00Z"),
             holder_id.clone(),
             Duration::new(3600, 0),
             vec![permission(Operation::ReadFile)],
@@ -1643,10 +1597,8 @@ mod tests {
 
         let holder_id = String::from("https://vc.example/delegators/d1");
         let vc = root.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/suspended-presenter"),
             test_status(941),
-            String::from("2026-01-01T00:00:00Z"),
             holder_id.clone(),
             Duration::new(3600, 0),
             vec![permission(Operation::ReadFile)],
@@ -1692,10 +1644,8 @@ mod tests {
 
         let intermediate_id = String::from("https://vc.example/delegators/d1");
         let parent_vc = root.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/identity-parent"),
             test_status(942),
-            String::from("2026-01-01T00:00:00Z"),
             intermediate_id.clone(),
             Duration::new(3600, 0),
             vec![permission(Operation::ReadFile)],
@@ -1705,10 +1655,8 @@ mod tests {
         let intermediate = prepared_issuer(intermediate_id.clone(), trust_registry.clone())?;
         let holder_id = String::from("https://vc.example/delegators/d2");
         let child_vc = intermediate.issue_delegation_verifiable_credential(
-            vec![String::from("https://www.w3.org/ns/credentials/v2")],
             String::from("http://delegation.example/credentials/identity-child"),
             test_status(943),
-            String::from("2026-01-01T00:00:00Z"),
             holder_id.clone(),
             Duration::new(3600, 0),
             vec![permission(Operation::ReadFile)],
@@ -1828,10 +1776,8 @@ mod tests {
         let mut previous_vc: Option<VerifiableCredential<DelegationCredential>> = None;
         for level in 1..=depth {
             let vc = delegator.issue_delegation_verifiable_credential(
-                vec![String::from("https://www.w3.org/ns/credentials/v2")],
                 format!("http://delegation.example/credentials/{tag}-{level}"),
                 next_status(),
-                String::from("2026-01-01T00:00:00Z"),
                 node(level),
                 Duration::new(3600, 0),
                 depth_permissions(),
@@ -1845,10 +1791,8 @@ mod tests {
         for sibling in 0..siblings {
             let presenter_id = format!("{}-leaf-{sibling}", node(depth + 1));
             let vc = delegator.issue_delegation_verifiable_credential(
-                vec![String::from("https://www.w3.org/ns/credentials/v2")],
                 format!("http://delegation.example/credentials/{tag}-leaf-{sibling}"),
                 next_status(),
-                String::from("2026-01-01T00:00:00Z"),
                 presenter_id.clone(),
                 Duration::new(3600, 0),
                 depth_permissions(),
@@ -2118,4 +2062,5 @@ mod tests {
 
     mod issuer_commitment_security;
     mod disclosure_validation;
+    mod w3c_alignment;
 }

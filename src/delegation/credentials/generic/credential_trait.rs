@@ -9,6 +9,14 @@ pub trait Credential: Clone + Display + Serialize {
     /// Function that returns a static string containing the type of the credential.
     fn credential_type(&self) -> &'static str;
 
+    /// The fixed, ordered `@context` of the profile this credential belongs to.
+    fn contexts(&self) -> Vec<String>;
+
+    /// Authenticated validity interval of the credential, in nanoseconds since
+    /// the UNIX epoch: (issued at, expires at). The outer VCDM `validFrom` and
+    /// `validUntil` are derived from it and never set independently.
+    fn validity_ns(&self) -> Result<(u128, u128), String>;
+
     /// Builds an Credential instance from a serde_json Map<String, Value>.
     ///
     /// # Arguments

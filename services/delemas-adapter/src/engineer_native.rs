@@ -325,7 +325,6 @@ mod tests {
         let root = json!({
             "credential_id":"urn:credential:native-root",
             "delegatee":"orchestrator",
-            "valid_from":"2026-01-01T00:00:00Z",
             "validity_seconds":94608000,
             "credential_status":status(400),
             "permissions":[permission.clone()]
@@ -342,7 +341,6 @@ mod tests {
             "parent_credential_id":"urn:credential:native-root",
             "credential_id":"urn:credential:native-child",
             "delegatee":"backend",
-            "valid_from":"2026-01-01T00:00:00Z",
             "validity_seconds":31536000,
             "credential_status":status(401),
             "permissions":[permission.clone()]

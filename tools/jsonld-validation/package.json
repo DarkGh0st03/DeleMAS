@@ -1,0 +1,13 @@
+{
+  "name": "delemas-jsonld-validation",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Development-time JSON-LD 1.1 validation of the DeleMAS VCDM-aligned profile. Not part of the authorization path or of the deployment.",
+  "type": "module",
+  "scripts": {
+    "test": "node validate.mjs"
+  },
+  "devDependencies": {
+    "jsonld": "8.3.3"
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/credentials/v2",
+    "https://raw.githubusercontent.com/DarkGh0st03/DeleMAS/main/contexts/delemas/v1.jsonld"
+  ],
+  "type": [
+    "VerifiableCredential",
+    "DelegationCredential"
+  ],
+  "id": "urn:delegation:sample:child",
+  "issuer": "did:ethr:0x7a69:0x00000000000000000000000000000000000000a1",
+  "validFrom": "2026-12-12T08:29:10.140819799Z",
+  "validUntil": "2026-12-12T09:29:10.125188252Z",
+  "credentialStatus": {
+    "type": "BitstringStatusListEntry",
+    "statusPurpose": "revocation",
+    "statusListIndex": "22",
+    "statusListCredential": "https://status.example/lists/revocation-1"
+  },
+  "credentialSubject": {
+    "sub": "did:ethr:0x7a69:0x00000000000000000000000000000000000000b1",
+    "av": "t0ZBEUZiq8oP5qkjPIPBwO09Bwdn8oCn9znNKL6QOq0",
+    "issuedAtNs": "1797064150140819799",
+    "expiresAtNs": "1797067750125188252",
+    "imv": 1,
+    "per": [
+      {
+        "resource": "gitea://gitea.local/thesis/iam-console/branches/feature%2Fw3c/files/src/server/users.js",
+        "operation": "read_file"
+      },
+      {
+        "resource": "gitea://gitea.local/thesis/iam-console/branches/feature%2Fw3c/files/src/server/store.js",
+        "operation": "read_file"
+      },
+      {
+        "resource": "gitea://gitea.local/thesis/iam-console/branches/feature%2Fw3c/files/src/server/users.js",
+        "operation": "update_file"
+      }
+    ],
+    "mw": "Bc0LJecawLea2Oj7femdxLFPci84HBu4GrFjt6GpYic",
+    "pw": [
+      "xdWWN2W2ebEO2-af7xzNonZZeSBl3QQD1zsQYXHe_qg",
+      "D6MpXF5yOLs8S0WFVuUSknIwe9QpbTaaDDYhmM0TJCk",
+      "W0g5pTBBDWm78BWhKCMeLBf6cebNDDvIDU24VYks0i4"
+    ],
+    "hierarchy": [
+      {
+        "ancestorIssuer": "did:ethr:0x7a69:0x00000000000000000000000000000000000000e1",
+        "credentialId": "urn:delegation:sample:root",
+        "credentialStatus": {
+          "type": "BitstringStatusListEntry",
+          "statusPurpose": "revocation",
+          "statusListIndex": "21",
+          "statusListCredential": "https://status.example/lists/revocation-1"
+        },
+        "sub": "did:ethr:0x7a69:0x00000000000000000000000000000000000000a1",
+        "issuedAtNs": "1797064150125188252",
+        "expiresAtNs": "1797067750125188252",
+        "imv": 1,
+        "av": "CHfLZOAuqSJKULOqlmVt6cvuViz_RURhDLC-tvNDtx8",
+        "mw": "M0WMTuMJVVRGR2Ef080TKg39P9GMZzLq9nZKTTZKE4Y",
+        "pw": [
+          "lD4vMvV_b9971H3bbE5G2Qf-6WTI4G99zZvTgUID0q8",
+          "lD4vMvV_b9971H3bbE5G2Qf-6WTI4G99zZvTgUID0q8",
+          "MuOcovKIJmx9ndj0mjCrIUkMSwXOZQXom-7ydItfNyk"
+        ],
+        "ias": "2P2JyFsviAjKP5fcrXiRunDHLZSCw63pJVCc3BLI_a_YvSrDyzHhzsdCp3757CCZUKx4NnAyN57bUE4bjqm0Cw",
+        "pp": [
+          {
+            "resource": "gitea://gitea.local/thesis/iam-console/branches/feature%2Fw3c/directories/src",
+            "operation": "read_file"
+          },
+          {
+            "resource": "gitea://gitea.local/thesis/iam-console/branches/feature%2Fw3c/directories/src",
+            "operation": "read_file"
+          },
+          {
+            "resource": "gitea://gitea.local/thesis/iam-console/branches/feature%2Fw3c/files/src/server/users.js",
+            "operation": "update_file"
+          }
+        ]
+      }
+    ],
+    "ias": "1n-3lJHXfuXlPzxQ-FJDFGJQL1DVK72-2ylDRwakx4gfHp-aAbqZg-sC5Q2ZcSREwwbHWCfLYECIn7p1duPYBA"
+  }
+}

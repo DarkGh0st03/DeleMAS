@@ -5,8 +5,12 @@ use serde::{Deserialize, Serialize};
 use std::fmt::Display;
 
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DelegationChainEntry {
-    #[serde(rename = "id")]
+    /// Issuer of the ancestor credential (its DID), serialized as
+    /// `ancestorIssuer`. Distinct from `credentialId`, the ancestor
+    /// credential's own identifier.
+    #[serde(rename = "ancestorIssuer")]
     id: String,
     #[serde(rename = "credentialId")]
     credential_id: String,
@@ -14,9 +18,9 @@ pub struct DelegationChainEntry {
     credential_status: BitstringStatusListEntry,
     #[serde(rename = "sub")]
     delegatee_id: String,
-    #[serde(rename = "iat")]
+    #[serde(rename = "issuedAtNs")]
     iat: String,
-    #[serde(rename = "exp")]
+    #[serde(rename = "expiresAtNs")]
     exp: String,
     #[serde(rename = "imv")]
     issuer_material_version: u64,
@@ -236,7 +240,7 @@ mod tests {
     use serde_json::Value;
 
     const CHAIN_ENTRY_OBJECT: &str = r#"{
-                "id": "https://vc.example/delegators/d0",
+                "ancestorIssuer": "https://vc.example/delegators/d0",
                 "credentialId": "http://delegation.example/credentials/1337",
                 "credentialStatus": {
                     "type": "BitstringStatusListEntry",
@@ -245,8 +249,8 @@ mod tests {
                     "statusListCredential": "https://status.example/lists/revocation-1"
                 },
                 "sub": "https://vc.example/delegators/d1",
-                "iat": "0000000001",
-                "exp": "1000000000",
+                "issuedAtNs": "0000000001",
+                "expiresAtNs": "1000000000",
                 "imv": 1,
                 "av": "accumulator_value_d1",
                 "mw": "w_metadata_d1",

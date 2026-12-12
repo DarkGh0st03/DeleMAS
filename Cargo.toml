@@ -18,6 +18,9 @@ digest = "0.11.3"
 flate2 = "1.1.8"
 base64 = "0.22.1"
 sha2 = "0.11.0"
+# Calendar conversion for the canonical VCDM validFrom/validUntil strings.
+# Already present in the dependency graph through josekit (same version).
+time = { version = "0.3.55", default-features = false }
 
 ark-ec = "0.4.2"
 ark-bn254 = "0.4.0"

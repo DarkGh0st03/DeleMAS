@@ -1,9 +1,16 @@
 use crate::delegation::credentials::generic::credential_trait::Credential;
+use crate::delegation::credentials::profile::{
+    canonical_datetime_to_ns, ns_to_canonical_datetime, VERIFIABLE_CREDENTIAL_TYPE,
+};
 use crate::delegation::status::model::bitstring_status_list_entry::BitstringStatusListEntry;
 use serde::{Deserialize, Serialize};
 use std::fmt::Display;
 
+/// A DeleMAS credential in the VCDM 2.0 data model. The outer `validFrom` and
+/// `validUntil` are always the canonical rendering of the credential's
+/// authenticated validity metadata; unknown properties are rejected.
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct VerifiableCredential<C: Credential> {
     #[serde(rename = "@context")]
     context: Vec<String>,
@@ -15,6 +22,8 @@ pub struct VerifiableCredential<C: Credential> {
     issuer: String,
     #[serde(rename = "validFrom")]
     valid_from: String,
+    #[serde(rename = "validUntil")]
+    valid_until: String,
     #[serde(rename = "credentialStatus", skip_serializing_if = "Option::is_none")]
     credential_status: Option<BitstringStatusListEntry>,
     #[serde(rename = "credentialSubject")]
@@ -22,55 +31,83 @@ pub struct VerifiableCredential<C: Credential> {
 }
 
 impl<C: Credential> VerifiableCredential<C> {
-    /// Creates a new VerifiableCredential instance for a given Credential (C) type.
-    ///
-    /// # Arguments
-    /// * `context` - a vector of string containing the context of the VC.
-    /// * `id` - a string containing the VC's identifier.
-    /// * `issuer` - a string containing the VC issuer.
-    /// * `valid_from` - a string containing the validity of the VC.
-    /// * `credential` - the Credential containing claims.
-    ///
-    /// # Returns
-    /// An instance of VerifiableCredential.
-    pub fn new(
-        context: Vec<String>,
-        id: String,
-        issuer: String,
-        valid_from: String,
-        credential: C,
-    ) -> VerifiableCredential<C> {
-        let credential_type = vec![credential.credential_type().to_string()];
-        VerifiableCredential {
-            context,
-            credential_type,
-            id,
-            issuer,
-            valid_from,
-            credential_status: None,
-            credential,
-        }
+    /// Creates a VerifiableCredential for a given Credential (C). `@context`,
+    /// `type`, `validFrom` and `validUntil` are fixed by the profile and by the
+    /// credential's authenticated validity; they cannot be chosen by the caller.
+    pub fn new(id: String, issuer: String, credential: C) -> Result<VerifiableCredential<C>, String> {
+        Self::build(id, issuer, None, credential)
     }
 
     /// Creates a VerifiableCredential with an explicit W3C credentialStatus entry.
     pub fn new_with_status(
-        context: Vec<String>,
         id: String,
         issuer: String,
-        valid_from: String,
         credential_status: BitstringStatusListEntry,
         credential: C,
-    ) -> VerifiableCredential<C> {
-        let credential_type = vec![credential.credential_type().to_string()];
-        VerifiableCredential {
-            context,
-            credential_type,
+    ) -> Result<VerifiableCredential<C>, String> {
+        Self::build(id, issuer, Some(credential_status), credential)
+    }
+
+    fn build(
+        id: String,
+        issuer: String,
+        credential_status: Option<BitstringStatusListEntry>,
+        credential: C,
+    ) -> Result<VerifiableCredential<C>, String> {
+        let (issued_at, expires_at) = credential.validity_ns()?;
+        let vc = VerifiableCredential {
+            context: credential.contexts(),
+            credential_type: vec![
+                String::from(VERIFIABLE_CREDENTIAL_TYPE),
+                credential.credential_type().to_string(),
+            ],
             id,
             issuer,
-            valid_from,
-            credential_status: Some(credential_status),
+            valid_from: ns_to_canonical_datetime(issued_at)?,
+            valid_until: ns_to_canonical_datetime(expires_at)?,
+            credential_status,
             credential,
+        };
+        vc.validate_profile()?;
+        Ok(vc)
+    }
+
+    /// Strict structural check of the DeleMAS credential profile: exact
+    /// `@context` (values and order), exact `type`, non-empty identifiers,
+    /// and `validFrom`/`validUntil` equal to the canonical rendering of the
+    /// authenticated validity metadata. This is fixed-value and consistency
+    /// validation; it is not an issuer signature over these properties.
+    pub fn validate_profile(&self) -> Result<(), String> {
+        if self.context != self.credential.contexts() {
+            return Err(String::from(
+                "Credential @context is not the DeleMAS profile context",
+            ));
         }
+        let expected_type = [VERIFIABLE_CREDENTIAL_TYPE, self.credential.credential_type()];
+        if self.credential_type.len() != expected_type.len()
+            || self
+                .credential_type
+                .iter()
+                .zip(expected_type.iter())
+                .any(|(a, b)| a != b)
+        {
+            return Err(String::from("Credential type is not the DeleMAS profile type"));
+        }
+        if self.id.trim().is_empty() || self.issuer.trim().is_empty() {
+            return Err(String::from("Credential id and issuer cannot be empty"));
+        }
+        let (issued_at, expires_at) = self.credential.validity_ns()?;
+        if canonical_datetime_to_ns(&self.valid_from)? != issued_at {
+            return Err(String::from(
+                "validFrom does not match the authenticated issuance time",
+            ));
+        }
+        if canonical_datetime_to_ns(&self.valid_until)? != expires_at {
+            return Err(String::from(
+                "validUntil does not match the authenticated expiration time",
+            ));
+        }
+        Ok(())
     }
 
     /// Getter function that returns the context vector.
@@ -89,9 +126,13 @@ impl<C: Credential> VerifiableCredential<C> {
     pub fn issuer(&self) -> &String {
         &self.issuer
     }
-    /// Getter function that returns the valid_from variable.
+    /// Getter function that returns the canonical validFrom.
     pub fn valid_from(&self) -> &String {
         &self.valid_from
+    }
+    /// Getter function that returns the canonical validUntil.
+    pub fn valid_until(&self) -> &String {
+        &self.valid_until
     }
     /// Getter function that returns the optional credential status entry.
     pub fn credential_status(&self) -> Option<&BitstringStatusListEntry> {
@@ -100,6 +141,12 @@ impl<C: Credential> VerifiableCredential<C> {
     /// Getter function that returns the nested credential.
     pub fn credential(&self) -> &C {
         &self.credential
+    }
+    /// Selective disclosure on the nested credential (derived credential).
+    /// The outer properties are unchanged: they do not depend on the
+    /// disclosed claims.
+    pub fn retain_only(&mut self, claims_to_keep: Vec<C::Claim>) -> Result<Vec<usize>, String> {
+        self.credential.retain_only(claims_to_keep)
     }
 }
 
@@ -119,237 +166,93 @@ impl<C: Credential> Display for VerifiableCredential<C> {
 mod tests {
     use crate::delegation::credentials::delegation::delegation_credential::DelegationCredential;
     use crate::delegation::credentials::generic::verifiable_credential::VerifiableCredential;
-    use serde_json::{Map, Value};
+    use crate::delegation::credentials::profile::DELEMAS_CONTEXT_V1;
+    use serde_json::Value;
+
+    fn raw_vc(hierarchy: &str) -> String {
+        format!(
+            r#"{{
+    "@context": [ "https://www.w3.org/ns/credentials/v2", "{DELEMAS_CONTEXT_V1}" ],
+    "type": [ "VerifiableCredential", "DelegationCredential" ],
+    "id": "urn:delegation:test:1340",
+    "issuer": "did:ethr:0x7a69:0x00000000000000000000000000000000000000d3",
+    "validFrom": "1970-01-01T00:00:00.000000004Z",
+    "validUntil": "1970-01-01T00:00:01.000000000Z",
+    "credentialStatus": {{ "type": "BitstringStatusListEntry", "statusPurpose": "revocation", "statusListIndex": "3", "statusListCredential": "https://status.example/lists/revocation-1" }},
+    "credentialSubject": {{
+        "sub": "did:ethr:0x7a69:0x00000000000000000000000000000000000000d4",
+        "av": "av_d4",
+        "ias": "sig_d4",
+        "issuedAtNs": "4",
+        "expiresAtNs": "1000000000",
+        "imv": 1,
+        "per": [ {{ "resource": "https://gitea.local/repos/project-a", "operation": "read_file" }} ],
+        "mw": "w_metadata_d4",
+        "pw": [ "w0d4" ],
+        "hierarchy": [{hierarchy}]
+    }}
+}}"#
+        )
+    }
+
+    const ANCESTOR: &str = r#"{
+        "ancestorIssuer": "did:ethr:0x7a69:0x00000000000000000000000000000000000000d0",
+        "credentialId": "urn:delegation:test:1337",
+        "credentialStatus": { "type": "BitstringStatusListEntry", "statusPurpose": "revocation", "statusListIndex": "0", "statusListCredential": "https://status.example/lists/revocation-1" },
+        "sub": "did:ethr:0x7a69:0x00000000000000000000000000000000000000d1",
+        "issuedAtNs": "1", "expiresAtNs": "1000000000", "imv": 1,
+        "av": "av_d1", "ias": "sig_d1", "mw": "w_metadata_d1", "pw": [ "w0d1" ],
+        "pp": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" } ]
+    }"#;
+
+    fn parse(raw: &str) -> Result<VerifiableCredential<DelegationCredential>, String> {
+        let vc = serde_json::from_str::<VerifiableCredential<DelegationCredential>>(raw)
+            .map_err(|e| e.to_string())?;
+        vc.validate_profile()?;
+        Ok(vc)
+    }
+
+    fn edited(raw: &str, edit: impl FnOnce(&mut Value)) -> String {
+        let mut value: Value = serde_json::from_str(raw).unwrap();
+        edit(&mut value);
+        value.to_string()
+    }
 
     #[test]
-    fn parse_dc() -> Result<(), String> {
-        let vcs: Vec<&str> = vec![RAW_VC_D1, RAW_VC_D2, RAW_VC_D3, RAW_VC_D4];
-        let names: Vec<&str> = vec!["D1", "D2", "D3", "D4"];
-
-        for (name, vc) in names.iter().zip(vcs.iter()) {
-            let value_raw_vc: Value = match serde_json::from_str::<Value>(vc) {
-                Ok(value_raw_vc) => value_raw_vc,
-                Err(err) => {
-                    return Err(format!(
-                        "Failed to parse [{name}] Raw Verifiable Credential from string. [{err}]"
-                    ));
-                }
-            };
-
-            let raw_vc = match serde_json::from_value::<Map<String, Value>>(value_raw_vc) {
-                Ok(raw_vc) => raw_vc,
-                Err(err) => {
-                    return Err(format!(
-                        "Failed to parse [{name}] Raw Verifiable Credential from Value. [{err}]"
-                    ));
-                }
-            };
-
-            let vc = match serde_json::from_value::<VerifiableCredential<DelegationCredential>>(
-                Value::Object(raw_vc),
-            ) {
-                Ok(vc) => vc,
-                Err(err) => return Err(format!("Error in serialization of vc: [{err}]")),
-            };
-
-            println!("Parsed VC [{name}]: {vc}");
+    fn parses_profile_credentials_and_round_trips() -> Result<(), String> {
+        for raw in [raw_vc(""), raw_vc(ANCESTOR)] {
+            let vc = parse(&raw)?;
+            let again: Value = serde_json::from_str(&vc.to_string()).unwrap();
+            let original: Value = serde_json::from_str(&raw).unwrap();
+            assert_eq!(again, original);
         }
-
         Ok(())
     }
 
-    pub const RAW_VC_D1: &str = r#"{
-    "@context": [ "https://www.w3.org/ns/credentials/v2" ],
-    "type": [ "DelegationCredential" ],
-    "id": "http://delegation.example/credentials/1337",
-    "issuer": "https://vc.example/delegators/d0",
-    "validFrom": "2010-01-01T00:00:00Z",
-
-    "credentialSubject": {
-        "sub": "https://vc.example/delegators/d1",
-        "av": "av_d1",
-        "ias": "sig_d1",
-        "iat": "0000000001",
-        "exp": "1000000000",
-        "imv": 1,
-        "per": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" }, { "resource": "https://gitea.local/repos/project-a", "operation": "write_file" }, { "resource": "https://gitea.local/repos/project-a", "operation": "create_branch" } ],
-        "mw": "w_metadata_d1",
-        "pw": [ "w0d1", "w1d1", "w2d1" ],
-        "hierarchy": []
+    #[test]
+    fn rejects_profile_violations_and_unknown_fields() {
+        let raw = raw_vc(ANCESTOR);
+        let cases: Vec<(&str, Box<dyn FnOnce(&mut Value)>)> = vec![
+            ("legacy type", Box::new(|v| v["type"] = serde_json::json!(["DelegationCredential"]))),
+            ("reordered type", Box::new(|v| v["type"] = serde_json::json!(["DelegationCredential", "VerifiableCredential"]))),
+            ("extra type", Box::new(|v| v["type"].as_array_mut().unwrap().push("X".into()))),
+            ("legacy context", Box::new(|v| v["@context"] = serde_json::json!(["https://www.w3.org/ns/credentials/v2"]))),
+            ("reordered context", Box::new(|v| v["@context"].as_array_mut().unwrap().reverse())),
+            ("extra context", Box::new(|v| v["@context"].as_array_mut().unwrap().push("https://example.org/x".into()))),
+            ("missing validUntil", Box::new(|v| { v.as_object_mut().unwrap().remove("validUntil"); })),
+            ("validFrom not canonical", Box::new(|v| v["validFrom"] = "1970-01-01T00:00:00Z".into())),
+            ("validFrom shifted", Box::new(|v| v["validFrom"] = "1970-01-01T00:00:00.000000003Z".into())),
+            ("validUntil extended", Box::new(|v| v["validUntil"] = "1970-01-01T00:00:01.000000001Z".into())),
+            ("unknown outer field", Box::new(|v| v["proof"] = serde_json::json!({}))),
+            ("unknown subject field", Box::new(|v| v["credentialSubject"]["iat"] = "4".into())),
+            ("legacy subject names", Box::new(|v| { let s = v["credentialSubject"].as_object_mut().unwrap(); let x = s.remove("issuedAtNs").unwrap(); s.insert("iat".into(), x); })),
+            ("legacy ancestor id", Box::new(|v| { let e = v["credentialSubject"]["hierarchy"][0].as_object_mut().unwrap(); let x = e.remove("ancestorIssuer").unwrap(); e.insert("id".into(), x); })),
+            ("unknown ancestor field", Box::new(|v| v["credentialSubject"]["hierarchy"][0]["note"] = "x".into())),
+            ("unknown status field", Box::new(|v| v["credentialStatus"]["statusMessage"] = serde_json::json!([]))),
+            ("empty issuer", Box::new(|v| v["issuer"] = "".into())),
+        ];
+        for (name, edit) in cases {
+            assert!(parse(&edited(&raw, edit)).is_err(), "{name} must be rejected");
+        }
     }
-}"#;
-
-    pub const RAW_VC_D2: &str = r#"{
-    "@context": [ "https://www.w3.org/ns/credentials/v2" ],
-    "type": [ "DelegationCredential" ],
-    "id": "http://delegation.example/credentials/1338",
-    "issuer": "https://vc.example/delegators/d1",
-    "validFrom": "2010-01-01T00:00:00Z",
-
-    "credentialSubject": {
-        "sub": "https://vc.example/delegators/d2",
-        "av": "av_d2",
-        "ias": "sig_d2",
-        "iat": "0000000002",
-        "exp": "1000000000",
-        "imv": 1,
-        "per": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" }, { "resource": "https://gitea.local/repos/project-a", "operation": "write_file" } ],
-        "mw": "w_metadata_d2",
-        "pw": [ "w0d2", "w1d2" ],
-        "hierarchy": [
-            {
-                "id": "https://vc.example/delegators/d0",
-                "credentialId": "http://delegation.example/credentials/1337",
-                "credentialStatus": {
-                    "type": "BitstringStatusListEntry",
-                    "statusPurpose": "revocation",
-                    "statusListIndex": "0",
-                    "statusListCredential": "https://status.example/lists/revocation-1"
-                },
-                "sub": "https://vc.example/delegators/d1",
-                "iat": "0000000001",
-                "exp": "1000000000",
-                "imv": 1,
-                "av": "av_d1",
-                "ias": "sig_d1",
-                "mw": "w_metadata_d1",
-                "pw": [ "w0d1", "w1d1" ]
-            }
-        ]
-    }
-}"#;
-
-    pub const RAW_VC_D3: &str = r#"{
-    "@context": [ "https://www.w3.org/ns/credentials/v2" ],
-    "type": [ "DelegationCredential" ],
-    "id": "http://delegation.example/credentials/1339",
-    "issuer": "https://vc.example/delegators/d2",
-    "validFrom": "2010-01-01T00:00:00Z",
-
-    "credentialSubject": {
-        "sub": "https://vc.example/delegators/d3",
-        "av": "av_d3",
-        "ias": "sig_d3",
-        "iat": "0000000003",
-        "exp": "1000000000",
-        "imv": 1,
-        "per": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" }, { "resource": "https://gitea.local/repos/project-a", "operation": "write_file" } ],
-        "mw": "w_metadata_d3",
-        "pw": [ "w0d3", "w1d3" ],
-        "hierarchy": [
-            {
-                "id": "https://vc.example/delegators/d0",
-                "credentialId": "http://delegation.example/credentials/1337",
-                "credentialStatus": {
-                    "type": "BitstringStatusListEntry",
-                    "statusPurpose": "revocation",
-                    "statusListIndex": "0",
-                    "statusListCredential": "https://status.example/lists/revocation-1"
-                },
-                "sub": "https://vc.example/delegators/d1",
-                "iat": "0000000001",
-                "exp": "1000000000",
-                "imv": 1,
-                "av": "av_d1",
-                "ias": "sig_d1",
-                "mw": "w_metadata_d1",
-                "pw": [ "w0d1", "w1d1" ]
-            },
-            {
-                "id": "https://vc.example/delegators/d1",
-                "credentialId": "http://delegation.example/credentials/1338",
-                "credentialStatus": {
-                    "type": "BitstringStatusListEntry",
-                    "statusPurpose": "revocation",
-                    "statusListIndex": "1",
-                    "statusListCredential": "https://status.example/lists/revocation-1"
-                },
-                "sub": "https://vc.example/delegators/d2",
-                "iat": "0000000002",
-                "exp": "1000000000",
-                "imv": 1,
-                "av": "av_d2",
-                "ias": "sig_d2",
-                "mw": "w_metadata_d2",
-                "pw": [ "w0d2", "w1d2" ]
-            }
-        ]
-    }
-}"#;
-
-    pub const RAW_VC_D4: &str = r#"{
-    "@context": [ "https://www.w3.org/ns/credentials/v2" ],
-    "type": [ "DelegationCredential" ],
-    "id": "http://delegation.example/credentials/1340",
-    "issuer": "https://vc.example/delegators/d3",
-    "validFrom": "2010-01-01T00:00:00Z",
-
-    "credentialSubject": {
-        "sub": "https://vc.example/delegators/d4",
-        "av": "av_d4",
-        "ias": "sig_d4",
-        "iat": "0000000004",
-        "exp": "1000000000",
-        "imv": 1,
-        "per": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" } ],
-        "mw": "w_metadata_d4",
-        "pw": [ "w0d4" ],
-        "hierarchy": [
-            {
-                "id": "https://vc.example/delegators/d0",
-                "credentialId": "http://delegation.example/credentials/1337",
-                "credentialStatus": {
-                    "type": "BitstringStatusListEntry",
-                    "statusPurpose": "revocation",
-                    "statusListIndex": "0",
-                    "statusListCredential": "https://status.example/lists/revocation-1"
-                },
-                "sub": "https://vc.example/delegators/d1",
-                "iat": "0000000001",
-                "exp": "1000000000",
-                "imv": 1,
-                "av": "av_d1",
-                "ias": "sig_d1",
-                "mw": "w_metadata_d1",
-                "pw": [ "w0d1" ]
-            },
-            {
-                "id": "https://vc.example/delegators/d1",
-                "credentialId": "http://delegation.example/credentials/1338",
-                "credentialStatus": {
-                    "type": "BitstringStatusListEntry",
-                    "statusPurpose": "revocation",
-                    "statusListIndex": "1",
-                    "statusListCredential": "https://status.example/lists/revocation-1"
-                },
-                "sub": "https://vc.example/delegators/d2",
-                "iat": "0000000002",
-                "exp": "1000000000",
-                "imv": 1,
-                "av": "av_d2",
-                "ias": "sig_d2",
-                "mw": "w_metadata_d2",
-                "pw": [ "w0d2" ]
-            },
-            {
-                "id": "https://vc.example/delegators/d2",
-                "credentialId": "http://delegation.example/credentials/1339",
-                "credentialStatus": {
-                    "type": "BitstringStatusListEntry",
-                    "statusPurpose": "revocation",
-                    "statusListIndex": "2",
-                    "statusListCredential": "https://status.example/lists/revocation-1"
-                },
-                "sub": "https://vc.example/delegators/d3",
-                "iat": "0000000003",
-                "exp": "1000000000",
-                "imv": 1,
-                "av": "av_d3",
-                "ias": "sig_d3",
-                "mw": "w_metadata_d3",
-                "pw": [ "w0d3" ]
-            }
-        ]
-    }
-}"#;
 }

@@ -32,14 +32,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 type Curve = Bn254;
 
-const VC_CONTEXT: &str = "https://www.w3.org/ns/credentials/v2";
-
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IssueRootRequest {
     pub credential_id: String,
     pub delegatee: CallerRole,
-    pub valid_from: String,
     pub validity_seconds: u64,
     pub credential_status: BitstringStatusListEntry,
     pub permissions: Vec<Permission>,
@@ -51,7 +48,6 @@ pub struct IssueChildRequest {
     pub parent_credential_id: String,
     pub credential_id: String,
     pub delegatee: CallerRole,
-    pub valid_from: String,
     pub validity_seconds: u64,
     pub credential_status: BitstringStatusListEntry,
     pub permissions: Vec<Permission>,
@@ -398,11 +394,7 @@ impl CryptoRuntime {
                 "The PoC root Delegation Credential must be delegated to the Orchestrator",
             ));
         }
-        validate_common_issue_fields(
-            &request.credential_id,
-            &request.valid_from,
-            request.validity_seconds,
-        )?;
+        validate_common_issue_fields(&request.credential_id, request.validity_seconds)?;
         self.ensure_credential_id_available(&request.credential_id)?;
 
         let delegatee_id = callers.identity_for_role(request.delegatee)?.to_string();
@@ -416,10 +408,8 @@ impl CryptoRuntime {
         let t_status = std::time::Instant::now();
 
         let credential = issuer.issue_delegation_verifiable_credential(
-            vec![String::from(VC_CONTEXT)],
             request.credential_id.clone(),
             request.credential_status,
-            request.valid_from,
             delegatee_id,
             Duration::from_secs(request.validity_seconds),
             request.permissions,
@@ -465,11 +455,7 @@ impl CryptoRuntime {
                 "Additional native Child must contain exactly one signed read_file grant",
             ));
         }
-        validate_common_issue_fields(
-            &request.credential_id,
-            &request.valid_from,
-            request.validity_seconds,
-        )?;
+        validate_common_issue_fields(&request.credential_id, request.validity_seconds)?;
         self.ensure_credential_id_available(&request.credential_id)?;
 
         let parent = self
@@ -495,10 +481,8 @@ impl CryptoRuntime {
         )?;
 
         let credential = issuer.issue_delegation_verifiable_credential(
-            vec![String::from(VC_CONTEXT)],
             request.credential_id.clone(),
             request.credential_status,
-            request.valid_from,
             delegatee_id,
             Duration::from_secs(request.validity_seconds),
             request.permissions,
@@ -858,10 +842,18 @@ impl CryptoRuntime {
     }
 }
 
+/// Strict parse of a Delegation Credential received as data: the DeleMAS
+/// profile (contexts, types, canonical validity, no unknown properties) is
+/// enforced; credentials in the pre-alignment format are rejected.
 fn parse_credential(
     raw: &serde_json::Value,
 ) -> Result<VerifiableCredential<DelegationCredential>, String> {
-    serde_json::from_value(raw.clone()).map_err(|_| String::from("Malformed delegation credential"))
+    let credential: VerifiableCredential<DelegationCredential> =
+        serde_json::from_value(raw.clone()).map_err(|_| String::from("Malformed delegation credential"))?;
+    credential
+        .validate_profile()
+        .map_err(|_| String::from("Delegation credential does not satisfy the DeleMAS profile"))?;
+    Ok(credential)
 }
 
 fn require_capability(caller: &CallerRecord, capability: CallerCapability) -> Result<(), String> {
@@ -876,16 +868,11 @@ fn require_capability(caller: &CallerRecord, capability: CallerCapability) -> Re
     }
 }
 
-fn validate_common_issue_fields(
-    credential_id: &str,
-    valid_from: &str,
-    validity_seconds: u64,
-) -> Result<(), String> {
+/// `validFrom`/`validUntil` are not request parameters: the issuer derives
+/// them from the authenticated issuance and expiration times.
+fn validate_common_issue_fields(credential_id: &str, validity_seconds: u64) -> Result<(), String> {
     if credential_id.trim().is_empty() {
         return Err(String::from("Credential id cannot be empty"));
-    }
-    if valid_from.trim().is_empty() {
-        return Err(String::from("validFrom cannot be empty"));
     }
     if validity_seconds == 0 {
         return Err(String::from("validity_seconds must be greater than zero"));
@@ -1042,7 +1029,6 @@ mod tests {
                 IssueRootRequest {
                     credential_id: String::from("urn:credential:root"),
                     delegatee: CallerRole::Orchestrator,
-                    valid_from: String::from("2026-10-05T00:00:00Z"),
                     validity_seconds: 3600,
                     credential_status: status(1),
                     permissions: vec![
@@ -1101,7 +1087,6 @@ mod tests {
                     parent_credential_id: issued.id().clone(),
                     credential_id: String::from("urn:credential:r128-child"),
                     delegatee: CallerRole::Backend,
-                    valid_from: String::from("2026-10-30T00:00:00Z"),
                     validity_seconds: 600,
                     credential_status: status(303),
                     permissions: vec![permission(Operation::ReadFile)],
@@ -1135,7 +1120,6 @@ mod tests {
                     parent_credential_id: String::from("urn:credential:root"),
                     credential_id: String::from("urn:credential:audited-child"),
                     delegatee: CallerRole::Backend,
-                    valid_from: String::from("2026-10-05T00:00:00Z"),
                     validity_seconds: 1800,
                     credential_status: status(101),
                     permissions: vec![permission(Operation::ReadFile)],
@@ -1303,7 +1287,6 @@ mod tests {
                     parent_credential_id: String::from("urn:credential:root"),
                     credential_id: String::from("urn:credential:backend"),
                     delegatee: CallerRole::Backend,
-                    valid_from: String::from("2026-10-05T00:00:00Z"),
                     validity_seconds: 1800,
                     credential_status: status(2),
                     permissions: vec![permission(Operation::ReadFile)],
@@ -1367,7 +1350,6 @@ mod tests {
                 parent_credential_id: String::from("urn:credential:root"),
                 credential_id: String::from("urn:credential:reviewer"),
                 delegatee: role,
-                valid_from: String::from("2026-10-05T00:00:00Z"),
                 validity_seconds: 1800,
                 credential_status: status(157),
                 permissions: vec![permission(Operation::ReadFile)],
@@ -1382,7 +1364,6 @@ mod tests {
                 parent_credential_id: String::from("urn:credential:root"),
                 credential_id: String::from("urn:credential:reviewer-write"),
                 delegatee: role,
-                valid_from: String::from("2026-10-05T00:00:00Z"),
                 validity_seconds: 1800,
                 credential_status: status(158),
                 permissions: vec![permission(Operation::UpdateFile)],
@@ -1522,7 +1503,6 @@ mod tests {
                 parent_credential_id: String::from("urn:credential:root"),
                 credential_id: String::from("urn:credential:multi-backend"),
                 delegatee: CallerRole::Backend,
-                valid_from: String::from("2026-10-05T00:00:00Z"),
                 validity_seconds: 1800,
                 credential_status: status(30),
                 permissions: vec![
@@ -1604,7 +1584,6 @@ mod tests {
                 parent_credential_id: String::from("urn:credential:root"),
                 credential_id: String::from("urn:credential:bad-child"),
                 delegatee: CallerRole::Backend,
-                valid_from: String::from("2026-10-05T00:00:00Z"),
                 validity_seconds: 1800,
                 credential_status: status(3),
                 permissions: vec![permission(Operation::CreatePullRequest)],
@@ -1632,7 +1611,6 @@ mod tests {
                     parent_credential_id: String::from("urn:credential:root"),
                     credential_id: String::from("urn:credential:backend"),
                     delegatee: CallerRole::Backend,
-                    valid_from: String::from("2026-10-05T00:00:00Z"),
                     validity_seconds: 1800,
                     credential_status: status(4),
                     permissions: vec![permission(Operation::ReadFile)],
@@ -1671,7 +1649,6 @@ mod tests {
                 parent_credential_id: String::from("urn:credential:root"),
                 credential_id: String::from("urn:credential:forbidden"),
                 delegatee: CallerRole::Test,
-                valid_from: String::from("2026-10-05T00:00:00Z"),
                 validity_seconds: 1800,
                 credential_status: status(5),
                 permissions: vec![permission(Operation::ReadFile)],
@@ -1695,7 +1672,6 @@ mod tests {
             IssueRootRequest {
                 credential_id: String::from("urn:credential:ordered-root"),
                 delegatee: CallerRole::Orchestrator,
-                valid_from: String::from("2026-10-05T00:00:00Z"),
                 validity_seconds: 3600,
                 credential_status: status(6),
                 permissions: vec![
@@ -1714,7 +1690,6 @@ mod tests {
                 parent_credential_id: String::from("urn:credential:ordered-root"),
                 credential_id: String::from("urn:credential:reordered-child"),
                 delegatee: CallerRole::Backend,
-                valid_from: String::from("2026-10-05T00:00:00Z"),
                 validity_seconds: 1800,
                 credential_status: status(7),
                 permissions: vec![
@@ -1776,7 +1751,6 @@ mod tests {
             IssueRootRequest {
                 credential_id: String::from("urn:credential:revocable-root"),
                 delegatee: CallerRole::Orchestrator,
-                valid_from: String::from("2026-10-05T00:00:00Z"),
                 validity_seconds: 3600,
                 credential_status: status(8),
                 permissions: vec![permission(Operation::ReadFile)],
@@ -1858,7 +1832,6 @@ mod tests {
             IssueRootRequest {
                 credential_id: String::from("urn:credential:suspendable-root"),
                 delegatee: CallerRole::Orchestrator,
-                valid_from: String::from("2026-10-05T00:00:00Z"),
                 validity_seconds: 3600,
                 credential_status: status_with_purpose(9, StatusPurpose::Suspension),
                 permissions: vec![permission(Operation::ReadFile)],
@@ -1993,7 +1966,6 @@ mod tests {
                     parent_credential_id: root.id().clone(),
                     credential_id: String::from("urn:credential:wallet-frontend-child"),
                     delegatee: CallerRole::Frontend,
-                    valid_from: String::from("2026-10-30T00:00:00Z"),
                     validity_seconds: 600,
                     credential_status: status(404),
                     permissions: vec![permission(Operation::ReadFile)],
@@ -2095,7 +2067,6 @@ mod tests {
                     parent_credential_id: root.id().clone(),
                     credential_id: String::from("urn:credential:wallet-child"),
                     delegatee: CallerRole::Backend,
-                    valid_from: String::from("2026-10-30T00:00:00Z"),
                     validity_seconds: 600,
                     credential_status: status(505),
                     permissions: vec![permission(Operation::ReadFile)],
@@ -2103,6 +2074,55 @@ mod tests {
             )
             .unwrap();
         assert_eq!(child.credential().delegatee_id(), "did:thesis:backend");
+    }
+
+    #[test]
+    fn issued_credentials_follow_the_profile_and_legacy_formats_are_refused() {
+        let shared = callers();
+        let mut engineer_core = CryptoRuntime::new(&shared).unwrap();
+        let root = issue_root(&mut engineer_core, &shared);
+        let json = serde_json::to_value(&root).unwrap();
+        assert_eq!(json["type"], serde_json::json!(["VerifiableCredential", "DelegationCredential"]));
+        assert_eq!(
+            json["@context"],
+            serde_json::json!(delegation::delegation::credentials::profile::delemas_contexts())
+        );
+        assert!(json["validUntil"].is_string());
+        assert!(json["credentialSubject"]["issuedAtNs"].is_string());
+
+        let wallet = wallet_callers(CallerRole::Orchestrator, "orchestrator-wallet-token");
+        let mut runtime = CryptoRuntime::new(&wallet).unwrap();
+        let orchestrator = wallet.authenticate("orchestrator-wallet-token").unwrap();
+        // Pre-alignment representation (legacy type, field names and context):
+        // no silent migration, the credential is refused.
+        let mut legacy = json.clone();
+        legacy["type"] = serde_json::json!(["DelegationCredential"]);
+        legacy["@context"] = serde_json::json!(["https://www.w3.org/ns/credentials/v2"]);
+        legacy.as_object_mut().unwrap().remove("validUntil");
+        let subject = legacy["credentialSubject"].as_object_mut().unwrap();
+        let iat = subject.remove("issuedAtNs").unwrap();
+        let exp = subject.remove("expiresAtNs").unwrap();
+        subject.insert(String::from("iat"), iat);
+        subject.insert(String::from("exp"), exp);
+        assert!(runtime
+            .store_credential(orchestrator, StoreCredentialRequest { credential: legacy })
+            .is_err());
+        // A profile-consistent but edited outer validity is refused as well.
+        let mut shifted = json.clone();
+        shifted["validUntil"] = serde_json::json!("9999-12-31T23:59:59.999999999Z");
+        assert!(runtime
+            .store_credential(orchestrator, StoreCredentialRequest { credential: shifted })
+            .is_err());
+        // An issuance request still carrying the removed valid_from is refused.
+        let request = serde_json::json!({
+            "credential_id": "urn:credential:legacy-request",
+            "delegatee": "orchestrator",
+            "valid_from": "2026-01-01T00:00:00Z",
+            "validity_seconds": 60,
+            "credential_status": status(506),
+            "permissions": [permission(Operation::ReadFile)]
+        });
+        assert!(serde_json::from_value::<IssueRootRequest>(request).is_err());
     }
 
     // ---- Trusted PoC delegation-depth policy --------------------------------
@@ -2145,10 +2165,8 @@ mod tests {
         let parent = parent.map(|id| runtime.credentials.get(id).cloned().unwrap());
         let credential = runtime.issuers[&issuer_role]
             .issue_delegation_verifiable_credential(
-                vec![String::from(VC_CONTEXT)],
                 String::from(credential_id),
                 status(status_index),
-                String::from("2026-10-05T00:00:00Z"),
                 registry.identity_for_role(delegatee).unwrap().to_string(),
                 Duration::from_secs(1800),
                 vec![permission(Operation::ReadFile)],
@@ -2238,7 +2256,6 @@ mod tests {
                     parent_credential_id: String::from("urn:credential:root"),
                     credential_id: String::from("urn:credential:backend"),
                     delegatee: CallerRole::Backend,
-                    valid_from: String::from("2026-10-05T00:00:00Z"),
                     validity_seconds: 1800,
                     credential_status: status(2),
                     permissions: vec![permission(Operation::ReadFile)],
@@ -2360,7 +2377,6 @@ mod tests {
                     parent_credential_id: String::from("urn:credential:root"),
                     credential_id: String::from(id),
                     delegatee: CallerRole::Backend,
-                    valid_from: String::from("2026-10-05T00:00:00Z"),
                     validity_seconds: 1800,
                     credential_status: status(index),
                     permissions: vec![permission(Operation::ReadFile)],

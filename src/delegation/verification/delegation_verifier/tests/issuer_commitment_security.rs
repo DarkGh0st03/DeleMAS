@@ -31,7 +31,6 @@ use vb_accumulator::prelude::{Accumulator, MembershipWitness, PositiveAccumulato
 
 const AUD: &str = "cloud-access-gateway";
 const CH: &str = "challenge-security";
-const CTX: &str = "https://www.w3.org/ns/credentials/v2";
 
 fn file(name: &str, operation: Operation) -> Permission {
     Permission::new(
@@ -180,10 +179,8 @@ impl World {
     ) -> VerifiableCredential<DelegationCredential> {
         issuer
             .issue_delegation_verifiable_credential(
-                vec![String::from(CTX)],
                 format!("http://delegation.example/credentials/{id}"),
                 test_status(status),
-                String::from("2026-01-01T00:00:00Z"),
                 to.holder_id().clone(),
                 Duration::new(3600, 0),
                 permissions,
@@ -268,9 +265,12 @@ fn forged(
     edit(base, |json| {
         json["id"] = json!(id);
         json["credentialStatus"] = serde_json::to_value(status).unwrap();
+        // A forging holder keeps the outer validity consistent, so that the
+        // forgery is judged by the cryptographic checks, not by the profile.
+        json["validUntil"] = json!(canonical(exp));
         let s = &mut json["credentialSubject"];
         s["av"] = json!(encode_value(value));
-        s["exp"] = json!(exp);
+        s["expiresAtNs"] = json!(exp);
         s["mw"] = json!(encode_witness(witnesses[0]));
         s["per"] = serde_json::to_value(permissions).unwrap();
         s["pw"] = json!(witnesses[1..]
@@ -278,6 +278,11 @@ fn forged(
             .map(|w| encode_witness(*w))
             .collect::<Vec<_>>());
     })
+}
+
+/// Canonical outer rendering of an (edited) nanosecond timestamp.
+fn canonical(ns: &str) -> String {
+    crate::delegation::credentials::profile::ns_to_canonical_datetime(ns.parse().unwrap()).unwrap()
 }
 
 fn rejected(result: Result<VerifiedDelegation, String>, why: &str) -> String {
@@ -450,10 +455,8 @@ fn issuance_enforces_a_bounded_set_of_distinct_permissions() {
     let holder = w.party("holder");
     let issue = |permissions: Vec<Permission>| {
         w.root.issue_delegation_verifiable_credential(
-            vec![String::from(CTX)],
             String::from("http://delegation.example/credentials/bound"),
             test_status(158),
-            String::from("2026-01-01T00:00:00Z"),
             holder.holder_id().clone(),
             Duration::new(3600, 0),
             permissions,
@@ -473,8 +476,15 @@ fn metadata_edits_are_rejected() {
     let holder = w.party("holder");
     let vc = w.issue(&w.root, "meta", 160, &holder, reads(2), None);
     let edits: Vec<(&str, Box<dyn Fn(&mut Value)>)> = vec![
-        ("exp", Box::new(|j: &mut Value| j["credentialSubject"]["exp"] = json!(far_future("1")))),
-        ("iat", Box::new(|j: &mut Value| j["credentialSubject"]["iat"] = json!("1"))),
+        ("exp", Box::new(|j: &mut Value| {
+            let exp = far_future("1");
+            j["credentialSubject"]["expiresAtNs"] = json!(exp);
+            j["validUntil"] = json!(canonical(&exp));
+        })),
+        ("iat", Box::new(|j: &mut Value| {
+            j["credentialSubject"]["issuedAtNs"] = json!("1");
+            j["validFrom"] = json!(canonical("1"));
+        })),
         ("id", Box::new(|j: &mut Value| j["id"] = json!("http://delegation.example/credentials/other"))),
         ("status", Box::new(|j: &mut Value| j["credentialStatus"]["statusListIndex"] = json!("161"))),
         ("material version", Box::new(|j: &mut Value| j["credentialSubject"]["imv"] = json!(7))),
@@ -483,9 +493,13 @@ fn metadata_edits_are_rejected() {
         let edited = edit(&vc, |json| change(json));
         let status = Rc::new(TestStatusListResolver::default());
         status.set_status(edited.credential_status().unwrap(), false);
+        let error = rejected(w.verify_with(&holder, edited, reads(2), status), label);
+        // The edit is consistent with the DeleMAS profile (outer validity is
+        // re-rendered), so the rejection must come from the cryptographic
+        // checks, not from fixed-value profile validation.
         assert!(
-            w.verify_with(&holder, edited, reads(2), status).is_err(),
-            "{label} edit accepted"
+            !error.contains("profile") && !error.contains("validFrom") && !error.contains("validUntil"),
+            "{label} rejected by the profile instead of the cryptography: {error}"
         );
     }
 }
@@ -623,13 +637,12 @@ fn disclosed(
     let mut subject = vc.credential().clone();
     subject.retain_only(disclose.to_vec()).unwrap();
     VerifiableCredential::new_with_status(
-        vc.context().clone(),
         vc.id().clone(),
         vc.issuer().clone(),
-        vc.valid_from().clone(),
         vc.credential_status().unwrap().clone(),
         subject,
     )
+    .unwrap()
 }
 
 fn presented_factor(

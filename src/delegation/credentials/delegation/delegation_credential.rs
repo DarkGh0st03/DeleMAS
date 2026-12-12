@@ -2,19 +2,24 @@ use crate::delegation::authorization::permission::Permission;
 use crate::delegation::credentials::delegation::delegation_chain_entry::DelegationChainEntry;
 use crate::delegation::credentials::delegation::delegation_evidence_trait::DelegationEvidence;
 use crate::delegation::credentials::generic::credential_trait::Credential;
+use crate::delegation::credentials::profile::{delemas_contexts, parse_ns};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::fmt::Display;
 
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DelegationCredential {
     #[serde(rename = "sub")]
     delegatee_id: String,
     #[serde(rename = "av")]
     accumulator_value: String,
-    #[serde(rename = "iat")]
+    /// Issuance time, nanoseconds since the UNIX epoch (decimal string).
+    /// Serialized as `issuedAtNs`: it is not a JWT NumericDate (seconds).
+    #[serde(rename = "issuedAtNs")]
     iat: String,
-    #[serde(rename = "exp")]
+    /// Expiration time, nanoseconds since the UNIX epoch (decimal string).
+    #[serde(rename = "expiresAtNs")]
     exp: String,
     #[serde(rename = "imv")]
     issuer_material_version: u64,
@@ -124,6 +129,17 @@ impl Credential for DelegationCredential {
     /// Function that returns a static string containing the type of the credential.
     fn credential_type(&self) -> &'static str {
         "DelegationCredential"
+    }
+
+    fn contexts(&self) -> Vec<String> {
+        delemas_contexts()
+    }
+
+    fn validity_ns(&self) -> Result<(u128, u128), String> {
+        Ok((
+            parse_ns(&self.iat, "issuedAtNs")?,
+            parse_ns(&self.exp, "expiresAtNs")?,
+        ))
     }
 
     /// Builds an DelegationCredential instance from a serde_json Map<String, Value>.
@@ -276,8 +292,8 @@ mod tests {
         "ias": "sig_d1",
         "sub": "https://vc.example/delegators/d1",
         "av": "accumulator_value_d1",
-        "iat": "0000000001",
-        "exp": "1000000000",
+        "issuedAtNs": "0000000001",
+        "expiresAtNs": "1000000000",
         "imv": 1,
         "per": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" }, { "resource": "https://gitea.local/repos/project-a", "operation": "write_file" }, { "resource": "https://gitea.local/repos/project-a", "operation": "create_branch" } ],
         "mw": "w_metadata_d1",
@@ -289,15 +305,15 @@ mod tests {
         "ias": "sig_d2",
         "sub": "https://vc.example/delegators/d2",
         "av": "accumulator_value_d2",
-        "iat": "0000000002",
-        "exp": "1000000000",
+        "issuedAtNs": "0000000002",
+        "expiresAtNs": "1000000000",
         "imv": 1,
         "per": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" }, { "resource": "https://gitea.local/repos/project-a", "operation": "write_file" } ],
         "mw": "w_metadata_d2",
         "pw": [ "w0d2", "w1d2" ],
         "hierarchy": [
             {
-                "id": "https://vc.example/delegators/d0",
+                "ancestorIssuer": "https://vc.example/delegators/d0",
                 "credentialId": "http://delegation.example/credentials/1337",
                 "credentialStatus": {
                     "type": "BitstringStatusListEntry",
@@ -306,8 +322,8 @@ mod tests {
                     "statusListCredential": "https://status.example/lists/revocation-1"
                 },
                 "sub": "https://vc.example/delegators/d1",
-                "iat": "0000000001",
-                "exp": "1000000000",
+                "issuedAtNs": "0000000001",
+                "expiresAtNs": "1000000000",
                 "imv": 1,
                 "av": "accumulator_value_d1",
                 "mw": "w_metadata_d1",
@@ -321,15 +337,15 @@ mod tests {
         "ias": "sig_d3",
         "sub": "https://vc.example/delegators/d3",
         "av": "accumulator_value_d3",
-        "iat": "0000000003",
-        "exp": "1000000000",
+        "issuedAtNs": "0000000003",
+        "expiresAtNs": "1000000000",
         "imv": 1,
         "per": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" }, { "resource": "https://gitea.local/repos/project-a", "operation": "write_file" } ],
         "mw": "w_metadata_d3",
         "pw": [ "w0d3", "w1d3" ],
         "hierarchy": [
             {
-                "id": "https://vc.example/delegators/d0",
+                "ancestorIssuer": "https://vc.example/delegators/d0",
                 "credentialId": "http://delegation.example/credentials/1337",
                 "credentialStatus": {
                     "type": "BitstringStatusListEntry",
@@ -338,8 +354,8 @@ mod tests {
                     "statusListCredential": "https://status.example/lists/revocation-1"
                 },
                 "sub": "https://vc.example/delegators/d1",
-                "iat": "0000000001",
-                "exp": "1000000000",
+                "issuedAtNs": "0000000001",
+                "expiresAtNs": "1000000000",
                 "imv": 1,
                 "av": "accumulator_value_d1",
                 "mw": "w_metadata_d1",
@@ -347,7 +363,7 @@ mod tests {
                 "pw": [ "w0d1", "w1d1" ]
             },
             {
-                "id": "https://vc.example/delegators/d1",
+                "ancestorIssuer": "https://vc.example/delegators/d1",
                 "credentialId": "http://delegation.example/credentials/1338",
                 "credentialStatus": {
                     "type": "BitstringStatusListEntry",
@@ -356,8 +372,8 @@ mod tests {
                     "statusListCredential": "https://status.example/lists/revocation-1"
                 },
                 "sub": "https://vc.example/delegators/d2",
-                "iat": "0000000002",
-                "exp": "1000000000",
+                "issuedAtNs": "0000000002",
+                "expiresAtNs": "1000000000",
                 "imv": 1,
                 "av": "accumulator_value_d2",
                 "mw": "w_metadata_d2",
@@ -371,15 +387,15 @@ mod tests {
         "ias": "sig_d4",
         "sub": "https://vc.example/delegators/d4",
         "av": "accumulator_value_d4",
-        "iat": "0000000004",
-        "exp": "1000000000",
+        "issuedAtNs": "0000000004",
+        "expiresAtNs": "1000000000",
         "imv": 1,
         "per": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" } ],
         "mw": "w_metadata_d4",
         "pw": [ "w0d4" ],
         "hierarchy": [
             {
-                "id": "https://vc.example/delegators/d0",
+                "ancestorIssuer": "https://vc.example/delegators/d0",
                 "credentialId": "http://delegation.example/credentials/1337",
                 "credentialStatus": {
                     "type": "BitstringStatusListEntry",
@@ -388,8 +404,8 @@ mod tests {
                     "statusListCredential": "https://status.example/lists/revocation-1"
                 },
                 "sub": "https://vc.example/delegators/d1",
-                "iat": "0000000001",
-                "exp": "1000000000",
+                "issuedAtNs": "0000000001",
+                "expiresAtNs": "1000000000",
                 "imv": 1,
                 "av": "accumulator_value_d1",
                 "mw": "w_metadata_d1",
@@ -397,7 +413,7 @@ mod tests {
                 "pw": [ "w0d1" ]
             },
             {
-                "id": "https://vc.example/delegators/d1",
+                "ancestorIssuer": "https://vc.example/delegators/d1",
                 "credentialId": "http://delegation.example/credentials/1338",
                 "credentialStatus": {
                     "type": "BitstringStatusListEntry",
@@ -406,8 +422,8 @@ mod tests {
                     "statusListCredential": "https://status.example/lists/revocation-1"
                 },
                 "sub": "https://vc.example/delegators/d2",
-                "iat": "0000000002",
-                "exp": "1000000000",
+                "issuedAtNs": "0000000002",
+                "expiresAtNs": "1000000000",
                 "imv": 1,
                 "av": "accumulator_value_d2",
                 "mw": "w_metadata_d2",
@@ -415,7 +431,7 @@ mod tests {
                 "pw": [ "w0d2" ]
             },
             {
-                "id": "https://vc.example/delegators/d2",
+                "ancestorIssuer": "https://vc.example/delegators/d2",
                 "credentialId": "http://delegation.example/credentials/1339",
                 "credentialStatus": {
                     "type": "BitstringStatusListEntry",
@@ -424,8 +440,8 @@ mod tests {
                     "statusListCredential": "https://status.example/lists/revocation-1"
                 },
                 "sub": "https://vc.example/delegators/d3",
-                "iat": "0000000003",
-                "exp": "1000000000",
+                "issuedAtNs": "0000000003",
+                "expiresAtNs": "1000000000",
                 "imv": 1,
                 "av": "accumulator_value_d3",
                 "mw": "w_metadata_d3",

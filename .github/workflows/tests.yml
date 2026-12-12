@@ -44,6 +44,10 @@ jobs:
         run: npm --prefix poc run runner:test
       - name: Private MCP helpers
         run: npm --prefix poc run mcp-shared:test
+      - name: JSON-LD validation of the VCDM-aligned profile (development tool, offline)
+        run: |
+          npm --prefix tools/jsonld-validation ci --ignore-scripts --no-audit --no-fund
+          npm --prefix tools/jsonld-validation test
 
   opa:
     name: OPA policy tests

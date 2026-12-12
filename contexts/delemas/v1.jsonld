@@ -1,0 +1,31 @@
+{
+  "@context": {
+    "@version": 1.1,
+    "@protected": true,
+    "dlm": "https://github.com/DarkGh0st03/DeleMAS/blob/main/docs/W3C_VCDM_PROFILE.md#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+
+    "DelegationCredential": "dlm:DelegationCredential",
+
+    "audience": "dlm:audience",
+    "challenge": "dlm:challenge",
+
+    "issuedAtNs": { "@id": "dlm:issuedAtNs", "@type": "xsd:nonNegativeInteger" },
+    "expiresAtNs": { "@id": "dlm:expiresAtNs", "@type": "xsd:nonNegativeInteger" },
+    "imv": "dlm:imv",
+    "av": "dlm:av",
+    "ias": "dlm:ias",
+    "mw": "dlm:mw",
+
+    "per": { "@id": "dlm:per", "@container": "@list" },
+    "pw": { "@id": "dlm:pw", "@container": "@list" },
+    "pp": { "@id": "dlm:pp", "@container": "@list" },
+    "resource": { "@id": "dlm:resource", "@type": "@id" },
+    "operation": "dlm:operation",
+
+    "hierarchy": { "@id": "dlm:hierarchy", "@container": "@list" },
+    "ancestorIssuer": { "@id": "dlm:ancestorIssuer", "@type": "@id" },
+    "credentialId": { "@id": "dlm:credentialId", "@type": "@id" },
+    "credentialStatus": { "@id": "https://www.w3.org/2018/credentials#credentialStatus", "@type": "@id" }
+  }
+}

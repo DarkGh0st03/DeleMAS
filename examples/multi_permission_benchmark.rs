@@ -436,7 +436,6 @@ fn build_fixture(config: Config) -> Result<Fixture, String> {
     let files: Vec<Permission> = (0..n_permissions())
         .map(|i| file_permission(i, Operation::ReadFile))
         .collect();
-    let ctx = vec![String::from("https://www.w3.org/ns/credentials/v2")];
     let validity = Duration::new(7200, 0);
     let root_permissions = if config == Config::ChildDirScope {
         vec![Permission::new(format!("{BRANCH_URI}/directories/src"), Operation::ReadFile)?]
@@ -444,10 +443,8 @@ fn build_fixture(config: Config) -> Result<Fixture, String> {
         files.clone()
     };
     let root = engineer.issue_delegation_verifiable_credential(
-        ctx.clone(),
         String::from("urn:delegation:bench:root"),
         status_entry("1", STATUS_ENGINEER),
-        String::from("2026-01-01T00:00:00Z"),
         ORCHESTRATOR.to_string(),
         validity,
         root_permissions,
@@ -462,10 +459,8 @@ fn build_fixture(config: Config) -> Result<Fixture, String> {
         Config::Root => (orchestrator, ORCHESTRATOR.to_string(), root, String::from("1")),
         Config::Child | Config::ChildDirScope => {
             let child = orchestrator.issue_delegation_verifiable_credential(
-                ctx,
                 String::from("urn:delegation:bench:child"),
                 status_entry("2", STATUS_ORCHESTRATOR),
-                String::from("2026-01-01T00:00:00Z"),
                 BACKEND.to_string(),
                 Duration::new(1200, 0),
                 files.clone(),
@@ -928,16 +923,13 @@ fn issuance_bench(out: &PathBuf, reps: usize, warmup: usize) -> Result<(), Strin
     let engineer = issuer(ENGINEER, &material, &chain)?;
     let orchestrator = issuer(ORCHESTRATOR, &material, &chain)?;
     let files: Vec<Permission> = (0..n_permissions()).map(|i| file_permission(i, Operation::ReadFile)).collect();
-    let ctx = vec![String::from("https://www.w3.org/ns/credentials/v2")];
     let mut csv = File::create(out.join("issuance.csv")).map_err(|e| e.to_string())?;
     writeln!(csv, "n,kind,rep,issue_us,randomization_us,accumulation_us,witness_generation_us,parent_binding_us,commitment_signing_us,accumulated_elements,credential_bytes").unwrap();
     for rep in 0..(warmup + reps) {
         let t = Instant::now();
         let root = engineer.issue_delegation_verifiable_credential(
-            ctx.clone(),
             format!("urn:delegation:bench:issuance-root-{rep}"),
             status_entry("1", STATUS_ENGINEER),
-            String::from("2026-01-01T00:00:00Z"),
             ORCHESTRATOR.to_string(),
             Duration::new(7200, 0),
             files.clone(),
@@ -948,10 +940,8 @@ fn issuance_bench(out: &PathBuf, reps: usize, warmup: usize) -> Result<(), Strin
         let root_bytes = serde_json::to_vec(&root).map_err(|e| e.to_string())?.len();
         let t = Instant::now();
         let child = orchestrator.issue_delegation_verifiable_credential(
-            ctx.clone(),
             format!("urn:delegation:bench:issuance-child-{rep}"),
             status_entry("2", STATUS_ORCHESTRATOR),
-            String::from("2026-01-01T00:00:00Z"),
             BACKEND.to_string(),
             Duration::new(1200, 0),
             files.clone(),
