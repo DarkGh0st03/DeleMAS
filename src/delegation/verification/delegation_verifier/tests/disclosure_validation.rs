@@ -388,18 +388,21 @@ fn presentation_transmits_only_disclosed_permissions_and_their_witnesses() -> Re
     assert!(accepts(&c, c.signed_vp.clone(), only_a.clone()));
     let credential = vc_json(&c);
     let payload = serde_json::to_string(&c.payload()).unwrap();
-    // Witnesses of every undisclosed permission (index >= 1), leaf and ancestor.
+    // Witnesses of every undisclosed permission, leaf (index >= 1) and ancestor.
     let subject = &credential["credentialSubject"];
     let mut hidden_witnesses: Vec<String> = subject["pw"].as_array().unwrap()[1..]
         .iter()
         .map(|w| w.as_str().unwrap().to_string())
         .collect();
+    // Ancestor evidence is in canonical order: the hidden pairs are those
+    // whose permission is not the disclosed one.
+    let disclosed_json = permission_json(&only_a[0]);
     for entry in subject["hierarchy"].as_array().unwrap() {
-        hidden_witnesses.extend(
-            entry["pw"].as_array().unwrap()[1..]
-                .iter()
-                .map(|w| w.as_str().unwrap().to_string()),
-        );
+        for (p, w) in entry["pp"].as_array().unwrap().iter().zip(entry["pw"].as_array().unwrap()) {
+            if *p != disclosed_json {
+                hidden_witnesses.push(w.as_str().unwrap().to_string());
+            }
+        }
     }
     assert_eq!(hidden_witnesses.len(), 8);
     for witness in &hidden_witnesses {

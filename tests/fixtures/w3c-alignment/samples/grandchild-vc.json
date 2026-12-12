@@ -9,8 +9,8 @@
   ],
   "id": "urn:delegation:sample:grandchild",
   "issuer": "did:ethr:0x7a69:0x00000000000000000000000000000000000000b1",
-  "validFrom": "2026-12-12T10:04:55.948456186Z",
-  "validUntil": "2026-12-12T11:04:55.917372024Z",
+  "validFrom": "2026-12-12T10:21:15.894813442Z",
+  "validUntil": "2026-12-12T11:21:15.866016910Z",
   "credentialStatus": {
     "type": "BitstringStatusListEntry",
     "statusPurpose": "revocation",
@@ -19,9 +19,9 @@
   },
   "credentialSubject": {
     "sub": "did:ethr:0x7a69:0x00000000000000000000000000000000000000c1",
-    "av": "JN7E2Y0k7O2GxVloBL2OQcZburkLWLD4gcT1S5gaI4g",
-    "issuedAtNs": "1797069895948456186",
-    "expiresAtNs": "1797073495917372024",
+    "av": "Hqdu5OtVie0XyZm8M9jHzCDH7wFATqJzsCzXX5oRy5U",
+    "issuedAtNs": "1797070875894813442",
+    "expiresAtNs": "1797074475866016910",
     "imv": 1,
     "per": [
       {
@@ -33,10 +33,10 @@
         "operation": "update_file"
       }
     ],
-    "mw": "WjOAX9aZTPpDVAuezdHzno2NoJHjhLZ1WN_j9_3Ldi4",
+    "mw": "pFsONdTyKsdp-g1jZoQ_Jl80LdySCKTemoTUY5LEgCo",
     "pw": [
-      "HfqNkiraveSlIJusp5zM8zI-Moeb4MSwi4XUDtFsQ5Q",
-      "P562UlS8Ksajbo7fK52CdaYEfJg4mQmPTToLOmPTIJY"
+      "GjvcCieHMfIUlJg6UFZ8yzvNQW-zdWv-5QTT06wznQo",
+      "8-NEWX4GL5mDUWO1LBVLgrlTbgpdPwo6zc1dcUd2lKM"
     ],
     "hierarchy": [
       {
@@ -49,16 +49,16 @@
           "statusListCredential": "https://status.example/lists/revocation-1"
         },
         "sub": "did:ethr:0x7a69:0x00000000000000000000000000000000000000a1",
-        "issuedAtNs": "1797069895917372024",
-        "expiresAtNs": "1797073495917372024",
+        "issuedAtNs": "1797070875866016910",
+        "expiresAtNs": "1797074475866016910",
         "imv": 1,
-        "av": "KBrf_KXJYKK8C1VzC7wAFJd9egaVCFht_AFvMlTheKw",
-        "mw": "y22cr5QWdKF7Sm_vORf_sJtQ2fH9F0g6OTKcVtTOVac",
+        "av": "lYqkP8V0fkZO6l_Wy0Qeac9I4678MwRhSK2_P9hVcgw",
+        "mw": "Z-f1yZRyIBw_GzQKT_EYFwciAUYniPuyW13CqFt6bQE",
         "pw": [
-          "zh1dQfvNaQvBbRHVSfj5hhq5VIQksomJ4oBU_QGg7yA",
-          "irOKQ7qVv1LPWjZH1_Vy8xRqIpBdnO1QuJnRnsEjKSE"
+          "5FX2LXx2G_qIwV5SUcxK8SPWcFsQqNFdKxLXN8VtHy0",
+          "VX3an8Tm3U0Zm88AsvgTkctbr2WDFGweakIA7eFHqRE"
         ],
-        "ias": "elbKmyhyaaNvoY7D9exM_gy7IzNvPrKfG_RLhlYFJYG0icXL_hzuvbS_39ObHvCLm8jzvHQ-HKaPH5s3nXPOAQ",
+        "ias": "oVsTvfLmRiectVZ3bHIJsbZWf2Z4o-GbKwJj6cY6UoOYe8n6M74VZkC8tqGUuhCSH7dkFqRoraACnUIK0pP9Dw",
         "pp": [
           {
             "resource": "gitea://gitea.local/thesis/iam-console/branches/feature%2Fw3c/directories/src",
@@ -80,16 +80,16 @@
           "statusListCredential": "https://status.example/lists/revocation-1"
         },
         "sub": "did:ethr:0x7a69:0x00000000000000000000000000000000000000b1",
-        "issuedAtNs": "1797069895931901459",
-        "expiresAtNs": "1797073495917372024",
+        "issuedAtNs": "1797070875879842347",
+        "expiresAtNs": "1797074475866016910",
         "imv": 1,
-        "av": "CUiz7HWJ_11nA5N1xiXXrv2Al5sUcLUfupDc_c3MKQ0",
-        "mw": "MUTTe5ejgMuTMFG5ltiDYuX_BWeknj0NGBl6hTXuQog",
+        "av": "c7F2TAHutZ65J9WdyO4-xVT8PJdpiH1cv7OIth0_NAY",
+        "mw": "8nnROiPaWPxZr8RINKNs3XLwc-K-LRCEFyBNgy4Ompc",
         "pw": [
-          "eOaQrqYAdoEpTxHSOxk5liv05hieNNiBKCHze0o--aM",
-          "PEkuN--pLpijXT7bpwhH9KK3UvCtcDmMkXD8FD_lRJA"
+          "fXIY0PUhpbVuLI31maARufYuKdLQ92J-OH5jGUfhwgw",
+          "tc8u7JG9ns6LPAbcBGbTyMPICQGbi-i8bXF6G5dCuBI"
         ],
-        "ias": "oc11gCKe4GMNwwEI_j_ihdrVH_KMx97Hoe7iIUYiPma-BHcI_vg2MwnVHc78brzTu7UjtFi1r_IY9MyHpCe-Ag",
+        "ias": "skjL51_SKZf5bbQSM_lJtO03IiOYQ9TSYDyA5QLqSf-vDZpeZoqTdZjx5dwbg1j9V7GMAQBZ6_7TvcKaEYuPAg",
         "pp": [
           {
             "resource": "gitea://gitea.local/thesis/iam-console/branches/feature%2Fw3c/files/src/server/store.js",
@@ -102,6 +102,6 @@
         ]
       }
     ],
-    "ias": "kUvIfyJ7p5A90Q6JYpdj3IwL3aQBe01ll4E7HBrNZeLOhCNV29N4cKHiQr3G0MK7T5fDfqbNbJa9YsOtZH3DAg"
+    "ias": "zVxvFM0oByP8GLqi2liP6FgQO9sfYBxynM2EVlGK8kGjGUgn5-2L6ySqde00a6pE_qRYScm0meeEFVGQYJNXDQ"
   }
 }

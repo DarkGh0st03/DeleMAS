@@ -23,7 +23,7 @@
 //! Ancestor-evidence deduplication: the baseline hierarchy repeats an ancestor
 //! permission (and its witness) once per child permission it covers. The
 //! deduplicated representation keeps each distinct permission-witness pair once
-//! (first occurrence). The tests below show that the repeated witnesses are
+//! (canonical order). The tests below show that the repeated witnesses are
 //! byte-identical copies, that the canonical cryptographic inputs of the
 //! distinct elements are unchanged, that the current verifier accepts the
 //! deduplicated baseline chain, and that the repeated (legacy) form is rejected.
@@ -66,44 +66,49 @@ fn to_profile(legacy: &Value) -> VerifiableCredential<DelegationCredential> {
     parsed
 }
 
-/// Keeps the first occurrence of every ancestor permission together with its
-/// witness. A repeated permission must carry a byte-identical witness: the
-/// witness of an element in an accumulator is unique, so a repetition is a
-/// copy, never different evidence.
+/// Keeps each distinct ancestor permission once, together with its witness,
+/// and emits the pairs in canonical order (the deduplicated representation).
+/// A repeated permission must carry a byte-identical witness: the witness of
+/// an element in an accumulator is unique, so a repetition is a copy, never
+/// different evidence.
 fn deduplicate_evidence(entry: &mut Value) {
     let pp = entry["pp"].as_array().unwrap().clone();
     let pw = entry["pw"].as_array().unwrap().clone();
     assert_eq!(pp.len(), pw.len());
-    let (mut kept_p, mut kept_w): (Vec<Value>, Vec<Value>) = (vec![], vec![]);
+    let mut kept: Vec<(Value, Value)> = vec![];
     for (p, w) in pp.into_iter().zip(pw) {
-        match kept_p.iter().position(|k| *k == p) {
-            Some(i) => assert_eq!(kept_w[i], w, "a repeated permission carries a different witness"),
-            None => {
-                kept_p.push(p);
-                kept_w.push(w);
-            }
+        match kept.iter().position(|(k, _)| *k == p) {
+            Some(i) => assert_eq!(kept[i].1, w, "a repeated permission carries a different witness"),
+            None => kept.push((p, w)),
         }
     }
-    entry["pp"] = json!(kept_p);
-    entry["pw"] = json!(kept_w);
+    kept.sort_by_key(|(p, _)| serde_json::from_value::<Permission>(p.clone()).unwrap().canonical_value());
+    entry["pp"] = json!(kept.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>());
+    entry["pw"] = json!(kept.iter().map(|(_, w)| w.clone()).collect::<Vec<_>>());
 }
 
-/// The baseline vectors, restricted to the first occurrence of every
-/// permission element (same rule as `deduplicate_evidence`).
-fn deduplicate_vectors(vectors: &Value) -> Value {
+/// The baseline vectors of every hierarchy entry, restricted to the distinct
+/// permission elements and ordered as the deduplicated evidence of `vc`.
+/// Every element (and its scalar) is taken from the baseline by identity, and
+/// the distinct baseline elements must be exactly the deduplicated ones.
+fn deduplicate_vectors(vectors: &Value, vc: &VerifiableCredential<DelegationCredential>) -> Value {
     let mut v = vectors.clone();
-    for entry in v["hierarchy"].as_array_mut().unwrap() {
+    for (entry, chain_entry) in v["hierarchy"].as_array_mut().unwrap().iter_mut().zip(vc.credential().hierarchy()) {
         let elements = entry["permission_elements"].as_array().unwrap().clone();
         let scalars = entry["permission_scalars"].as_array().unwrap().clone();
-        let (mut e, mut s): (Vec<Value>, Vec<Value>) = (vec![], vec![]);
-        for (x, y) in elements.into_iter().zip(scalars) {
-            if !e.contains(&x) {
-                e.push(x);
-                s.push(y);
-            }
-        }
-        entry["permission_elements"] = json!(e);
-        entry["permission_scalars"] = json!(s);
+        let expected: Vec<Value> = chain_entry
+            .permissions()
+            .iter()
+            .map(|p| json!(permission_element(&p.canonical_value())))
+            .collect();
+        let distinct: std::collections::BTreeSet<String> = elements.iter().map(|e| e.to_string()).collect();
+        assert_eq!(distinct, expected.iter().map(|e| e.to_string()).collect(), "distinct elements");
+        let ordered_scalars: Vec<Value> = expected
+            .iter()
+            .map(|e| scalars[elements.iter().position(|x| x == e).unwrap()].clone())
+            .collect();
+        entry["permission_elements"] = json!(expected);
+        entry["permission_scalars"] = json!(ordered_scalars);
     }
     v
 }
@@ -211,7 +216,7 @@ fn canonical_cryptographic_inputs_are_identical_to_the_baseline() {
         let vc = to_profile(&base["credentials"][name]);
         assert_eq!(
             chain_vectors(&vc),
-            deduplicate_vectors(&base["vectors"][name]),
+            deduplicate_vectors(&base["vectors"][name], &vc),
             "{name}: canonical cryptographic inputs differ from checkpoint 2304d923"
         );
     }
@@ -235,7 +240,7 @@ fn canonical_cryptographic_inputs_are_identical_to_the_baseline() {
         for field in ["credentialId", "credentialStatus", "sub", "imv", "av", "mw", "ias"] {
             assert_eq!(a[field], l[field], "{field}");
         }
-        // pp/pw: the distinct pairs of the baseline, first occurrence order.
+        // pp/pw: the distinct pairs of the baseline, canonical order.
         let mut expected = l.clone();
         deduplicate_evidence(&mut expected);
         assert_eq!(a["pp"], expected["pp"]);

@@ -43,6 +43,22 @@ fn backend_permissions() -> Vec<Permission> {
         file("src/server/auth.js", Operation::UpdateFile),
     ]
 }
+/// Evidence emission order: canonical order of the permission encoding.
+fn canon(mut v: Vec<Permission>) -> Vec<Permission> {
+    v.sort_by_key(|p| p.canonical_value());
+    v
+}
+/// Replaces an entry's evidence by `pairs`, emitted in canonical order (so a
+/// tampering probe reaches the check it targets, not the order check).
+fn set_pairs(entry: &mut Value, mut pairs: Vec<(Value, Value)>) {
+    pairs.sort_by_key(|(p, _)| serde_json::from_value::<Permission>(p.clone()).unwrap().canonical_value());
+    entry["pp"] = json!(pairs.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>());
+    entry["pw"] = json!(pairs.iter().map(|(_, w)| w.clone()).collect::<Vec<_>>());
+}
+fn pairs(entry: &Value) -> Vec<(Value, Value)> {
+    entry["pp"].as_array().unwrap().iter().cloned().zip(entry["pw"].as_array().unwrap().iter().cloned()).collect()
+}
+
 fn src_files(n: usize) -> Vec<Permission> {
     (0..n)
         .map(|i| file(&format!("src/module-{i}.ts"), Operation::ReadFile))
@@ -185,10 +201,13 @@ fn backend_child_carries_three_distinct_root_permissions() {
     let (_, _, root, child) = backend_chain(&w);
     let e = &child.credential().hierarchy()[0];
     let r = root_permissions();
-    assert_eq!(e.permissions(), &vec![r[0].clone(), r[2].clone(), r[3].clone()]);
+    assert_eq!(e.permissions(), &canon(vec![r[0].clone(), r[2].clone(), r[3].clone()]));
     // Each kept witness is the Root's own witness of that permission.
     let rw = root.credential().permission_witnesses();
-    assert_eq!(e.permission_witnesses(), &vec![rw[0].clone(), rw[2].clone(), rw[3].clone()]);
+    for (p, w) in e.permissions().iter().zip(e.permission_witnesses()) {
+        let i = r.iter().position(|x| x == p).unwrap();
+        assert_eq!(w, &rw[i]);
+    }
     // 5 child permissions, 3 ancestor pairs (previously 5 positional copies).
     assert_eq!(child.credential().permissions().len(), 5);
     assert_eq!(e.permission_witnesses().len(), 3);
@@ -227,8 +246,8 @@ fn exact_permissions_are_unchanged_by_deduplication() {
     let grant = vec![exact[2].clone(), exact[0].clone()];
     let child = w.issue(&mid, "x-child", 21, &leaf, grant.clone(), Some(root)).unwrap();
     let e = &child.credential().hierarchy()[0];
-    // Stored (Root) order, one pair per distinct exact permission.
-    assert_eq!(e.permissions(), &vec![exact[0].clone(), exact[2].clone()]);
+    // One pair per distinct exact permission, canonical order.
+    assert_eq!(e.permissions(), &canon(vec![exact[0].clone(), exact[2].clone()]));
     let (result, t) = w.verify(&leaf, &child, grant, None, untouched);
     result.unwrap();
     assert_eq!(t.membership_checks, (1 + 2) + (1 + 2));
@@ -279,10 +298,10 @@ fn multi_level_further_delegation_selects_evidence_leaf_to_root() {
     assert_eq!(h.len(), 2);
     let r = root_permissions();
     // Immediate parent (Backend): the two exact Backend permissions used.
-    assert_eq!(h[1].permissions(), &grant);
+    assert_eq!(h[1].permissions(), &canon(grant.clone()));
     // Root: only what justifies the Backend evidence ({src} for store.js read,
     // auth.js update), not users.js update any more.
-    assert_eq!(h[0].permissions(), &vec![r[0].clone(), r[3].clone()]);
+    assert_eq!(h[0].permissions(), &canon(vec![r[0].clone(), r[3].clone()]));
     let (result, t) = w.verify(&helper, &grandchild, grant.clone(), None, untouched);
     assert_eq!(result.unwrap().hierarchy_depth(), 2);
     assert_eq!(t.membership_checks, (1 + 2) + (1 + 2) + (1 + 2));
@@ -326,11 +345,11 @@ fn backend_disclosures_keep_only_relevant_evidence() {
     let r = root_permissions();
     let p = backend_permissions();
     let cases: Vec<(Vec<Permission>, Vec<Permission>)> = vec![
-        (p.clone(), vec![r[0].clone(), r[2].clone(), r[3].clone()]),
+        (p.clone(), canon(vec![r[0].clone(), r[2].clone(), r[3].clone()])),
         (vec![p[2].clone()], vec![r[0].clone()]),
         (p[..3].to_vec(), vec![r[0].clone()]),
         (vec![p[4].clone()], vec![r[3].clone()]),
-        (vec![p[1].clone(), p[4].clone()], vec![r[0].clone(), r[3].clone()]),
+        (vec![p[1].clone(), p[4].clone()], canon(vec![r[0].clone(), r[3].clone()])),
     ];
     for (disclose, expected) in cases {
         let vp = presented(&backend, &child, disclose.clone());
@@ -420,8 +439,9 @@ fn malformed_evidence_collections_are_rejected() {
     // with its witnesses (membership of what remains is still genuine).
     let e = rejected(
         w.verify(&backend, &child, all.clone(), None, |v| {
-            entry(v, 0)["pp"].as_array_mut().unwrap().truncate(1);
-            entry(v, 0)["pw"].as_array_mut().unwrap().truncate(1);
+            let src = serde_json::to_value(dir("src", Operation::ReadFile)).unwrap();
+            let kept: Vec<_> = pairs(entry(v, 0)).into_iter().filter(|(p, _)| *p == src).collect();
+            set_pairs(entry(v, 0), kept);
         }),
         "insufficient",
     );
@@ -433,12 +453,23 @@ fn malformed_evidence_collections_are_rejected() {
     let test_dir = serde_json::to_value(&r[1]).unwrap();
     let e = rejected(
         w.verify(&backend, &child, all.clone(), None, |v| {
-            entry(v, 0)["pp"].as_array_mut().unwrap().push(test_dir);
-            entry(v, 0)["pw"].as_array_mut().unwrap().push(json!(test_witness));
+            let mut all = pairs(entry(v, 0));
+            all.push((test_dir, json!(test_witness)));
+            set_pairs(entry(v, 0), all);
         }),
         "irrelevant",
     );
     assert!(e.contains("justifies nothing"), "{e}");
+
+    // Valid pairs in a non-canonical order: one encoding per evidence set.
+    let e = rejected(
+        w.verify(&backend, &child, all.clone(), None, |v| {
+            entry(v, 0)["pp"].as_array_mut().unwrap().reverse();
+            entry(v, 0)["pw"].as_array_mut().unwrap().reverse();
+        }),
+        "non-canonical order",
+    );
+    assert!(e.contains("canonical order"), "{e}");
 
     // Duplicate leaf disclosure.
     let e = rejected(
@@ -473,7 +504,12 @@ fn permission_witness_correspondence_is_enforced() {
     let broader = serde_json::to_value(dir("src/server", Operation::ReadFile)).unwrap();
     let e = rejected(
         w.verify(&backend, &child, all, None, |v| {
-            entry(v, 0)["pp"][0] = broader;
+            let src = serde_json::to_value(dir("src", Operation::ReadFile)).unwrap();
+            let replaced: Vec<_> = pairs(entry(v, 0))
+                .into_iter()
+                .map(|(p, w)| if p == src { (broader.clone(), w) } else { (p, w) })
+                .collect();
+            set_pairs(entry(v, 0), replaced);
         }),
         "broader unauthenticated ancestor permission",
     );

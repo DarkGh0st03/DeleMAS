@@ -27,14 +27,17 @@ use std::collections::HashSet;
 
 /// Selects, from an ancestor's evidence `available` (in its stored order), the
 /// evidence needed to cover `needed`, and returns the selected positions in
-/// ascending order (the stored order is preserved).
+/// the canonical order of the selected permissions (byte-wise order of
+/// `Permission::canonical_value`), which is the order in which the evidence
+/// is emitted.
 ///
 /// Deterministic rule:
 /// 1. first-covering: for each needed permission, take the first available
 ///    permission that covers it (the rule used before deduplication);
-/// 2. inclusion minimization: visit the selected positions from the last to
-///    the first and drop one if the remaining selection still covers every
-///    needed permission.
+/// 2. inclusion minimization: visit the selected positions (in stored order)
+///    from the last to the first and drop one if the remaining selection
+///    still covers every needed permission;
+/// 3. emission in canonical order.
 ///
 /// The result is duplicate-free, sufficient, relevant and inclusion-minimal
 /// (no proper subset covers `needed`: a selection from which no single element
@@ -76,7 +79,24 @@ pub fn select_covering_evidence(
             selected = without;
         }
     }
+    // Emission order: canonical order of the selected permissions, so that
+    // the evidence does not reveal the ancestor's own permission order.
+    selected.sort_by(|a, b| {
+        available[*a]
+            .canonical_value()
+            .cmp(&available[*b].canonical_value())
+    });
     Ok(selected)
+}
+
+/// Canonical order of ancestor evidence: strictly increasing byte-wise order
+/// of the canonical permission encoding (which also excludes duplicates).
+pub fn check_canonical_order(perms: &[Permission], what: &str) -> Result<(), String> {
+    let values: Vec<String> = perms.iter().map(|p| p.canonical_value()).collect();
+    if values.windows(2).any(|w| w[0] >= w[1]) {
+        return Err(format!("{what} is not in canonical order or contains a duplicate"));
+    }
+    Ok(())
 }
 
 /// Structural and semantic check of one ancestor level against the level
@@ -87,6 +107,7 @@ pub fn select_covering_evidence(
 /// redundant permission only discloses more of its own authority).
 pub fn check_adjacent_coverage(upper: &[Permission], lower: &[Permission]) -> Result<(), String> {
     check_collection(upper, "Ancestor evidence")?;
+    check_canonical_order(upper, "Ancestor evidence")?;
     if let Some(uncovered) = lower.iter().find(|q| !upper.iter().any(|r| r.covers(q))) {
         return Err(format!(
             "Delegation scope expands ancestor authority: {uncovered} is not covered"
@@ -145,6 +166,11 @@ mod tests {
     fn file(path: &str, op: Operation) -> Permission {
         Permission::new(format!("{B}/files/{path}"), op).unwrap()
     }
+    /// Positions in the canonical emission order of their permissions.
+    fn canon(available: &[Permission], mut positions: Vec<usize>) -> Vec<usize> {
+        positions.sort_by_key(|i| available[*i].canonical_value());
+        positions
+    }
 
     #[test]
     fn backend_example_keeps_three_distinct_root_permissions() {
@@ -162,10 +188,10 @@ mod tests {
             file("src/server/users.js", Operation::UpdateFile),
             file("src/server/auth.js", Operation::UpdateFile),
         ];
-        assert_eq!(select_covering_evidence(&root, &child).unwrap(), vec![0, 2, 3]);
+        assert_eq!(select_covering_evidence(&root, &child).unwrap(), canon(&root, vec![0, 2, 3]));
         assert_eq!(select_covering_evidence(&root, &child[..3]).unwrap(), vec![0]);
         assert_eq!(select_covering_evidence(&root, &child[4..]).unwrap(), vec![3]);
-        let kept: Vec<_> = [0, 2, 3].iter().map(|i| root[*i].clone()).collect();
+        let kept: Vec<_> = canon(&root, vec![0, 2, 3]).iter().map(|i| root[*i].clone()).collect();
         check_adjacent_coverage(&kept, &child).unwrap();
     }
 

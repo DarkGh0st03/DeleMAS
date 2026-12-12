@@ -1,5 +1,7 @@
 use crate::delegation::authorization::permission::Permission;
-use crate::delegation::credentials::delegation::ancestor_evidence::check_collection;
+use crate::delegation::credentials::delegation::ancestor_evidence::{
+    check_canonical_order, check_collection,
+};
 use crate::delegation::credentials::delegation::delegation_evidence_trait::DelegationEvidence;
 use crate::delegation::status::model::bitstring_status_list_entry::BitstringStatusListEntry;
 use serde::{Deserialize, Serialize};
@@ -79,15 +81,17 @@ impl DelegationChainEntry {
         Ok(entry)
     }
 
-    /// `pp` and `pw` have the same length, and `pp` is a non-empty,
-    /// duplicate-free list of at most 128 permissions.
+    /// `pp` and `pw` have the same length, and `pp` is a non-empty list of at
+    /// most 128 permissions in strictly increasing canonical order (hence
+    /// duplicate-free).
     pub fn check_shape(&self) -> Result<(), String> {
         if self.ancestor_permissions.len() != self.permission_witnesses.len() {
             return Err(String::from(
                 "Ancestor permissions and witnesses differ in length",
             ));
         }
-        check_collection(&self.ancestor_permissions, "Ancestor evidence")
+        check_collection(&self.ancestor_permissions, "Ancestor evidence")?;
+        check_canonical_order(&self.ancestor_permissions, "Ancestor evidence")
     }
 
     /// The ancestor permissions carried by this entry (`pp`).
@@ -95,14 +99,15 @@ impl DelegationChainEntry {
         &self.ancestor_permissions
     }
 
-    /// Keeps only the evidence at `positions` (ascending, as returned by
-    /// `select_covering_evidence`); permission-witness pairs stay together and
-    /// in their stored order.
+    /// Keeps only the evidence at `positions` (distinct, in the order returned
+    /// by `select_covering_evidence`); permission-witness pairs stay together.
     pub fn restrict_to(&mut self, positions: &[usize]) -> Result<(), String> {
-        if positions.windows(2).any(|w| w[0] >= w[1])
-            || positions.last().is_some_and(|p| *p >= self.ancestor_permissions.len())
-        {
-            return Err(String::from("Invalid ancestor evidence selection"));
+        let mut seen = vec![false; self.ancestor_permissions.len()];
+        for p in positions {
+            if *p >= seen.len() || seen[*p] {
+                return Err(String::from("Invalid ancestor evidence selection"));
+            }
+            seen[*p] = true;
         }
         self.ancestor_permissions = positions.iter().map(|p| self.ancestor_permissions[*p].clone()).collect();
         self.permission_witnesses = positions.iter().map(|p| self.permission_witnesses[*p].clone()).collect();
