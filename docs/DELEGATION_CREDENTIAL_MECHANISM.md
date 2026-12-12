@@ -76,22 +76,87 @@ changes the operation.
   paths verbatim and deriving the required permission of each request
   canonically.
 
-**Attenuation along a chain.**
+**Attenuation along a chain.** Number the credentials of a chain
+$c_0$ (Root) to $c_k$ (leaf). Each hierarchy entry $j < k$ carries
+**ancestor evidence**: a list $S_j$ of distinct permissions of $c_j$ (`pp`)
+with their membership witnesses in $c_j$ (`pw`, position by position *within
+the entry*). $S_k$ is the leaf's disclosed permission set. Adjacent levels
+are related by **semantic coverage**, not by position or cardinality:
+
+- *sufficiency*: $\forall q \in S_{j+1}\ \exists r \in S_j : r \sqsupseteq q$;
+- *relevance*: $\forall r \in S_j\ \exists q \in S_{j+1} : r \sqsupseteq q$.
+
+Coverage between levels is a semantic relation evaluated by the verifier on
+the presented lists; membership of each $r \in S_j$ in $c_j$ is a separate,
+cryptographic fact proven by its witness (§3, §4). Neither implies the
+other.
+
 - **At issuance**, every child permission must be covered by a permission of
-  the issuer's own credential. The implementation records the **first**
-  covering parent permission as the *ancestor permission* aligned with the
-  child permission (`pp`).
-- **At verification**, the lists are aligned pairwise from the leaf to the
-  root. Each ancestor permission must cover the corresponding permission one
-  level below, and each must be proven as a member of its credential
-  (§3, §4).
+  the issuer's own credential. The issuer selects the parent's evidence for
+  the child's permissions and then reselects the evidence of every older
+  ancestor, from the parent towards the Root (§5.1).
+- **At presentation**, the holder reselects the evidence of every ancestor for
+  the disclosed permissions, again from the leaf towards the Root (§5.2).
+- **At verification**, every $S_j$ must be well formed (non-empty, at most
+  128 permissions, strictly increasing canonical order, hence duplicate-free,
+  one witness per permission), satisfy sufficiency and relevance with respect
+  to $S_{j+1}$, and every $r \in S_j$ must be proven as a member of $c_j$
+  (§5.3). Each distinct permission–witness pair is verified once, against its
+  own ancestor accumulator.
+
+**Direction.** Authority propagates from the Root to the leaf (each issuer
+grants a subset of what it holds). The evidence is **selected in the opposite
+direction**, from the leaf to the Root: the permissions of level $j+1$ (the
+child's permissions at issuance, the disclosed permissions at presentation)
+determine $S_j$, which determines $S_{j-1}$, and so on.
+
+**Selection rule** (`ancestor_evidence::select_covering_evidence`). Given the
+available permissions of an ancestor (its own `per` at issuance, its stored
+evidence at presentation) and the permissions $N$ to justify:
+1. *narrowest cover*: for each $q \in N$, the available permission that
+   covers $q$ and is covered by every other available permission covering
+   $q$;
+2. *at presentation only, inclusion minimization*: visit the selected
+   permissions in canonical order from the last to the first and drop one if
+   the others still cover $N$;
+3. emit the result in canonical order (byte-wise order of
+   `Permission::canonical_value`).
+
+In this resource model two permissions that cover the same permission are
+comparable (equal resources, or directory scopes whose segments are prefixes
+of one another), so the narrowest cover is unique. It depends neither on the
+order of the ancestor's permissions nor on the other permissions in $N$, and
+it is never broader than the first covering permission used before. (Should
+covers ever be incomparable, the implementation takes the canonical-least of
+the minimal candidates, which keeps the rule deterministic and
+order-independent.)
+
+*Issuance* keeps the narrowest covers of all child permissions,
+deduplicated: the stored evidence is **duplicate-free**, **sufficient** and
+**relevant**, and each stored permission is the evidence that a disclosure
+of the child permission it covers most narrowly would need. *Presentation*
+also minimizes. The result is then **inclusion-minimal**: no proper subset
+covers $N$, because a selection from which no single element can be removed
+has no covering proper subset (coverage is monotone). With comparable
+covers, it is the set of maximal narrowest covers, the unique minimal, and
+minimum, covering subset of the narrowest covers. It is **not a minimum over
+all of the ancestor's permissions**: for [`src/a`, `src/b`, `src/c`, `src`]
+and files below the three subdirectories, the three subdirectories are
+presented, while `src` alone would suffice. Narrower scopes are preferred
+because they disclose less of the ancestor's authority.
+
+The verifier enforces sufficiency, relevance and canonical order, not
+inclusion-minimality: a holder that presents redundant but relevant evidence
+(for example its stored evidence unchanged) only discloses more and costs
+more verification.
 - **Requirements.** A required permission is accepted if it is **covered**
   by a disclosed leaf permission; it need not be literally disclosed. The
   PoC Gateway is stricter: it accepts coverage through a directory scope only
   for the Task read flow, and requires literal equality for every other
   operation.
-- **Consequence.** By transitivity, every accepted requirement is covered by
-  the aligned permission at every level of the chain, up to the Root.
+- **Consequence.** By sufficiency at every level and transitivity, every
+  accepted requirement is covered by some presented permission at every level
+  of the chain, up to the Root (§7.4).
 
 ## 3. Accumulated elements and the accumulator
 
@@ -171,7 +236,7 @@ DeleMAS profile of the W3C VCDM 2.0 ([`W3C_VCDM_PROFILE.md`](W3C_VCDM_PROFILE.md
 | `imv` | accumulator material version $v$ | issuer signature and metadata witness |
 | `per` | disclosed permissions | one witness each |
 | `mw` | metadata witness | (is the proof) |
-| `pw` | permission witnesses, aligned with `per` | (are the proofs) |
+| `pw` | permission witnesses, position by position with `per` | (are the proofs) |
 | `hierarchy` | ancestor entries, root first | each entry's own signature and witnesses |
 | `ias` | issuer signature over the commitment (§4.2) | (is the signature) |
 
@@ -191,11 +256,19 @@ other authenticated byte are identical (cross-version test
 A hierarchy entry describes one ancestor credential:
 - its issuer `ancestorIssuer`, `credentialId`, `credentialStatus`, `sub`,
   `issuedAtNs`, `expiresAtNs`, `imv`, `av`, `mw` and `ias`;
-- `pp`, the ancestor permissions aligned with the child's permissions (§2),
-  with their witnesses `pw`.
+- its ancestor evidence (§2): `pp`, the distinct permissions of that ancestor
+  needed to justify the level below, non-empty, at most 128, in strictly
+  increasing canonical order; and `pw`, their witnesses, position by position
+  within the entry. There are no indices across levels: the level below is
+  related to `pp` by coverage only, and the two lists may differ in length.
 
-Current issuance always writes `pp`. A verifier that meets an entry without
-`pp` checks that ancestor against the leaf's permission list instead.
+`pp` is mandatory. An entry without `pp`, with `pp` and `pw` of different
+lengths, with a repeated permission or with permissions out of canonical
+order is rejected when the credential or presentation is parsed (profile
+validation), before any cryptographic check. Earlier versions repeated an
+ancestor permission and its witness once per child permission it covered,
+and a verifier then fell back to the leaf's permissions for an entry without
+`pp`; neither form is accepted (no legacy fallback).
 
 `ias` is a mandatory field: a credential or hierarchy entry without it does
 not deserialize. There is no credential-format version field. A future
@@ -275,15 +348,25 @@ verifies each signature (§7.4).
    - otherwise $D$ of the parent's message, recomputed from the parent
      credential and its own hierarchy.
 7. Sign the commitment message (§4.2) with the issuer's DID Ed25519 key.
-8. Build the credential. For a derived credential, re-index the parent's
-   hierarchy to the child's permission order, and append the parent's
-   evidence, including its `ias` and the aligned `pp`.
+8. Build the credential. For a derived credential:
+   - select the parent's evidence for the child's permissions (§2, issuance
+     mode: narrowest covers, no minimization): the selected parent
+     permissions become the parent entry's `pp`, the parent's own witnesses
+     of them its `pw`;
+   - reselect the evidence of every older ancestor in the same way, from the
+     parent towards the Root, each for the evidence just selected one level
+     below;
+   - append the parent's entry with its `ias`.
+   No witness is recomputed: every kept witness is the one its ancestor
+   issued.
 
 ### 5.2 Presentation (selective disclosure)
 
-For itself and for every ancestor entry, the holder keeps only:
-- the disclosed permissions and their witnesses;
-- the aligned ancestor permissions with their witnesses.
+The holder keeps:
+- of its own credential, the disclosed permissions and their witnesses;
+- of every ancestor entry, the evidence reselected (§2, presentation mode:
+  narrowest covers, then inclusion minimization) from the immediate parent
+  towards the Root, starting from the disclosed permissions.
 
 Values, metadata witnesses and signatures are kept for every credential of
 the chain. The holder then signs a VP (EdDSA JWS) bound to the verifier's
@@ -307,16 +390,17 @@ audience and a fresh challenge: a `VerifiablePresentation` whose
    Recompute the parent digests.
 5. For each credential, from the leaf to the root:
    - its validity interval;
-   - at most 128 permissions checked against it;
+   - for the leaf, a non-empty, duplicate-free disclosed set of at most 128
+     permissions; for an ancestor, well-formed evidence (§4.1) that is
+     sufficient and relevant for the level below (§2);
    - the accumulator material of the exact version: identity active,
      material anchored on chain, no identity elements;
    - the issuer's current DID key, then strict Ed25519 verification of
      `ias`;
-   - the metadata witness, and the witnesses of the disclosed or aligned
-     permissions, against $V$;
+   - the metadata witness, and the witness of every disclosed permission
+     (leaf) or evidence permission (ancestor), each once, against $V$;
    - its status: signed Status List, current EVM anchor;
-   - the delegatee of each entry equals the issuer of the next;
-   - pairwise coverage of the aligned permission lists.
+   - the delegatee of each entry equals the issuer of the next.
 6. Require the root issuer to be a configured trust anchor.
 
 The signature is checked before any pairing, so forged values are rejected
@@ -524,11 +608,22 @@ accepted chain, every accepted requirement is covered by a permission that
 issuer actually issued at that position. Its issued validity interval
 contains the verification time, its issued status entry is the one checked,
 and the next issuer is its issued delegatee. This holds **even if every
-other issuer on the chain is malicious and they collude**: the aligned lists
-are checked pairwise for coverage, and every honest position's list is
-authenticated by evidence soundness. In particular, an honest trust anchor
-bounds every chain rooted at it. A malicious intermediate cannot delegate
-more than an honest ancestor gave it.
+other issuer on the chain is malicious and they collude**.
+
+*Argument.* Let $\rho$ be an accepted requirement. It is covered by a
+disclosed permission $q_k \in S_k$. Sufficiency, checked by the verifier at
+every adjacent pair, gives $q_{k-1} \in S_{k-1}$ with
+$q_{k-1} \sqsupseteq q_k$, then $q_{k-2} \in S_{k-2}$, and so on, down to
+$q_j \in S_j$. Every element of $S_j$ was checked against $c_j$'s value with
+its own witness, and $c_j$'s value carries its honest issuer's signature, so
+by evidence soundness $q_j$ is a permission that issuer accumulated in that
+issuance. Transitivity of coverage gives $q_j \sqsupseteq \rho$. The lists
+at malicious positions are arbitrary, but the argument only uses the
+existence of a covering element at each level; no positional correspondence
+and no equal cardinalities are needed. Relevance is not used: it constrains
+honest selection and disclosure, not soundness. In particular, an honest
+trust anchor bounds every chain rooted at it. A malicious intermediate cannot
+delegate more than an honest ancestor gave it.
 
 ### 7.5 Selective disclosure and cardinality hiding
 
@@ -543,7 +638,8 @@ state ($\alpha$, $r$, signing key) and receives no help from the holder.
   validity strings and status entries;
 - both valid for honest issuance;
 - for every presentation, the same disclosed leaf permissions in the same
-  relative order, and the same aligned ancestor permissions at every level.
+  relative order, and the same ancestor evidence sets at every level (their
+  order is canonical, hence determined by the sets).
 
 Their permission sets may otherwise differ, in content and in size. Then
 the joint distribution of all presentations is the same in both scenarios,
@@ -566,14 +662,38 @@ draws $r$ from ChaCha12 seeded by the operating system, so its guarantee is
 computational.
 
 **Leaf privacy is not chain privacy.**
-- The aligned ancestor permissions are **disclosed**. Because issuance
-  records the *first* covering parent permission, they can reveal a broader
-  ancestor scope than a request needs, for example a branch-wide directory
-  grant of the Root. They also reveal that no earlier parent permission
-  covers the child permission.
-- The number of disclosed permissions, the depth, every credential's
-  metadata (delegatee, identifier, validity, status entry) and the relative
-  order of disclosed permissions are visible.
+- The ancestor evidence is **disclosed**: for every ancestor, the distinct
+  permissions selected for the disclosure, and their number. They can reveal
+  a broader ancestor scope than a request needs, for example a directory
+  grant of the Root.
+- *Change with respect to the positional representation* (`pp` aligned with
+  the disclosed permissions, one entry per disclosed permission, chosen as
+  the first covering parent permission). A verifier no longer receives one
+  ancestor permission per disclosed permission (the multiplicities and the
+  assignment), nor any order other than the canonical one, so the ancestor's
+  own permission order is not revealed. Each disclosed ancestor permission
+  is the narrowest cover of some permission below, hence never broader than
+  the first cover the positional representation disclosed for it; a broader
+  one appears only when it is itself the narrowest cover of another disclosed
+  permission, and then replaces the narrower ones it covers.
+- *What the evidence depends on.* The presented evidence of every level is a
+  function of the disclosed permissions and of the ancestors' permission
+  sets only: not of their order, and not of the undisclosed permissions of
+  the leaf or of intermediate credentials (narrowest covers are chosen per
+  permission, and minimization acts on the disclosed side only). Issuance
+  keeps the narrowest covers *without* minimization precisely for this
+  reason: minimizing at issuance would let an undisclosed sibling permission
+  decide which ancestor permission a later, narrower disclosure reveals.
+  Tests: `selection_properties_hold_on_random_trees`,
+  `presented_evidence_does_not_depend_on_undisclosed_siblings`,
+  `overlapping_covers_depend_only_on_what_is_disclosed`.
+- With the honest selection, the number of evidence permissions per level is
+  at most the number of permissions one level below (by inclusion
+  minimality, each kept permission is the only kept cover of some permission
+  below); the number of distinct values was already visible before.
+- The narrowest-cover rule is a property of the selection, not of the
+  credential: a holder may disclose broader evidence than necessary, never
+  evidence outside its ancestors' credentials.
 
 **Not covered.**
 - The holder can compute $rP_v$ (§7.2) and can reveal its credential.
@@ -590,7 +710,9 @@ computational.
 
 **Regressions.** Zero test, single-permission guessing, union of two
 presentations, ancestor completeness, and presentation size and shape for
-5–50 permissions over one to three hops.
+5–50 permissions over one to three hops; ancestor evidence selection,
+ordering, overlap and malformed collections
+(`ancestor_evidence_dedup.rs`, `ancestor_evidence.rs`).
 
 ### 7.6 Compromise of issuer secrets
 
@@ -720,11 +842,12 @@ keys.
 | Randomized accumulator, witnesses | `src/delegation/accumulator/accumulator_manager.rs`, `accumulator_verifier.rs` |
 | Commitment, signature, parent digest, strict parsing | `src/delegation/credentials/delegation/issuer_commitment.rs` |
 | Credential and hierarchy entry | `src/delegation/credentials/delegation/delegation_credential.rs`, `delegation_chain_entry.rs` |
+| Ancestor evidence selection and checks | `src/delegation/credentials/delegation/ancestor_evidence.rs` |
 | Issuance | `src/delegation/issuance/delegation_issuer.rs` |
 | Verification, depth policy | `src/delegation/verification/delegation_verifier.rs`, `depth_policy.rs` |
 | Verification-scoped key reuse | `src/delegation/trust/material/verification_scoped_keys.rs` |
 | Status | `src/delegation/status/resolver/evm_anchored_status_list_resolver.rs` |
-| Security regressions | `src/delegation/verification/delegation_verifier/tests/issuer_commitment_security.rs`, `disclosure_validation.rs` |
+| Security regressions | `src/delegation/verification/delegation_verifier/tests/issuer_commitment_security.rs`, `disclosure_validation.rs`, `ancestor_evidence_dedup.rs`, `w3c_alignment.rs` |
 | Gateway native binding | `services/delemas-core-node` |
 | Issuing adapter and wallets | `services/delemas-adapter` |
 | Gateway challenge and records | `poc/apps/gateway/src/prepare.ts`, `execute.ts` |

@@ -133,9 +133,9 @@ All terms are `@protected`; ordered collections use `@list`.
 
 <a id="per"></a>**per** — ordered list of permissions of the credential (disclosed ones in a presentation).
 
-<a id="pw"></a>**pw** — ordered list of permission witnesses, position-aligned with `per` (or `pp`).
+<a id="pw"></a>**pw** — ordered list of permission witnesses: in a credential subject, position by position with `per`; in a hierarchy entry, position by position with that entry's `pp`.
 
-<a id="pp"></a>**pp** — ordered list of an ancestor's permissions aligned with the child's permissions.
+<a id="pp"></a>**pp** — an ancestor's evidence: the distinct permissions of that ancestor credential needed to justify the level below, by coverage (sufficient and relevant), in strictly increasing canonical order. Its length is independent of the level below; there are no cross-level indices.
 
 <a id="resource"></a>**resource** — protected resource URI of a permission.
 
@@ -188,3 +188,13 @@ Pre-alignment credentials and presentations (type `["DelegationCredential"]`,
 silent migration. Running sessions must be finished or stopped before an
 upgrade. Persisted owner records (journals, receipts, audit trails) carry no
 credential bodies and stay readable.
+
+The deduplicated ancestor evidence (branch
+`feature/ancestor-evidence-deduplication`) changes the content of `pp` and
+`pw` in hierarchy entries, not their terms or IRIs: credentials of the
+W3C-aligned checkpoint that repeat an ancestor permission, or list it out of
+canonical order, are rejected, and `pp` is mandatory. The DeleMAS context is
+unchanged (same document and SHA-256): `pp` and `pw` remain ordered lists,
+whose order is now canonical. Because the v1 context has not been published,
+no new context version is introduced; once published, a change of term
+semantics would require a new version.

@@ -9,8 +9,8 @@
   ],
   "id": "urn:delegation:sample:grandchild",
   "issuer": "did:ethr:0x7a69:0x00000000000000000000000000000000000000b1",
-  "validFrom": "2026-12-12T10:21:15.894813442Z",
-  "validUntil": "2026-12-12T11:21:15.866016910Z",
+  "validFrom": "2026-12-12T10:30:17.514999573Z",
+  "validUntil": "2026-12-12T11:30:17.485545857Z",
   "credentialStatus": {
     "type": "BitstringStatusListEntry",
     "statusPurpose": "revocation",
@@ -19,9 +19,9 @@
   },
   "credentialSubject": {
     "sub": "did:ethr:0x7a69:0x00000000000000000000000000000000000000c1",
-    "av": "Hqdu5OtVie0XyZm8M9jHzCDH7wFATqJzsCzXX5oRy5U",
-    "issuedAtNs": "1797070875894813442",
-    "expiresAtNs": "1797074475866016910",
+    "av": "QOlLwXMq4MpyLd8Hah9mBdemakgtbK8E8RPJxxHx_YM",
+    "issuedAtNs": "1797071417514999573",
+    "expiresAtNs": "1797075017485545857",
     "imv": 1,
     "per": [
       {
@@ -33,10 +33,10 @@
         "operation": "update_file"
       }
     ],
-    "mw": "pFsONdTyKsdp-g1jZoQ_Jl80LdySCKTemoTUY5LEgCo",
+    "mw": "UCEGh1FhHeHzJmY8_kUY5cp-uZcPIh5r1NN3R_BvSys",
     "pw": [
-      "GjvcCieHMfIUlJg6UFZ8yzvNQW-zdWv-5QTT06wznQo",
-      "8-NEWX4GL5mDUWO1LBVLgrlTbgpdPwo6zc1dcUd2lKM"
+      "nVE8Vf-044V4pUjQ7ylBfign5SgGT7zq-xvfSQLBOS0",
+      "GzK1lCwPcirqdTODBqdUPwHfdd9TbjLDZ-bbaoLm8Jc"
     ],
     "hierarchy": [
       {
@@ -49,16 +49,16 @@
           "statusListCredential": "https://status.example/lists/revocation-1"
         },
         "sub": "did:ethr:0x7a69:0x00000000000000000000000000000000000000a1",
-        "issuedAtNs": "1797070875866016910",
-        "expiresAtNs": "1797074475866016910",
+        "issuedAtNs": "1797071417485545857",
+        "expiresAtNs": "1797075017485545857",
         "imv": 1,
-        "av": "lYqkP8V0fkZO6l_Wy0Qeac9I4678MwRhSK2_P9hVcgw",
-        "mw": "Z-f1yZRyIBw_GzQKT_EYFwciAUYniPuyW13CqFt6bQE",
+        "av": "l8JtxQwj-LKcrRDZiwn-8C_KXkjnfaCpmqYb7X07t5E",
+        "mw": "HwU1aJ838HAnRW-yJ4gkgS6efUWYBqjlYOMwCpCXkiA",
         "pw": [
-          "5FX2LXx2G_qIwV5SUcxK8SPWcFsQqNFdKxLXN8VtHy0",
-          "VX3an8Tm3U0Zm88AsvgTkctbr2WDFGweakIA7eFHqRE"
+          "Tid3-7SExLNWA8QCWIkXoz3RJRCALbQQyPIZ2ySwyAc",
+          "Jp7jpAzNEHBFqJYgx0f_ZbHSmSWDI7ZR83U1RnLyh5g"
         ],
-        "ias": "oVsTvfLmRiectVZ3bHIJsbZWf2Z4o-GbKwJj6cY6UoOYe8n6M74VZkC8tqGUuhCSH7dkFqRoraACnUIK0pP9Dw",
+        "ias": "AiMqoKRvbocFWBsOLK581oo1ZBQlIhN0sAcWv6J4eSsG4VxNNMWKut7ySUor-LyxXqdeUFbKm89zE2pdA8pWBg",
         "pp": [
           {
             "resource": "gitea://gitea.local/thesis/iam-console/branches/feature%2Fw3c/directories/src",
@@ -80,16 +80,16 @@
           "statusListCredential": "https://status.example/lists/revocation-1"
         },
         "sub": "did:ethr:0x7a69:0x00000000000000000000000000000000000000b1",
-        "issuedAtNs": "1797070875879842347",
-        "expiresAtNs": "1797074475866016910",
+        "issuedAtNs": "1797071417499903956",
+        "expiresAtNs": "1797075017485545857",
         "imv": 1,
-        "av": "c7F2TAHutZ65J9WdyO4-xVT8PJdpiH1cv7OIth0_NAY",
-        "mw": "8nnROiPaWPxZr8RINKNs3XLwc-K-LRCEFyBNgy4Ompc",
+        "av": "dUwthN_fXBu-waamDo31ieYOXCIkgrGb5duSl3hAkxo",
+        "mw": "bkU9PXgwCw5X1kRc2tY_9fIFm3w9yOTy3pnTDC8kAY8",
         "pw": [
-          "fXIY0PUhpbVuLI31maARufYuKdLQ92J-OH5jGUfhwgw",
-          "tc8u7JG9ns6LPAbcBGbTyMPICQGbi-i8bXF6G5dCuBI"
+          "zZH_F5pTAd_35JAwzRWnbA8AUkrF5n1mgEV7BK5FQSw",
+          "icpRvg1h8R1AUc1SIP6P72wvmJ5KXmxw0FFBqvsDBpg"
         ],
-        "ias": "skjL51_SKZf5bbQSM_lJtO03IiOYQ9TSYDyA5QLqSf-vDZpeZoqTdZjx5dwbg1j9V7GMAQBZ6_7TvcKaEYuPAg",
+        "ias": "uDf6gSBAjnEfchrbro-hh5tAH1kf8NFVPHKVTXhTz9XpMMSEOaA7InhTOgn-2_BP9WA3_mGAqeVTOEqxOrkzAw",
         "pp": [
           {
             "resource": "gitea://gitea.local/thesis/iam-console/branches/feature%2Fw3c/files/src/server/store.js",
@@ -102,6 +102,6 @@
         ]
       }
     ],
-    "ias": "zVxvFM0oByP8GLqi2liP6FgQO9sfYBxynM2EVlGK8kGjGUgn5-2L6ySqde00a6pE_qRYScm0meeEFVGQYJNXDQ"
+    "ias": "QlpzXI3WjJYV1cz9z1eOKmW6q8vxz6ndz6sOO2wy9EXrHmDJRgacJKqRp2HPUBPwjBgdxQRs57S3UebtBYB5BA"
   }
 }

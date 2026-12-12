@@ -254,31 +254,37 @@ fn exact_permissions_are_unchanged_by_deduplication() {
 }
 
 #[test]
-fn overlapping_covering_permissions_select_the_broad_one() {
+fn overlapping_covers_depend_only_on_what_is_disclosed() {
     let w = World::new();
     let mid = w.party("mid");
     let leaf = w.party("leaf");
+    let server = dir("src/server", Operation::ReadFile);
+    let src = dir("src", Operation::ReadFile);
     let root = w
-        .issue(
-            &w.root,
-            "o-root",
-            30,
-            &mid,
-            vec![dir("src/server", Operation::ReadFile), dir("src", Operation::ReadFile)],
-            None,
-        )
+        .issue(&w.root, "o-root", 30, &mid, vec![server.clone(), src.clone()], None)
         .unwrap();
     let grant = vec![
         file("src/server/users.js", Operation::ReadFile),
         file("src/client/app.js", Operation::ReadFile),
     ];
     let child = w.issue(&mid, "o-child", 31, &leaf, grant.clone(), Some(root)).unwrap();
-    // First-covering would keep {src/server, src}; `src` alone covers both.
+    // The credential keeps the narrowest cover of each child permission.
     assert_eq!(
         child.credential().hierarchy()[0].permissions(),
-        &vec![dir("src", Operation::ReadFile)]
+        &canon(vec![server.clone(), src.clone()])
     );
-    w.verify(&leaf, &child, grant, None, untouched).0.unwrap();
+    // Presenting both: `src` alone covers both (inclusion minimization).
+    let vp = presented(&leaf, &child, grant.clone());
+    assert_eq!(vp.presented_credential().unwrap().credential().hierarchy()[0].permissions(), &vec![src.clone()]);
+    let (result, t) = w.verify(&leaf, &child, grant.clone(), None, untouched);
+    result.unwrap();
+    assert_eq!(t.membership_checks, (1 + 2) + (1 + 1));
+    // Presenting users.js alone: its narrowest cover `src/server`, whatever
+    // the undisclosed sibling needed (no dependence on undisclosed data).
+    let one = vec![grant[0].clone()];
+    let vp = presented(&leaf, &child, one.clone());
+    assert_eq!(vp.presented_credential().unwrap().credential().hierarchy()[0].permissions(), &vec![server.clone()]);
+    w.verify(&leaf, &child, one, None, untouched).0.unwrap();
 }
 
 #[test]
@@ -548,4 +554,62 @@ fn larger_workload_keeps_one_pair_per_distinct_ancestor_permission() {
     let (result, t) = w.verify(&leaf, &child, grant, None, untouched);
     result.unwrap();
     assert_eq!(t.membership_checks, (1 + 70) + (1 + 11));
+}
+
+/// Two levels: the presented evidence of every ancestor is the same whatever
+/// undisclosed permissions the intermediate credentials hold.
+#[test]
+fn presented_evidence_does_not_depend_on_undisclosed_siblings() {
+    let w = World::new();
+    let mid = w.party("mid");
+    let helper = w.party("helper");
+    let leaf = w.party("leaf");
+    let root = w
+        .issue(
+            &w.root,
+            "s-root",
+            50,
+            &mid,
+            vec![dir("src/server", Operation::ReadFile), dir("src", Operation::ReadFile), dir("test", Operation::ReadFile)],
+            None,
+        )
+        .unwrap();
+    let users = file("src/server/users.js", Operation::ReadFile);
+    let siblings: Vec<Vec<Permission>> = vec![
+        vec![],
+        vec![file("src/client/app.js", Operation::ReadFile)],
+        vec![file("src/client/app.js", Operation::ReadFile), file("test/a.test.js", Operation::ReadFile)],
+    ];
+    let mut seen: Option<Value> = None;
+    for (n, extra) in siblings.into_iter().enumerate() {
+        let mut child_grant = vec![users.clone()];
+        child_grant.extend(extra.clone());
+        let child = w
+            .issue(&mid, &format!("s-child-{n}"), 51 + 2 * n as u64, &helper, child_grant, Some(root.clone()))
+            .unwrap();
+        let mut leaf_grant = vec![users.clone()];
+        leaf_grant.extend(extra);
+        let grandchild = w
+            .issue(&helper, &format!("s-leaf-{n}"), 52 + 2 * n as u64, &leaf, leaf_grant, Some(child))
+            .unwrap();
+        let vp = presented(&leaf, &grandchild, vec![users.clone()]);
+        let pp: Value = vp
+            .presented_credential()
+            .unwrap()
+            .credential()
+            .hierarchy()
+            .iter()
+            .map(|e| serde_json::to_value(e.permissions()).unwrap())
+            .collect();
+        w.verify(&leaf, &grandchild, vec![users.clone()], None, untouched).0.unwrap();
+        match &seen {
+            None => seen = Some(pp),
+            Some(first) => assert_eq!(first, &pp, "siblings {n} changed the presented evidence"),
+        }
+    }
+    // Root: src/server (narrowest); intermediate: users.js.
+    assert_eq!(
+        seen.unwrap(),
+        json!([[serde_json::to_value(dir("src/server", Operation::ReadFile)).unwrap()], [serde_json::to_value(&users).unwrap()]])
+    );
 }

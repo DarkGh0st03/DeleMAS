@@ -5,7 +5,7 @@ use crate::delegation::accumulator::accumulator_utils::{
 };
 use crate::delegation::authorization::permission::Permission;
 use crate::delegation::credentials::delegation::ancestor_evidence::{
-    prune_hierarchy, select_covering_evidence,
+    prune_hierarchy, select_covering_evidence, Selection,
 };
 use crate::delegation::credentials::delegation::delegation_chain_entry::DelegationChainEntry;
 use crate::delegation::credentials::delegation::delegation_credential::DelegationCredential;
@@ -339,13 +339,14 @@ impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
                     ));
                 }
 
-                // Ancestor evidence is selected leaf -> root: the child's
-                // permissions select the parent's covering permissions (with
-                // their witnesses), and those select the evidence kept for each
-                // older ancestor. Coverage, not position, relates the levels.
+                // Ancestor evidence is selected leaf -> root: each child
+                // permission selects its narrowest covering parent permission
+                // (with the parent's witness), and those select the evidence
+                // kept for each older ancestor. Coverage, not position,
+                // relates the levels.
                 let t_selection = Instant::now();
                 let selected_parent_indices =
-                    select_covering_evidence(&issuer_permissions, &permissions).map_err(|e| {
+                    select_covering_evidence(&issuer_permissions, &permissions, Selection::Issuance).map_err(|e| {
                         format!(
                             "Permission cannot be granted since it was not included in the previous Delegation Credential [{e}]"
                         )
@@ -358,7 +359,7 @@ impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
                     .iter()
                     .map(|index| issuer_permission_witnesses[*index].clone())
                     .collect();
-                prune_hierarchy(&mut issuer_hierarchy, &parent_permissions)?;
+                prune_hierarchy(&mut issuer_hierarchy, &parent_permissions, Selection::Issuance)?;
                 if let Some(mut timings) = self.last_issuance_timings.get() {
                     timings.ancestor_selection_ns = t_selection.elapsed().as_nanos();
                     self.last_issuance_timings.set(Some(timings));

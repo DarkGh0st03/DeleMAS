@@ -33,7 +33,7 @@ use crate::delegation::accumulator::accumulator_public_data::AccumulatorPublicDa
 use crate::delegation::accumulator::accumulator_utils::{
     metadata_element, permission_element, AccumulatorUtils,
 };
-use crate::delegation::credentials::delegation::ancestor_evidence::select_covering_evidence;
+use crate::delegation::credentials::delegation::ancestor_evidence::{select_covering_evidence, Selection};
 use crate::delegation::credentials::delegation::delegation_evidence_trait::DelegationEvidence;
 use crate::delegation::credentials::delegation::issuer_commitment::{
     evidence_commitment, parent_digest, ParentDigest,
@@ -255,7 +255,7 @@ fn canonical_cryptographic_inputs_are_identical_to_the_baseline() {
     // The deduplicated evidence is exactly what the current selection rule
     // keeps for the same permissions.
     let root = to_profile(&base["credentials"]["root"]);
-    let selected = select_covering_evidence(root.credential().permissions(), child.credential().permissions()).unwrap();
+    let selected = select_covering_evidence(root.credential().permissions(), child.credential().permissions(), Selection::Issuance).unwrap();
     let expected: Vec<Permission> = selected.iter().map(|i| root.credential().permissions()[*i].clone()).collect();
     assert_eq!(child.credential().hierarchy()[0].permissions(), &expected);
 }

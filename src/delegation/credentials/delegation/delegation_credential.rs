@@ -1,5 +1,5 @@
 use crate::delegation::authorization::permission::Permission;
-use crate::delegation::credentials::delegation::ancestor_evidence::prune_hierarchy;
+use crate::delegation::credentials::delegation::ancestor_evidence::{prune_hierarchy, Selection};
 use crate::delegation::credentials::delegation::delegation_chain_entry::DelegationChainEntry;
 use crate::delegation::credentials::delegation::delegation_evidence_trait::DelegationEvidence;
 use crate::delegation::credentials::generic::credential_trait::Credential;
@@ -242,10 +242,10 @@ impl Credential for DelegationCredential {
         }
 
         // Keep, for every ancestor, only the evidence needed by the disclosed
-        // permissions, selected leaf -> root. An empty disclosure is left to
+        // permissions, selected leaf -> root and inclusion-minimized. An empty disclosure is left to
         // `is_empty`, which rejects it.
         if !self.permissions.is_empty() {
-            prune_hierarchy(&mut self.hierarchy, &self.permissions)?;
+            prune_hierarchy(&mut self.hierarchy, &self.permissions, Selection::Presentation)?;
         }
 
         Ok(removable_indices)
