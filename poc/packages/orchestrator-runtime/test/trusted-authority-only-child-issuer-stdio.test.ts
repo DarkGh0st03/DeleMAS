@@ -12,6 +12,7 @@ import {DurableAuthorityOnlyChildJournal}
  from "../src/trusted-authority-only-child-journal.ts";
 import {TrustedAuthorityOnlyChildIssuer}
  from "../src/trusted-authority-only-child-issuer.ts";
+import {issuedValidity} from "./fixtures/credential-validity.ts";
 
 const uri="gitea://gitea.local/thesis/sample-app/"+
  "branches/feature%2Fsample-change/files/apps/backend/src/users/user.ts";
@@ -26,7 +27,7 @@ const status={
 
 function fixture(transport:"stdio"|"in-process"|"native-stdio"="stdio",
  badChild=false,extra?:{role:string;did:string;permission:{resource:string;operation:"read_file"|"update_file"}}){
- const now=Date.now(),start=new Date(now).toISOString();
+ const now=Date.now();
  const permitted=extra?.permission??permission;
  const root={
    session_id:"r381-native-session",
@@ -68,7 +69,7 @@ function fixture(transport:"stdio"|"in-process"|"native-stdio"="stdio",
  const signer={
    kind:"rust-native" as const,
    async issueChild(input:{
-     credential_id:string;valid_from:string;credential_status:typeof status;
+     credential_id:string;validity_seconds:number;credential_status:typeof status;
      permissions:readonly typeof permission[];
    }){
      issues++;
@@ -76,7 +77,7 @@ function fixture(transport:"stdio"|"in-process"|"native-stdio"="stdio",
      assert.equal(input.credential_id,childId);
      return {
        id:badChild?"urn:unexpected:child":input.credential_id,
-       validFrom:input.valid_from,
+       ...issuedValidity(now,input.validity_seconds),
        credentialStatus:input.credential_status,
        credentialSubject:{
          sub:row.agent_did,per:input.permissions
@@ -96,7 +97,7 @@ function fixture(transport:"stdio"|"in-process"|"native-stdio"="stdio",
    privateMcpTransport:transport,nowMs:()=>now
  });
  const parameters={
-   credential_id:childId,valid_from:start,
+   credential_id:childId,
    validity_seconds:60,credential_status:status
  };
  return {coordinator,issuer,parameters,root,row,

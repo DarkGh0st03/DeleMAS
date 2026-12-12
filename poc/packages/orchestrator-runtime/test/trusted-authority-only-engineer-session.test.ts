@@ -1,3 +1,4 @@
+import {issuedValidity} from "./fixtures/credential-validity.ts";
 import {SAMPLE_TEST_SOURCES} from "../../plan-contracts/test/fixtures/test-sources.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -83,7 +84,7 @@ function snapshot():TrustedPlanningSnapshot{
   directories:["","apps","apps/backend"],files:["apps/backend/user.ts"]};
 }
 function params(id:string,index:string,ttl=1800):RootParameters{
- return {credential_id:id,valid_from:now,validity_seconds:ttl,
+ return {credential_id:id,validity_seconds:ttl,
   credential_status:{
    type:"BitstringStatusListEntry",statusPurpose:"revocation",
    statusListCredential:"https://status.example/revocation",
@@ -107,6 +108,8 @@ class Issuer implements EngineerCredentialPort{
  readonly calls:Array<{event:string;id?:string;permissions?:readonly DelegatedPermission[]}>;
  failRevoke=false;
  failOperational=false;
+ /** Test hook: replace the validUntil rendered for the operational Root. */
+ operationalValidUntil?:string;
  constructor(log:Array<{event:string;id?:string;permissions?:readonly DelegatedPermission[]}>){
   this.calls=log;
  }
@@ -117,7 +120,10 @@ class Issuer implements EngineerCredentialPort{
    permissions:structuredClone(input.permissions)});
   if(this.failOperational&&input.credential_id===operational.credential_id)
    throw Error("Rust issuer refused operational root");
-  return {id:input.credential_id,
+  const validity=issuedValidity(nowMs,input.validity_seconds);
+  if(this.operationalValidUntil!==undefined&&input.credential_id===operational.credential_id)
+   validity.validUntil=this.operationalValidUntil;
+  return {id:input.credential_id,...validity,
    credentialSubject:{per:structuredClone(input.permissions)}} as
    unknown as IssuedDelegationCredential;
  }
@@ -820,7 +826,7 @@ function nativeChildPort(calls:ExactTrustedChildIssuance[],
   calls.push(structuredClone(request));
   if(override)return override(request) as never;
   return {id:request.credential_id,issuer:"did:example:orchestrator",
-   validFrom:request.valid_from,credentialStatus:request.credential_status,
+   ...issuedValidity(nowMs,request.validity_seconds),credentialStatus:request.credential_status,
    credentialSubject:{sub:"did:example:"+request.delegatee,
     per:structuredClone(request.permissions)}} as never;
  }};
@@ -910,7 +916,7 @@ test("uncertain native issuance never retries after response mismatch or reconst
   const calls:ExactTrustedChildIssuance[]=[];
   const failPort=nativeChildPort(calls,request=>({
    id:request.credential_id,issuer:"did:example:orchestrator",
-   validFrom:request.valid_from,credentialStatus:request.credential_status,
+   ...issuedValidity(nowMs,request.validity_seconds),credentialStatus:request.credential_status,
    credentialSubject:{sub:"did:example:frontend",per:request.permissions}
   }));
   const child=new TrustedAuthorityOnlyChildIssuer({
@@ -2331,3 +2337,79 @@ for(const mode of ['pass','no-stage','foreign-root','child-depth','opa-denied','
   });
  });
 }
+
+test("VCDM validity: an issued Root that outlives the signed approval is revoked and denied",async()=>{
+ await fixture(async({issuer,session,log})=>{
+  await session.startPlanning(preliminary);
+  // Receipt expires at 09:00:00Z; the credential's own validUntil is 1 ns later.
+  issuer.operationalValidUntil="2026-11-05T09:00:00.000000001Z";
+  await assert.rejects(session.approveAndIssueOperationalRoot(operational),
+   /would outlive approved authority/);
+  assert.deepEqual(log.slice(-2),[
+   {event:"issue",id:operational.credential_id,permissions:log.at(-2)!.permissions},
+   {event:"revoke",id:operational.credential_id}]);
+  assert.throws(()=>session.assertLiveOperationalRoot(),/operational root is not active/);
+ });
+});
+test("VCDM validity: the owner deadline is never later than request time plus lifetime",async()=>{
+ for(const [validUntil,expected] of [
+  // Credential ends later than the owner deadline: the deadline is kept.
+  ["2026-11-05T08:00:00.000000000Z","2026-11-05T07:40:00.000Z"],
+  // Credential ends earlier (sub-millisecond): floored, never later.
+  ["2026-11-05T07:20:00.000999999Z","2026-11-05T07:20:00.000Z"]
+ ] as const){
+  await fixture(async({issuer,session})=>{
+   await session.startPlanning(preliminary);
+   issuer.operationalValidUntil=validUntil;
+   await session.approveAndIssueOperationalRoot(operational);
+   assert.equal(session.assertLiveOperationalRoot().root_expires_at,expected);
+  });
+ }
+});
+test("VCDM validity: a Root without canonical validity or with a caller valid_from is refused",async()=>{
+ await fixture(async({issuer,session})=>{
+  await session.startPlanning(preliminary);
+  issuer.operationalValidUntil="2026-11-05T07:40:00Z"; // not canonical
+  await assert.rejects(session.approveAndIssueOperationalRoot(operational));
+ });
+ await fixture(async({session,log})=>{
+  await assert.rejects(session.startPlanning({...preliminary,valid_from:"2026-11-05T07:10:00Z"} as never),
+   /invalid or stale Engineer root request/);
+  assert.deepEqual(log,[]);
+ });
+});
+test("VCDM validity: a signed Child that outlives the Root or lacks canonical validity is refused",async()=>{
+ const cases:Array<[string,(request:ExactTrustedChildIssuance)=>Record<string,unknown>]>=[
+  // Operational Root deadline is 07:40:00Z (request 07:10 + 1800 s).
+  ["beyond root",()=>({validFrom:"2026-11-05T07:10:00.000000000Z",validUntil:"2026-11-05T07:40:00.000000001Z"})],
+  ["missing validUntil",()=>({validFrom:"2026-11-05T07:10:00.000000000Z"})],
+  ["non-canonical",()=>({validFrom:"2026-11-05T07:10:00Z",validUntil:"2026-11-05T07:20:00Z"})],
+  ["inverted",()=>({validFrom:"2026-11-05T07:20:00.000000000Z",validUntil:"2026-11-05T07:15:00.000000000Z"})]
+ ];
+ for(const [label,validity] of cases){
+  await fixture(async({session,approvals,taskJournal,childJournal})=>{
+   await session.startPlanning(preliminary);
+   await session.approveAndIssueOperationalRoot(operational);
+   const coordinator=new TrustedAuthorityOnlyExecutionCoordinator({
+    sessionId,engineer:session,approvals,journal:taskJournal,
+    trustedAgentRegistry:registry,nowMs:()=>nowMs
+   });
+   await coordinator.activate();
+   await coordinator.registerTask(nextTask());
+   const calls:ExactTrustedChildIssuance[]=[];
+   const child=new TrustedAuthorityOnlyChildIssuer({
+    coordinator,journal:childJournal,nowMs:()=>nowMs,
+    nativeCryptoPort:nativeChildPort(calls,request=>({
+     id:request.credential_id,issuer:"did:example:orchestrator",...validity(request),
+     credentialStatus:request.credential_status,
+     credentialSubject:{sub:"did:example:"+request.delegatee,per:structuredClone(request.permissions)}
+    }))
+   });
+   await assert.rejects(child.issueForRegisteredTask("task-backend",
+    params("urn:authority:child-validity","305",600)),
+    /native Child credential differs from trusted Task/,label);
+   assert.equal(calls.length,1,label);
+   assert.equal("valid_from" in calls[0]!,false,label);
+  });
+ }
+});

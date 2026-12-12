@@ -20,7 +20,6 @@ export interface ExactTrustedChildIssuance {
   /** Only the Coordinator and native Rust registry select an additional
    * specialist, never A2A/ADK/model data. All extra Child scopes are read-only. */
   delegatee:string;
-  valid_from:string;
   validity_seconds:number;
   credential_status:CredentialStatusInput;
   permissions:readonly DelegatedPermission[];

@@ -7,9 +7,8 @@ import {createDirectRustEngineerCredentialPort}
 
 const uri="gitea://gitea.local/thesis/sample-app";
 const file=uri+"/branches/feature%2Freview/files/apps/backend/user.ts";
-const time="2026-10-21T09:00:00Z";
 const root=(id:string,index:string,seconds:number)=>({
- credential_id:id,valid_from:time,validity_seconds:seconds,
+ credential_id:id,validity_seconds:seconds,
  credential_status:{
   type:"BitstringStatusListEntry" as const,
   statusPurpose:"revocation" as const,

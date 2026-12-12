@@ -23,6 +23,8 @@ import {preliminaryReadPermissions,
  type EngineerCredentialPort,type TrustedPlanningRevisionPort}
  from "./trusted-engineer-authority.ts";
 import type {DelegatedPermission} from "./delegated-permission.ts";
+import type {IssuedDelegationCredential} from "./trusted-credential-contracts.ts";
+import {canonicalInstantMs} from "./credential-validity.ts";
 import type {TrustedAuthorityOnlyStore}
  from "./signed-authority-only-store.ts";
 import type {AuthorityOnlyActivationJournal}
@@ -37,11 +39,22 @@ const IMPLEMENTED=new Set<string>(TOOL_NAMES);
 function fail(code:string):never {
  throw Error("Authority-only Engineer transition: "+code);
 }
-function validRoot(root:RootParameters,maxSeconds:number,nowMs:number){
+/** Owner-side deadline of an issued Root: the earlier of the request instant
+ * plus its lifetime (the pre-alignment owner deadline) and the credential's
+ * own validUntil (floored to milliseconds). Never later than either. */
+function ownerDeadline(issued:IssuedDelegationCredential,requestedAtMs:number,
+ validitySeconds:number):number{
+ let credentialEnd:number;
+ try{credentialEnd=canonicalInstantMs(issued.validUntil,"floor");}
+ catch{fail("issued Root has no canonical validity");}
+ const deadline=Math.min(credentialEnd,requestedAtMs+validitySeconds*1000);
+ if(!Number.isSafeInteger(deadline)||deadline<=requestedAtMs)
+  fail("issued Root validity is inconsistent");
+ return deadline;
+}
+function validRoot(root:RootParameters,maxSeconds:number){
  if(!root||!ID.test(root.credential_id)||
-    typeof root.valid_from!=="string"||
-    !Number.isFinite(Date.parse(root.valid_from))||
-    Math.abs(Date.parse(root.valid_from)-nowMs)>60_000||
+    Object.hasOwn(root,"valid_from")||
     !Number.isSafeInteger(root.validity_seconds)||
     root.validity_seconds<1||root.validity_seconds>maxSeconds)
    fail("invalid or stale Engineer root request");
@@ -82,8 +95,10 @@ export class TrustedAuthorityOnlyEngineerSession{
  readonly #nowMs:()=>number;
  #phase:Phase="not_started";
  #preliminary?:RootParameters;
+ #preliminaryExpiresAtMs?:number;
  #authorityDigest?:string;
  #operationalRoot?:RootParameters;
+ #operationalExpiresAtMs?:number;
  #operationalPermissions?:DelegatedPermission[];
  constructor(options:{
   snapshot:TrustedPlanningSnapshot;
@@ -125,8 +140,8 @@ export class TrustedAuthorityOnlyEngineerSession{
   * permission-only approval. No credential or signing secret is returned. */
  trustedPlanningAuthority(){
   if(this.#phase!=="planning"||!this.#preliminary||
-     this.#nowMs()>=Date.parse(this.#preliminary.valid_from)+
-       this.#preliminary.validity_seconds*1000)
+     this.#preliminaryExpiresAtMs===undefined||
+     this.#nowMs()>=this.#preliminaryExpiresAtMs)
    fail("preliminary root is inactive or expired");
   return {session_id:this.#snapshot.session_id,
    base_revision:this.#snapshot.base_revision,
@@ -144,10 +159,10 @@ export class TrustedAuthorityOnlyEngineerSession{
   root_expires_at:string;permissions:DelegatedPermission[]
  }>{
   if(this.#phase!=="operational"||!this.#authorityDigest||
-     !this.#operationalRoot||!this.#operationalPermissions)
+     !this.#operationalRoot||!this.#operationalPermissions||
+     this.#operationalExpiresAtMs===undefined)
     fail("operational root is not active");
-  const expiresAt=new Date(Date.parse(this.#operationalRoot.valid_from)+
-    this.#operationalRoot.validity_seconds*1000).toISOString();
+  const expiresAt=new Date(this.#operationalExpiresAtMs).toISOString();
   if(this.#nowMs()>=Date.parse(expiresAt))
     fail("operational root expired");
   return Object.freeze({
@@ -165,7 +180,11 @@ export class TrustedAuthorityOnlyEngineerSession{
  }>{
   if(this.#phase!=="not_started")fail("session already reserved");
   const pinned=structuredClone(root);
-  validRoot(pinned,MAX_PRELIMINARY_ROOT_SECONDS,this.#nowMs());
+  validRoot(pinned,MAX_PRELIMINARY_ROOT_SECONDS);
+  // Owner deadline: request instant + lifetime, as before the VCDM alignment
+  // (the Rust issuance instant is never earlier, so this is never later than
+  // the credential's own expiration).
+  const requestedAtMs=this.#nowMs();
   const permissions=preliminaryReadPermissions(this.#snapshot);
   this.#phase="failed_closed";
   // Durable reservation precedes all service side effects. Crash => no replay.
@@ -186,6 +205,8 @@ export class TrustedAuthorityOnlyEngineerSession{
    if(issued.id!==pinned.credential_id||
       !equality(issued.credentialSubject?.per,permissions))
     fail("preliminary Rust issuer output mismatch");
+   this.#preliminaryExpiresAtMs=ownerDeadline(issued,requestedAtMs,
+    pinned.validity_seconds);
    this.#preliminary=pinned;
    this.#phase="planning";
    return {credential_id:issued.id,phase:"planning",permissions};
@@ -238,7 +259,8 @@ export class TrustedAuthorityOnlyEngineerSession{
    fail("active preliminary root missing");
   const pinned=structuredClone(root);
   const now=this.#nowMs();
-  validRoot(pinned,7200,now);
+  validRoot(pinned,7200);
+  const requestedAtMs=now;
   if(pinned.credential_id===this.#preliminary.credential_id)
    fail("root credential identity must be independent");
   const a=pinned.credential_status,b=this.#preliminary.credential_status;
@@ -259,7 +281,7 @@ export class TrustedAuthorityOnlyEngineerSession{
      grant.base_revision!==this.#snapshot.base_revision||
      grant.requirement_sha256!==this.#requirementHash)
    fail("authority outside trusted Engineer snapshot or requirement");
-  if(Date.parse(pinned.valid_from)+pinned.validity_seconds*1000>
+  if(requestedAtMs+pinned.validity_seconds*1000>
      Date.parse(checked.expires_at))
    fail("operational credential would outlive approved authority");
   const selected:DelegatedPermission[]=structuredClone(grant.permissions);
@@ -278,8 +300,7 @@ export class TrustedAuthorityOnlyEngineerSession{
   this.#phase="revoked";
   // Do not issue the new root if the approval expired during revocation.
   if(this.#nowMs()>=Date.parse(checked.expires_at)||
-     this.#nowMs()>=Date.parse(pinned.valid_from)+
-       pinned.validity_seconds*1000){
+     this.#nowMs()>=requestedAtMs+pinned.validity_seconds*1000){
    this.#phase="failed_closed";
    fail("authority expired before operational issuance");
   }
@@ -290,6 +311,17 @@ export class TrustedAuthorityOnlyEngineerSession{
   if(issued.id!==pinned.credential_id||
      !equality(issued.credentialSubject?.per,selected))
    fail("operational Rust issuer output mismatch");
+  // The issued credential itself (authenticated expiresAtNs, rendered as
+  // validUntil) must not outlive the signed approval.
+  let outlives=true;
+  try{outlives=canonicalInstantMs(issued.validUntil,"ceil")>Date.parse(checked.expires_at);}
+  catch{outlives=true;}
+  if(outlives){
+   try{await this.#credentials.revokeRoot(issued.id);}catch{/* fail closed below */}
+   fail("operational credential would outlive approved authority");
+  }
+  this.#operationalExpiresAtMs=ownerDeadline(issued,requestedAtMs,
+   pinned.validity_seconds);
   this.#authorityDigest=checked.authority_digest;
   this.#operationalRoot=structuredClone(pinned);
   this.#operationalPermissions=structuredClone(selected);

@@ -37,9 +37,11 @@ export interface TrustedPlanningSnapshot {
   files:readonly string[];
 }
 
+/** Owner-selected Root identity, lifetime and status entry. The validity
+ * start is the issuance instant chosen by the Rust issuer (`issuedAtNs`),
+ * never a caller-supplied `valid_from`. */
 export interface RootParameters {
   credential_id:string;
-  valid_from:string;
   validity_seconds:number;
   credential_status:CredentialStatusInput;
 }

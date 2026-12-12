@@ -15,6 +15,16 @@ import {createOwnerPrivateInterprocessMcpSession}
  from "../../../mcp-shared/src/owner-private-crypto-stdio.ts";
 import {isDeepStrictEqual} from "node:util";
 import type {IssuedDelegationCredential} from "./trusted-credential-contracts.ts";
+import {canonicalInstantMs} from "./credential-validity.ts";
+/** The signed Child's own validity (canonical, derived from its authenticated
+ * issuedAtNs/expiresAtNs) is ordered and does not outlive `boundMs`. */
+function withinBound(signed:IssuedDelegationCredential,boundMs:number):boolean{
+ try{
+  const from=canonicalInstantMs(signed.validFrom,"floor");
+  const until=canonicalInstantMs(signed.validUntil,"ceil");
+  return Number.isSafeInteger(boundMs)&&from<=until&&until<=boundMs;
+ }catch{return false;}
+}
 import type {RootParameters} from "./trusted-engineer-authority.ts";
 import type {DelegatedPermission} from "./delegated-permission.ts";
 import type {TrustedChildCryptographyPort,ExactTrustedChildIssuance}
@@ -172,19 +182,20 @@ export class TrustedAuthorityOnlyChildIssuer {
    fail("Task permissions exceed operational root");
   if(!parameters||typeof parameters!=="object"||
      Object.keys(parameters).sort().join(",")!==
-      "credential_id,credential_status,valid_from,validity_seconds"||
+      "credential_id,credential_status,validity_seconds"||
      typeof parameters.credential_id!=="string"||
      !ID.test(parameters.credential_id)||
      parameters.credential_id===root.root_credential_id||
-     typeof parameters.valid_from!=="string"||
-     !Number.isFinite(Date.parse(parameters.valid_from))||
      !Number.isSafeInteger(parameters.validity_seconds)||
      parameters.validity_seconds<1||parameters.validity_seconds>7200)
    fail("invalid owner-generated Child identity or validity");
-  const now=this.#nowMs(),start=Date.parse(parameters.valid_from);
-  const end=start+parameters.validity_seconds*1000;
+  // Owner deadline from the request instant (the Rust issuance instant,
+  // issuedAtNs, is never earlier); the credential's own validity is checked
+  // again on the signed output below.
+  const now=this.#nowMs();
+  const end=now+parameters.validity_seconds*1000;
   if(!Number.isSafeInteger(now)||!Number.isSafeInteger(end)||
-     Math.abs(start-now)>60_000||end>Date.parse(root.root_expires_at)||
+     end>Date.parse(root.root_expires_at)||
      end>Date.parse(root.expires_at)||end<=now)
    fail("Child cannot outlive current Engineer operational root");
   const status=parameters.credential_status;
@@ -199,7 +210,6 @@ export class TrustedAuthorityOnlyChildIssuer {
    parent_credential_id:root.root_credential_id,
    credential_id:parameters.credential_id,
    delegatee:task.agent_id as ExactTrustedChildIssuance["delegatee"],
-   valid_from:parameters.valid_from,
    validity_seconds:parameters.validity_seconds,
    credential_status:structuredClone(status),
    permissions:Object.freeze(structuredClone(task.permissions))
@@ -249,8 +259,9 @@ export class TrustedAuthorityOnlyChildIssuer {
    if(!signed||signed.id!==request.credential_id||
       signed.credentialSubject?.sub!==task.agent_did||
       !isDeepStrictEqual(signed.credentialSubject?.per,request.permissions)||
-      signed.validFrom!==request.valid_from||
-      !isDeepStrictEqual(signed.credentialStatus,request.credential_status))
+      !isDeepStrictEqual(signed.credentialStatus,request.credential_status)||
+      !withinBound(signed,Math.min(Date.parse(root.root_expires_at),
+        Date.parse(root.expires_at))))
     fail("native Child credential differs from trusted Task");
    const latest=this.#coordinator.assertTrustedGatewayAuthorityBinding();
    if(latest.root_credential_id!==root.root_credential_id||

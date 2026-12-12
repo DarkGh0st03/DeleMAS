@@ -154,7 +154,7 @@ async function prepareOperationalRootReservation(authority,options){
    version:1,session_id:sessionId,credential_id:credentialId,status_list:list,index
   });
   return {
-   credential_id:credentialId,valid_from:new Date().toISOString(),
+   credential_id:credentialId,
    validity_seconds:validitySeconds,
    credential_status:{
     type:"BitstringStatusListEntry",statusPurpose:"revocation",

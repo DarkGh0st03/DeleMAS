@@ -311,7 +311,7 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
     await persistStatusIndexReservation(reservationDirectory,list,index,{
      version:1,session_id:pins.snapshot.session_id,credential_id,status_list:list,index
     });
-    return {credential_id,valid_from:new Date().toISOString(),validity_seconds,
+    return {credential_id,validity_seconds,
      credential_status:{type:"BitstringStatusListEntry",statusPurpose:"revocation",
       statusListCredential:list,statusListIndex:index}};
    }},

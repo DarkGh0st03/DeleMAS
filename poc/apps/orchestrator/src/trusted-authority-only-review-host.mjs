@@ -407,7 +407,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
      if(!fields(input,['task','runtimeTaskId','childParameters'])||
         !fields(input.task,['task_id','epoch','agent_id','depends_on','permissions'])||
         !fields(input.childParameters,['credential_id','credential_status',
-          'valid_from','validity_seconds']))
+          'validity_seconds']))
       deny('Task input cannot supply root, authority or private identity');
      taskStageFlight=(async()=>{
       const live=operationalCoordinator.assertTrustedGatewayAuthorityBinding();

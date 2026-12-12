@@ -15,7 +15,7 @@
  */
 const SHA=/^[a-f0-9]{40}$/u;
 const DIGEST=/^[a-f0-9]{64}$/u;
-const ROOT_KEYS=["credential_id","valid_from","validity_seconds",
+const ROOT_KEYS=["credential_id","validity_seconds",
  "credential_status"];
 const DEPS=["operationalSessionStore","gatewayTaskJournal",
  "issuerChildJournal","gatewayChildJournal","nativeCryptoPort",
@@ -58,7 +58,6 @@ function validatedProvision(result){
     result.root.credential_id.length>256||
     !Number.isSafeInteger(result.root.validity_seconds)||
     result.root.validity_seconds<1||
-    !Number.isFinite(Date.parse(result.root.valid_from))||
     !object(result.root.credential_status)||
     !allowed(result.dependencies,DEPS)||
     DEPS.some(k=>!Object.hasOwn(result.dependencies,k))||

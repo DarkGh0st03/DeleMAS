@@ -15,7 +15,6 @@ const request={
  parent_credential_id:"urn:r240:root",
  credential_id:"urn:r240:child",
  delegatee:"backend" as const,
- valid_from:"2026-11-04T15:00:00Z",
  validity_seconds:120,
  credential_status:{
   type:"BitstringStatusListEntry" as const,
