@@ -4,6 +4,9 @@ use crate::delegation::accumulator::accumulator_utils::{
     metadata_element, permission_element, AccumulatorUtils, MAX_PERMISSIONS_PER_CREDENTIAL,
 };
 use crate::delegation::authorization::permission::Permission;
+use crate::delegation::credentials::delegation::ancestor_evidence::{
+    prune_hierarchy, select_covering_evidence,
+};
 use crate::delegation::credentials::delegation::delegation_chain_entry::DelegationChainEntry;
 use crate::delegation::credentials::delegation::delegation_credential::DelegationCredential;
 use crate::delegation::credentials::delegation::delegation_evidence_trait::DelegationEvidence;
@@ -50,6 +53,9 @@ pub struct IssuanceTimings {
     pub commitment_signing_ns: u128,
     pub parent_binding_ns: u128,
     pub accumulated_elements: usize,
+    /// Selection of the ancestor evidence of a Child credential (coverage
+    /// computation and leaf -> root pruning); zero for a Root credential.
+    pub ancestor_selection_ns: u128,
 }
 
 impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
@@ -294,6 +300,7 @@ impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
             parent_binding_ns: t_parent.duration_since(t_witnesses).as_nanos(),
             commitment_signing_ns: t_signed.duration_since(t_parent).as_nanos(),
             accumulated_elements: permission_scalars.len() + 1,
+            ancestor_selection_ns: 0,
         }));
 
         match optional_issuer_vc {
@@ -324,55 +331,37 @@ impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
                 let issuer_permission_witnesses = issuer_dc.permission_witnesses().clone();
                 let mut issuer_hierarchy = issuer_dc.hierarchy().clone();
 
-                let issuer_permissions_size = issuer_permissions.len();
-                let permissions_size = permissions.len();
-
-                // The immediate parent's permission witnesses and every ancestor witness vector
-                // are indexed according to the parent's permission order.
-                if issuer_permissions_size != issuer_permission_witnesses.len() {
+                if issuer_permissions.len() != issuer_permission_witnesses.len() {
                     return Err(format!(
                         "Witnesses and permissions have different cardinality [{} - {}]",
-                        issuer_permissions_size,
+                        issuer_permissions.len(),
                         issuer_permission_witnesses.len()
                     ));
                 }
-                for delegator in issuer_hierarchy.iter() {
-                    if issuer_permissions_size != delegator.permission_witnesses().len() {
-                        return Err(format!(
-                            "Delegation Credential is not well formatted: delegator contains more witnesses than the permits the credential grants [{} - {}]",
-                            issuer_permissions_size,
-                            delegator.permission_witnesses().len()
-                        ));
-                    }
-                }
 
-                // Select witnesses in the exact order of the child permission vector.
-                // A child template can legitimately be a subset whose order differs from the
-                // parent credential. Preserving parent order here would misalign hierarchy
-                // witnesses with the child's permissions during selective disclosure.
-                let mut selected_parent_indices = Vec::with_capacity(permissions_size);
-                for permission in &permissions {
-                    let index = issuer_permissions
-                        .iter()
-                        .position(|issuer_permission| issuer_permission.covers(permission))
-                        .ok_or_else(|| {
-                            format!(
-                                "Permission {permission} cannot be granted since it was not included in the previous Delegation Credential"
-                            )
-                        })?;
-                    selected_parent_indices.push(index);
-                }
-
-                let issuer_permission_witnesses = selected_parent_indices
+                // Ancestor evidence is selected leaf -> root: the child's
+                // permissions select the parent's covering permissions (with
+                // their witnesses), and those select the evidence kept for each
+                // older ancestor. Coverage, not position, relates the levels.
+                let t_selection = Instant::now();
+                let selected_parent_indices =
+                    select_covering_evidence(&issuer_permissions, &permissions).map_err(|e| {
+                        format!(
+                            "Permission cannot be granted since it was not included in the previous Delegation Credential [{e}]"
+                        )
+                    })?;
+                let parent_permissions: Vec<Permission> = selected_parent_indices
+                    .iter()
+                    .map(|index| issuer_permissions[*index].clone())
+                    .collect();
+                let parent_permission_witnesses: Vec<String> = selected_parent_indices
                     .iter()
                     .map(|index| issuer_permission_witnesses[*index].clone())
-                    .collect::<Vec<String>>();
-
-                for delegator in issuer_hierarchy.iter_mut() {
-                    if !delegator.has_ancestor_permissions() {
-                        delegator.bind_ancestor_permissions(issuer_permissions.clone())?;
-                    }
-                    delegator.retain_permission_witnesses_in_order(&selected_parent_indices)?;
+                    .collect();
+                prune_hierarchy(&mut issuer_hierarchy, &parent_permissions)?;
+                if let Some(mut timings) = self.last_issuance_timings.get() {
+                    timings.ancestor_selection_ns = t_selection.elapsed().as_nanos();
+                    self.last_issuance_timings.set(Some(timings));
                 }
 
                 let issuer_credential_status =
@@ -380,7 +369,7 @@ impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
                         String::from("Previous Delegation Credential has no credentialStatus")
                     })?;
 
-                let mut issuer_delegator = DelegationChainEntry::new(
+                let issuer_delegator = DelegationChainEntry::new(
                     issuer_vc.issuer().clone(),
                     issuer_vc.id().clone(),
                     issuer_credential_status,
@@ -390,14 +379,9 @@ impl<E: Pairing> Issuer<E, DelegationCredential> for DelegationIssuer<E> {
                     issuer_dc.issuer_material_version(),
                     issuer_dc.accumulator_value().clone(),
                     issuer_dc.metadata_witness().clone(),
-                    issuer_permission_witnesses.clone(),
+                    parent_permissions,
+                    parent_permission_witnesses,
                     issuer_dc.issuer_signature().clone(),
-                );
-                issuer_delegator.bind_ancestor_permissions(
-                    selected_parent_indices
-                        .iter()
-                        .map(|index| issuer_permissions[*index].clone())
-                        .collect(),
                 )?;
                 issuer_hierarchy.push(issuer_delegator);
 

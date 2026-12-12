@@ -9,8 +9,8 @@
   ],
   "id": "urn:delegation:sample:root",
   "issuer": "did:ethr:0x7a69:0x00000000000000000000000000000000000000e1",
-  "validFrom": "2026-12-12T08:29:10.125188252Z",
-  "validUntil": "2026-12-12T09:29:10.125188252Z",
+  "validFrom": "2026-12-12T10:04:55.917372024Z",
+  "validUntil": "2026-12-12T11:04:55.917372024Z",
   "credentialStatus": {
     "type": "BitstringStatusListEntry",
     "statusPurpose": "revocation",
@@ -19,9 +19,9 @@
   },
   "credentialSubject": {
     "sub": "did:ethr:0x7a69:0x00000000000000000000000000000000000000a1",
-    "av": "CHfLZOAuqSJKULOqlmVt6cvuViz_RURhDLC-tvNDtx8",
-    "issuedAtNs": "1797064150125188252",
-    "expiresAtNs": "1797067750125188252",
+    "av": "KBrf_KXJYKK8C1VzC7wAFJd9egaVCFht_AFvMlTheKw",
+    "issuedAtNs": "1797069895917372024",
+    "expiresAtNs": "1797073495917372024",
     "imv": 1,
     "per": [
       {
@@ -37,13 +37,13 @@
         "operation": "create_file"
       }
     ],
-    "mw": "M0WMTuMJVVRGR2Ef080TKg39P9GMZzLq9nZKTTZKE4Y",
+    "mw": "y22cr5QWdKF7Sm_vORf_sJtQ2fH9F0g6OTKcVtTOVac",
     "pw": [
-      "lD4vMvV_b9971H3bbE5G2Qf-6WTI4G99zZvTgUID0q8",
-      "MuOcovKIJmx9ndj0mjCrIUkMSwXOZQXom-7ydItfNyk",
-      "MgpAkFjL9cIKBwKS28D3OerKtNrsaj9NDV6n68Z7jgw"
+      "zh1dQfvNaQvBbRHVSfj5hhq5VIQksomJ4oBU_QGg7yA",
+      "irOKQ7qVv1LPWjZH1_Vy8xRqIpBdnO1QuJnRnsEjKSE",
+      "iRCEfUnnDQNQIaBZPvJAU9eVqFgVohZ1q-l9FQrPa6U"
     ],
     "hierarchy": [],
-    "ias": "2P2JyFsviAjKP5fcrXiRunDHLZSCw63pJVCc3BLI_a_YvSrDyzHhzsdCp3757CCZUKx4NnAyN57bUE4bjqm0Cw"
+    "ias": "elbKmyhyaaNvoY7D9exM_gy7IzNvPrKfG_RLhlYFJYG0icXL_hzuvbS_39ObHvCLm8jzvHQ-HKaPH5s3nXPOAQ"
   }
 }

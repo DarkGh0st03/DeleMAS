@@ -19,12 +19,21 @@
 //!
 //! No independently randomized credentials are compared: the cryptographic
 //! values come from one baseline issuance.
+//!
+//! Ancestor-evidence deduplication: the baseline hierarchy repeats an ancestor
+//! permission (and its witness) once per child permission it covers. The
+//! deduplicated representation keeps each distinct permission-witness pair once
+//! (first occurrence). The tests below show that the repeated witnesses are
+//! byte-identical copies, that the canonical cryptographic inputs of the
+//! distinct elements are unchanged, that the current verifier accepts the
+//! deduplicated baseline chain, and that the repeated (legacy) form is rejected.
 
 use super::*;
 use crate::delegation::accumulator::accumulator_public_data::AccumulatorPublicData;
 use crate::delegation::accumulator::accumulator_utils::{
     metadata_element, permission_element, AccumulatorUtils,
 };
+use crate::delegation::credentials::delegation::ancestor_evidence::select_covering_evidence;
 use crate::delegation::credentials::delegation::delegation_evidence_trait::DelegationEvidence;
 use crate::delegation::credentials::delegation::issuer_commitment::{
     evidence_commitment, parent_digest, ParentDigest,
@@ -51,6 +60,55 @@ fn rename(object: &mut Value, from: &str, to: &str) {
 /// Only representation changes: values (and therefore every authenticated
 /// byte) are untouched.
 fn to_profile(legacy: &Value) -> VerifiableCredential<DelegationCredential> {
+    let vc = to_profile_json(legacy, true);
+    let parsed: VerifiableCredential<DelegationCredential> = serde_json::from_value(vc).unwrap();
+    parsed.validate_profile().unwrap();
+    parsed
+}
+
+/// Keeps the first occurrence of every ancestor permission together with its
+/// witness. A repeated permission must carry a byte-identical witness: the
+/// witness of an element in an accumulator is unique, so a repetition is a
+/// copy, never different evidence.
+fn deduplicate_evidence(entry: &mut Value) {
+    let pp = entry["pp"].as_array().unwrap().clone();
+    let pw = entry["pw"].as_array().unwrap().clone();
+    assert_eq!(pp.len(), pw.len());
+    let (mut kept_p, mut kept_w): (Vec<Value>, Vec<Value>) = (vec![], vec![]);
+    for (p, w) in pp.into_iter().zip(pw) {
+        match kept_p.iter().position(|k| *k == p) {
+            Some(i) => assert_eq!(kept_w[i], w, "a repeated permission carries a different witness"),
+            None => {
+                kept_p.push(p);
+                kept_w.push(w);
+            }
+        }
+    }
+    entry["pp"] = json!(kept_p);
+    entry["pw"] = json!(kept_w);
+}
+
+/// The baseline vectors, restricted to the first occurrence of every
+/// permission element (same rule as `deduplicate_evidence`).
+fn deduplicate_vectors(vectors: &Value) -> Value {
+    let mut v = vectors.clone();
+    for entry in v["hierarchy"].as_array_mut().unwrap() {
+        let elements = entry["permission_elements"].as_array().unwrap().clone();
+        let scalars = entry["permission_scalars"].as_array().unwrap().clone();
+        let (mut e, mut s): (Vec<Value>, Vec<Value>) = (vec![], vec![]);
+        for (x, y) in elements.into_iter().zip(scalars) {
+            if !e.contains(&x) {
+                e.push(x);
+                s.push(y);
+            }
+        }
+        entry["permission_elements"] = json!(e);
+        entry["permission_scalars"] = json!(s);
+    }
+    v
+}
+
+fn to_profile_json(legacy: &Value, deduplicate: bool) -> Value {
     let mut vc = legacy.clone();
     assert_eq!(vc["type"], json!(["DelegationCredential"]), "baseline representation");
     vc["@context"] = json!(delemas_contexts());
@@ -62,14 +120,15 @@ fn to_profile(legacy: &Value) -> VerifiableCredential<DelegationCredential> {
         rename(entry, "id", "ancestorIssuer");
         rename(entry, "iat", "issuedAtNs");
         rename(entry, "exp", "expiresAtNs");
+        if deduplicate {
+            deduplicate_evidence(entry);
+        }
     }
     let iat: u128 = subject["issuedAtNs"].as_str().unwrap().parse().unwrap();
     let exp: u128 = subject["expiresAtNs"].as_str().unwrap().parse().unwrap();
     vc["validFrom"] = json!(ns_to_canonical_datetime(iat).unwrap());
     vc["validUntil"] = json!(ns_to_canonical_datetime(exp).unwrap());
-    let parsed: VerifiableCredential<DelegationCredential> = serde_json::from_value(vc).unwrap();
-    parsed.validate_profile().unwrap();
-    parsed
+    vc
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -122,7 +181,7 @@ fn chain_vectors(vc: &VerifiableCredential<DelegationCredential>) -> Value {
     let mut parent: Option<ParentDigest> = None;
     let mut entries = vec![];
     for entry in dc.hierarchy() {
-        let permissions = entry.permissions_for_verification(dc.permissions()).clone();
+        let permissions = entry.permissions().clone();
         let (v, d) = vectors(
             entry.id(),
             entry.credential_id(),
@@ -152,7 +211,7 @@ fn canonical_cryptographic_inputs_are_identical_to_the_baseline() {
         let vc = to_profile(&base["credentials"][name]);
         assert_eq!(
             chain_vectors(&vc),
-            base["vectors"][name],
+            deduplicate_vectors(&base["vectors"][name]),
             "{name}: canonical cryptographic inputs differ from checkpoint 2304d923"
         );
     }
@@ -173,10 +232,38 @@ fn canonical_cryptographic_inputs_are_identical_to_the_baseline() {
         assert_eq!(a["ancestorIssuer"], l["id"]);
         assert_eq!(a["issuedAtNs"], l["iat"]);
         assert_eq!(a["expiresAtNs"], l["exp"]);
-        for field in ["credentialId", "credentialStatus", "sub", "imv", "av", "mw", "pw", "ias", "pp"] {
+        for field in ["credentialId", "credentialStatus", "sub", "imv", "av", "mw", "ias"] {
             assert_eq!(a[field], l[field], "{field}");
         }
+        // pp/pw: the distinct pairs of the baseline, first occurrence order.
+        let mut expected = l.clone();
+        deduplicate_evidence(&mut expected);
+        assert_eq!(a["pp"], expected["pp"]);
+        assert_eq!(a["pw"], expected["pw"]);
     }
+    // The baseline child really carried a repetition (otherwise the
+    // deduplication would not be exercised): 3 positions, 2 distinct pairs.
+    let child_entry = &base["credentials"]["child"]["credentialSubject"]["hierarchy"][0];
+    assert_eq!(child_entry["pw"].as_array().unwrap().len(), 3);
+    let child = to_profile(&base["credentials"]["child"]);
+    assert_eq!(child.credential().hierarchy()[0].permission_witnesses().len(), 2);
+    // The deduplicated evidence is exactly what the current selection rule
+    // keeps for the same permissions.
+    let root = to_profile(&base["credentials"]["root"]);
+    let selected = select_covering_evidence(root.credential().permissions(), child.credential().permissions()).unwrap();
+    let expected: Vec<Permission> = selected.iter().map(|i| root.credential().permissions()[*i].clone()).collect();
+    assert_eq!(child.credential().hierarchy()[0].permissions(), &expected);
+}
+
+/// The repeated (pre-deduplication) evidence form is refused by the profile:
+/// there is no permissive fallback for duplicate ancestor permissions.
+#[test]
+fn repeated_ancestor_evidence_is_rejected() {
+    let base = baseline();
+    let legacy = to_profile_json(&base["credentials"]["child"], false);
+    let parsed: VerifiableCredential<DelegationCredential> = serde_json::from_value(legacy).unwrap();
+    let err = parsed.validate_profile().unwrap_err();
+    assert!(err.contains("duplicate"), "{err}");
 }
 
 #[test]

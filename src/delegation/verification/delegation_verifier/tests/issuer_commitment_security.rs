@@ -745,7 +745,7 @@ fn ancestor_evidence_does_not_reveal_ancestor_completeness() {
         )];
         let mut witnesses = vec![point(entry.metadata_witness())];
         for (permission, witness) in entry
-            .permissions_for_verification(c.credential().permissions())
+            .permissions()
             .iter()
             .zip(entry.permission_witnesses())
         {

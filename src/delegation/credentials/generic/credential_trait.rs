@@ -17,6 +17,12 @@ pub trait Credential: Clone + Display + Serialize {
     /// `validUntil` are derived from it and never set independently.
     fn validity_ns(&self) -> Result<(u128, u128), String>;
 
+    /// Structural checks of the claims that the profile requires before any
+    /// cryptographic verification (e.g. well-formed ancestor evidence).
+    fn validate_structure(&self) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Builds an Credential instance from a serde_json Map<String, Value>.
     ///
     /// # Arguments

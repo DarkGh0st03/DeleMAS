@@ -5,6 +5,9 @@ use crate::delegation::accumulator::accumulator_verifier::AccumulatorVerifier;
 use crate::delegation::authorization::authorization_context::AuthorizationContext;
 use crate::delegation::authorization::permission::Permission;
 use crate::delegation::authorization::verified_delegation::VerifiedDelegation;
+use crate::delegation::credentials::delegation::ancestor_evidence::{
+    check_adjacent_coverage, check_collection,
+};
 use crate::delegation::credentials::delegation::delegation_credential::DelegationCredential;
 use crate::delegation::credentials::delegation::delegation_evidence_trait::DelegationEvidence;
 use crate::delegation::credentials::delegation::issuer_commitment::{
@@ -188,17 +191,21 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
         let mut previous: &String;
         let mut current: &String = vc.issuer();
         // !!! It's in reverse order !!!
+        // The disclosed leaf permissions are a well-formed set: non-empty,
+        // bounded and duplicate-free.
+        check_collection(&permissions, "Disclosed permissions")?;
         let mut descendant_permissions = &permissions;
         for (delegator, evidence) in hierarchy.iter().zip(prepared).rev() {
-            let ancestor_permissions = delegator.permissions_for_verification(&permissions);
-            if ancestor_permissions.len() != descendant_permissions.len()
-                || !ancestor_permissions
-                    .iter()
-                    .zip(descendant_permissions.iter())
-                    .all(|(parent, child)| parent.covers(child))
-            {
-                return Err(String::from("Delegation scope expands ancestor authority"));
-            }
+            // Semantic coverage between adjacent levels (sufficiency and
+            // relevance) on a well-formed, duplicate-free evidence list.
+            // Membership of each listed permission in this ancestor's
+            // accumulator is checked by verify_delegation below, once per
+            // distinct permission-witness pair.
+            let t_cov = Instant::now();
+            delegator.check_shape()?;
+            let ancestor_permissions = delegator.permissions();
+            check_adjacent_coverage(ancestor_permissions, descendant_permissions)?;
+            self.record(|t| &mut t.ancestor_coverage, t_cov);
             previous = delegator.delegatee_id();
             // Check that the current delegator is the delegatee in the previous credential
             if previous != current {
@@ -358,6 +365,11 @@ impl<E: Pairing> DelegationVerifier<E> {
         delegator_av.verify_accumulator_witness(metadata_witness, &metadata)?;
         delegator_av.verify_accumulator_witnesses(permission_witnesses, &permission_values)?;
         self.record(|t| &mut t.accumulator_witnesses, t_acc);
+        if let Some(sink) = &self.crypto_timings {
+            // Membership checks actually performed for this credential: the
+            // metadata witness and one per permission witness.
+            sink.borrow_mut().membership_checks += 1 + permission_witnesses.len() as u64;
+        }
 
         // Resolve status only after the status reference has been authenticated by the
         // accumulator metadata witness.
@@ -2063,4 +2075,5 @@ mod tests {
     mod issuer_commitment_security;
     mod disclosure_validation;
     mod w3c_alignment;
+    mod ancestor_evidence_dedup;
 }

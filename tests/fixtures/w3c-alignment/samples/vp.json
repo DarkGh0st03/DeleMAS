@@ -21,8 +21,8 @@
       ],
       "id": "urn:delegation:sample:grandchild",
       "issuer": "did:ethr:0x7a69:0x00000000000000000000000000000000000000b1",
-      "validFrom": "2026-12-12T08:29:10.156608101Z",
-      "validUntil": "2026-12-12T09:29:10.125188252Z",
+      "validFrom": "2026-12-12T10:04:55.948456186Z",
+      "validUntil": "2026-12-12T11:04:55.917372024Z",
       "credentialStatus": {
         "type": "BitstringStatusListEntry",
         "statusPurpose": "revocation",
@@ -31,9 +31,9 @@
       },
       "credentialSubject": {
         "sub": "did:ethr:0x7a69:0x00000000000000000000000000000000000000c1",
-        "av": "BW-tESATl-oVBYlPE7EWJ6GxHxC07z15K04HAPDb9xs",
-        "issuedAtNs": "1797064150156608101",
-        "expiresAtNs": "1797067750125188252",
+        "av": "JN7E2Y0k7O2GxVloBL2OQcZburkLWLD4gcT1S5gaI4g",
+        "issuedAtNs": "1797069895948456186",
+        "expiresAtNs": "1797073495917372024",
         "imv": 1,
         "per": [
           {
@@ -41,9 +41,9 @@
             "operation": "update_file"
           }
         ],
-        "mw": "Aggp0f37Vls31oKir8l3kJqkg2z6WtxSexJp1RCSGyc",
+        "mw": "WjOAX9aZTPpDVAuezdHzno2NoJHjhLZ1WN_j9_3Ldi4",
         "pw": [
-          "uY0RGl40SKMBnHeBC7P3e0Naw9Fje2h1uZtCS4VS3Z4"
+          "P562UlS8Ksajbo7fK52CdaYEfJg4mQmPTToLOmPTIJY"
         ],
         "hierarchy": [
           {
@@ -56,15 +56,15 @@
               "statusListCredential": "https://status.example/lists/revocation-1"
             },
             "sub": "did:ethr:0x7a69:0x00000000000000000000000000000000000000a1",
-            "issuedAtNs": "1797064150125188252",
-            "expiresAtNs": "1797067750125188252",
+            "issuedAtNs": "1797069895917372024",
+            "expiresAtNs": "1797073495917372024",
             "imv": 1,
-            "av": "CHfLZOAuqSJKULOqlmVt6cvuViz_RURhDLC-tvNDtx8",
-            "mw": "M0WMTuMJVVRGR2Ef080TKg39P9GMZzLq9nZKTTZKE4Y",
+            "av": "KBrf_KXJYKK8C1VzC7wAFJd9egaVCFht_AFvMlTheKw",
+            "mw": "y22cr5QWdKF7Sm_vORf_sJtQ2fH9F0g6OTKcVtTOVac",
             "pw": [
-              "MuOcovKIJmx9ndj0mjCrIUkMSwXOZQXom-7ydItfNyk"
+              "irOKQ7qVv1LPWjZH1_Vy8xRqIpBdnO1QuJnRnsEjKSE"
             ],
-            "ias": "2P2JyFsviAjKP5fcrXiRunDHLZSCw63pJVCc3BLI_a_YvSrDyzHhzsdCp3757CCZUKx4NnAyN57bUE4bjqm0Cw",
+            "ias": "elbKmyhyaaNvoY7D9exM_gy7IzNvPrKfG_RLhlYFJYG0icXL_hzuvbS_39ObHvCLm8jzvHQ-HKaPH5s3nXPOAQ",
             "pp": [
               {
                 "resource": "gitea://gitea.local/thesis/iam-console/branches/feature%2Fw3c/files/src/server/users.js",
@@ -82,15 +82,15 @@
               "statusListCredential": "https://status.example/lists/revocation-1"
             },
             "sub": "did:ethr:0x7a69:0x00000000000000000000000000000000000000b1",
-            "issuedAtNs": "1797064150140819799",
-            "expiresAtNs": "1797067750125188252",
+            "issuedAtNs": "1797069895931901459",
+            "expiresAtNs": "1797073495917372024",
             "imv": 1,
-            "av": "t0ZBEUZiq8oP5qkjPIPBwO09Bwdn8oCn9znNKL6QOq0",
-            "mw": "Bc0LJecawLea2Oj7femdxLFPci84HBu4GrFjt6GpYic",
+            "av": "CUiz7HWJ_11nA5N1xiXXrv2Al5sUcLUfupDc_c3MKQ0",
+            "mw": "MUTTe5ejgMuTMFG5ltiDYuX_BWeknj0NGBl6hTXuQog",
             "pw": [
-              "W0g5pTBBDWm78BWhKCMeLBf6cebNDDvIDU24VYks0i4"
+              "PEkuN--pLpijXT7bpwhH9KK3UvCtcDmMkXD8FD_lRJA"
             ],
-            "ias": "1n-3lJHXfuXlPzxQ-FJDFGJQL1DVK72-2ylDRwakx4gfHp-aAbqZg-sC5Q2ZcSREwwbHWCfLYECIn7p1duPYBA",
+            "ias": "oc11gCKe4GMNwwEI_j_ihdrVH_KMx97Hoe7iIUYiPma-BHcI_vg2MwnVHc78brzTu7UjtFi1r_IY9MyHpCe-Ag",
             "pp": [
               {
                 "resource": "gitea://gitea.local/thesis/iam-console/branches/feature%2Fw3c/files/src/server/users.js",
@@ -99,7 +99,7 @@
             ]
           }
         ],
-        "ias": "QOu9AGocG_ff_y1A76SmWbVHsRdlaN_SFtJVoD1Nj-c4a1FGPtJCRYJ9-y2vCcGp43RFjHZuXgGCwHc1aLaACw"
+        "ias": "kUvIfyJ7p5A90Q6JYpdj3IwL3aQBe01ll4E7HBrNZeLOhCNV29N4cKHiQr3G0MK7T5fDfqbNbJa9YsOtZH3DAg"
       }
     }
   ]

@@ -96,6 +96,7 @@ impl<C: Credential> VerifiableCredential<C> {
         if self.id.trim().is_empty() || self.issuer.trim().is_empty() {
             return Err(String::from("Credential id and issuer cannot be empty"));
         }
+        self.credential.validate_structure()?;
         let (issued_at, expires_at) = self.credential.validity_ns()?;
         if canonical_datetime_to_ns(&self.valid_from)? != issued_at {
             return Err(String::from(

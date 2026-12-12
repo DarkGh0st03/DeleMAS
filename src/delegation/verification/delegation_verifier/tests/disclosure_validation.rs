@@ -331,6 +331,24 @@ fn accepts(c: &Chain, signed_vp: String, required: Vec<Permission>) -> bool {
         .is_ok()
 }
 
+/// Rejection reason of a presentation (panics if it is accepted), so that a
+/// security regression asserts the check that rejects it, not only that some
+/// check does.
+fn rejection(c: &Chain, signed_vp: String, required: Vec<Permission>) -> String {
+    let verifier = DelegationVerifier::new(c.registry.clone(), c.status.clone()).unwrap();
+    let context = AuthorizationContext::new_multiple(
+        c.holder.clone(),
+        String::from(AUDIENCE),
+        String::from(CHALLENGE),
+        required,
+    )
+    .unwrap();
+    match verifier.verify_verifiable_presentation(context, signed_vp) {
+        Ok(_) => panic!("tampered presentation accepted"),
+        Err(e) => e,
+    }
+}
+
 /// Fresh Ed25519 key published as the holder's DID key (models a holder that
 /// signs arbitrary presentation JSON).
 fn attacker_holder_key(c: &Chain) -> josekit::jwk::Jwk {
@@ -400,7 +418,7 @@ fn presentation_transmits_only_disclosed_permissions_and_their_witnesses() -> Re
     // non-amplification of the disclosed permission.
     let vp = c.parsed();
     let entry = &vp.presented_credential()?.credential().hierarchy()[0];
-    assert_eq!(entry.permissions_for_verification(&vec![]), &only_a);
+    assert_eq!(entry.permissions(), &only_a);
     assert_eq!(entry.permission_witnesses().len(), 1);
     assert_eq!(vp.presented_credential()?.credential().permissions(), &only_a);
     Ok(())
@@ -479,20 +497,42 @@ fn holder_cannot_amplify_by_editing_disclosed_evidence() -> Result<(), String> {
     let mut vp = presented.clone();
     vp["verifiableCredential"][0]["credentialSubject"]["hierarchy"][0]["pw"] = json!([]);
     vp["verifiableCredential"][0]["credentialSubject"]["hierarchy"][0]["pp"] = json!([]);
-    assert!(!accepts(&hop, sign_vp(vp, &key), vec![a.clone()]));
+    let e = rejection(&hop, sign_vp(vp, &key), vec![a.clone()]);
+    assert!(e.contains("Ancestor evidence is empty"), "{e}");
+    // 4b. Non-empty but insufficient: the evidence is replaced by a genuine
+    //     ancestor pair that does not cover the disclosed permission.
+    let full = vc_json(&hop);
+    let root_entry = &full["credentialSubject"]["hierarchy"][0];
+    let mut vp = presented.clone();
+    {
+        let e = &mut vp["verifiableCredential"][0]["credentialSubject"]["hierarchy"][0];
+        let i = root_entry["pp"].as_array().unwrap().iter().position(|p| *p != e["pp"][0]).unwrap();
+        e["pp"] = json!([root_entry["pp"][i].clone()]);
+        e["pw"] = json!([root_entry["pw"][i].clone()]);
+    }
+    let e = rejection(&hop, sign_vp(vp, &key), vec![a.clone()]);
+    assert!(e.contains("expands ancestor authority"), "{e}");
     // 5. Ancestor witness replaced by an invalid one (the leaf's witness).
     let mut vp = presented.clone();
     vp["verifiableCredential"][0]["credentialSubject"]["hierarchy"][0]["pw"][0] = vp["verifiableCredential"][0]["credentialSubject"]["pw"][0].clone();
-    assert!(!accepts(&hop, sign_vp(vp, &key), vec![a.clone()]));
-    // 6. Ancestor permission widened (claims the ancestor held more).
+    let e = rejection(&hop, sign_vp(vp, &key), vec![a.clone()]);
+    assert!(e.contains("Could not verify membership"), "{e}");
+    // 6. Ancestor permission replaced by the branch resource (claims the
+    //    ancestor held more). In this resource model a branch resource does
+    //    not contain file resources, so the coverage check rejects it; an
+    //    ancestor permission that does cover the child but was never granted
+    //    is rejected by membership (ancestor_evidence_dedup::
+    //    permission_witness_correspondence_is_enforced).
     let mut vp = presented.clone();
     vp["verifiableCredential"][0]["credentialSubject"]["hierarchy"][0]["pp"][0] = permission_json(&broader);
-    assert!(!accepts(&hop, sign_vp(vp, &key), vec![a.clone()]));
+    let e = rejection(&hop, sign_vp(vp, &key), vec![a.clone()]);
+    assert!(e.contains("expands ancestor authority"), "{e}");
     // 6b. Ancestor permission replaced by one that does not cover the child.
     let mut vp = presented.clone();
     vp["verifiableCredential"][0]["credentialSubject"]["hierarchy"][0]["pp"][0] =
         permission_json(&file_permission("unrelated.ts"));
-    assert!(!accepts(&hop, sign_vp(vp, &key), vec![a.clone()]));
+    let e = rejection(&hop, sign_vp(vp, &key), vec![a.clone()]);
+    assert!(e.contains("expands ancestor authority"), "{e}");
     // 6c. Whole ancestor entry dropped (claims a direct root grant).
     let mut vp = presented.clone();
     vp["verifiableCredential"][0]["credentialSubject"]["hierarchy"] = json!([]);

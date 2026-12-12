@@ -1,4 +1,5 @@
 use crate::delegation::authorization::permission::Permission;
+use crate::delegation::credentials::delegation::ancestor_evidence::prune_hierarchy;
 use crate::delegation::credentials::delegation::delegation_chain_entry::DelegationChainEntry;
 use crate::delegation::credentials::delegation::delegation_evidence_trait::DelegationEvidence;
 use crate::delegation::credentials::generic::credential_trait::Credential;
@@ -135,6 +136,15 @@ impl Credential for DelegationCredential {
         delemas_contexts()
     }
 
+    /// Every hierarchy entry carries a well-formed evidence list: `pp` and
+    /// `pw` of equal length, `pp` non-empty, bounded and duplicate-free.
+    fn validate_structure(&self) -> Result<(), String> {
+        for entry in &self.hierarchy {
+            entry.check_shape()?;
+        }
+        Ok(())
+    }
+
     fn validity_ns(&self) -> Result<(u128, u128), String> {
         Ok((
             parse_ns(&self.iat, "issuedAtNs")?,
@@ -220,20 +230,22 @@ impl Credential for DelegationCredential {
         // For every permission check whether it is contained in the permissions to be kept.
         // If not, add it to an array of indices to be removed
         for (i, permission) in self.permissions.iter().enumerate() {
-            if !permissions_to_keep.contains(&permission) {
+            if !permissions_to_keep.contains(permission) {
                 removable_indices.push(i);
             }
         }
 
-        // Remove indices from permissions, witnesses, and delegator witnesses contained in
-        // hierarchy
+        // Remove the undisclosed leaf permissions together with their witnesses.
         for i in removable_indices.iter().rev() {
             self.permissions.remove(*i);
             self.permission_witnesses.remove(*i);
+        }
 
-            for delegator in self.hierarchy.iter_mut() {
-                delegator.remove_permission_witness(*i)?;
-            }
+        // Keep, for every ancestor, only the evidence needed by the disclosed
+        // permissions, selected leaf -> root. An empty disclosure is left to
+        // `is_empty`, which rejects it.
+        if !self.permissions.is_empty() {
+            prune_hierarchy(&mut self.hierarchy, &self.permissions)?;
         }
 
         Ok(removable_indices)
@@ -328,6 +340,7 @@ mod tests {
                 "av": "accumulator_value_d1",
                 "mw": "w_metadata_d1",
                 "ias": "sig_d1",
+                "pp": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" }, { "resource": "https://gitea.local/repos/project-a", "operation": "write_file" } ],
                 "pw": [ "w0d1", "w1d1" ]
             }
         ]
@@ -360,6 +373,7 @@ mod tests {
                 "av": "accumulator_value_d1",
                 "mw": "w_metadata_d1",
                 "ias": "sig_d1",
+                "pp": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" }, { "resource": "https://gitea.local/repos/project-a", "operation": "write_file" } ],
                 "pw": [ "w0d1", "w1d1" ]
             },
             {
@@ -378,6 +392,7 @@ mod tests {
                 "av": "accumulator_value_d2",
                 "mw": "w_metadata_d2",
                 "ias": "sig_d2",
+                "pp": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" }, { "resource": "https://gitea.local/repos/project-a", "operation": "write_file" } ],
                 "pw": [ "w0d2", "w1d2" ]
             }
         ]
@@ -410,6 +425,7 @@ mod tests {
                 "av": "accumulator_value_d1",
                 "mw": "w_metadata_d1",
                 "ias": "sig_d1",
+                "pp": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" } ],
                 "pw": [ "w0d1" ]
             },
             {
@@ -428,6 +444,7 @@ mod tests {
                 "av": "accumulator_value_d2",
                 "mw": "w_metadata_d2",
                 "ias": "sig_d2",
+                "pp": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" } ],
                 "pw": [ "w0d2" ]
             },
             {
@@ -446,6 +463,7 @@ mod tests {
                 "av": "accumulator_value_d3",
                 "mw": "w_metadata_d3",
                 "ias": "sig_d3",
+                "pp": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" } ],
                 "pw": [ "w0d3" ]
             }
         ]
