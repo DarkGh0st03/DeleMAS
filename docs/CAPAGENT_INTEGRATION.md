@@ -126,11 +126,20 @@ These differences are part of the comparison and are not hidden.
 | Delegation-chain verification | issuer-authenticated commitments with recursive parent binding, public material | HKDF chain recomputed from the provider's reference root C0, a secret of the verifier side |
 | Depth | trusted depth policy in the Rust verifier | `derivable` flag (Root derivable, Child not) and the adapter's depth equality |
 | Revocation | per credential, checked for every credential of the chain at each verification | no revocation protocol; the provider withdraws a Root's C0 (all or nothing); Children expire |
-| Selective disclosure | yes, also for ancestor permissions | no: a request carries its restriction chain |
+| Selective disclosure | yes, also for ancestor permissions (each distinct ancestor permission once, narrowest cover, canonical order, since the propagation of 13/12/2026) | no: a request carries its restriction chain |
 | Cardinality hiding | yes (randomized accumulator initialization) | no |
 | Replay protection | Gateway challenge consumed once (both mechanisms) | the same, plus the request-uid registry (adapter) |
 | Provider trust | public verification material and published status | the verifier side holds C0; whoever controls the provider can derive every capability |
 | Computational cost | pairing-based membership checks, signatures, resolver and status reads | HMAC/HKDF chain recomputation and JSON (de)serialization in C |
+
+**Issuance instant.** Since the W3C alignment the shared owner path sends no
+`valid_from` (the DeleMAS issuer uses its own clock). For CapAgent,
+`valid_from` stays a mechanism-specific parameter: when given (benchmarks,
+mechanism tests) it is used, otherwise the CapAgent issuer takes its own
+issuance second, as the owner did before. Expiry is unchanged (issuance second
++ `validity_seconds`, clamped by the library to the parent); the descriptive
+envelope renders `validFrom`/`validUntil` in the canonical form of the owner
+contract. Native algorithms and the capability representation are unchanged.
 
 Both mechanisms share the Engineer's Ed25519 approval of the proposed scope,
 OPA, the Gateway admissions, the durable audit trail and the authenticated
