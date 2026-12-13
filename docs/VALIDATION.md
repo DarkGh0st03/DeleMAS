@@ -672,12 +672,28 @@ evidence), plus one correction found in the final review:
   construction; the baseline-issued chain of the cross-version test is still
   accepted.
 
+- **Cost of the narrowest-cover selection (found by the propagated Level 1
+  benchmark).** Scanning every available permission for each permission to
+  justify made Child issuance with 128 exact permissions 43% slower than the
+  positional representation (selection 6.2 ms) and presentation generation
+  up to 177% slower at 15 disclosed exact permissions. An available
+  permission equal to the one justified is its own narrowest cover, so the
+  selection now takes it after an equality test (same result in every case;
+  commit `11874d0`). Re-measured against the experimental checkpoint
+  `ed32bea` (128-permission credentials, 30 repetitions): Child issuance
+  7.0 → 3.7 ms (selection 52 µs), presentation generation +1% to +23% (at
+  most +0.12 ms) for exact permissions and −19% to −30% with a directory
+  scope, verification unchanged for exact permissions and −26% to −51% with a
+  directory scope (2 to 15 disclosed), identical outcomes of the 306 negative
+  cases.
+
 Historical checkpoints are preserved as branches:
 `feature/w3c-vcdm-alignment` @ `8d1e5e0` and
 `feature/ancestor-evidence-deduplication` @ `9e3b12e`. The public DeleMAS
 context `contexts/delemas/v1.jsonld` is served from `main` at the URL pinned in
 `src/delegation/credentials/profile.rs`; its SHA-256 equals the pinned digest
-`17c55438…f4ec` (checked after the integration). CI on `4166193`: Node, Rust,
-OPA and Solidity suites green. The experimental branch
+`17c55438…f4ec` (checked after the integration). CI green (Node, Rust, OPA,
+Solidity) on `4166193`, `07ab449` and `11874d0`; this record is the final
+documentation commit of the integration. The experimental branch
 `experiment/capagent-comparison` receives the same implementation
 (`docs/reproducibility/ancestor-evidence-dedup/PROPAGATION_PLAN.md`).
