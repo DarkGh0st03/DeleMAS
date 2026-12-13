@@ -642,6 +642,7 @@ state ($\alpha$, $r$, signing key) and receives no help from the holder.
 - for every presentation, the same disclosed leaf permissions in the same
   relative order, and the same ancestor evidence sets at every level (their
   order is canonical, hence determined by the sets).
+- presentations generated honestly by the holder (`retain_only`).
 
 Their permission sets may otherwise differ, in content and in size. Then
 the joint distribution of all presentations is the same in both scenarios,
@@ -662,6 +663,23 @@ values and of data compatibility makes equal:
 The information-theoretic statement needs uniform $r$. The implementation
 draws $r$ from ChaCha12 seeded by the operating system, so its guarantee is
 computational.
+
+**Four stages, kept apart.**
+1. *Honest issuance* stores, in a credential, the narrowest covers of all
+   of its permissions in every ancestor (not minimized). Its holder sees
+   them; nobody else does unless the holder discloses them.
+2. *Presentation generation* (honest holder) reselects, from that stored
+   evidence, the narrowest covers of the disclosed permissions level by
+   level and minimizes them. The result depends only on the disclosed
+   permissions and on the ancestors' permission sets (below).
+3. *Disclosed ancestor evidence* is what a verifier receives: the result of
+   stage 2, in canonical order, with its witnesses. It is not hidden.
+4. *Conditional cardinality hiding* is the claim above. It concerns only
+   what stages 1–3 do not transmit, and holds only between compatible
+   scenarios, which fix the disclosed leaf permissions and the disclosed
+   ancestor evidence. For a sub-delegatee, which receives a credential
+   rather than a presentation, the corresponding condition fixes the
+   evidence stored at issuance (stage 1) in its own credential.
 
 **Leaf privacy is not chain privacy.**
 - The ancestor evidence is **disclosed**: for every ancestor, the distinct
@@ -770,12 +788,21 @@ every deployment start.
 
 | Element | Library | Enforced here |
 |---|---|---|
-| $\mathbb{G}_1$ points ($V$, witnesses) | curve check on deserialization; BN254 $\mathbb{G}_1$ has cofactor 1 | not the identity; $V$ canonically encoded |
-| $\mathbb{G}_2$ points ($\tilde P$, $\tilde Q$) | validated, subgroup check | not the identity (also $P$) |
+| $\mathbb{G}_1$ points ($V$, witnesses) | curve check on deserialization; BN254 $\mathbb{G}_1$ has cofactor 1 | not the identity; canonically encoded (re-encoding equals the received bytes: no trailing bytes, no alternative encoding) |
+| $\mathbb{G}_2$ points ($\tilde P$, $\tilde Q$) | validated, subgroup check | not the identity (also $P$); canonically encoded |
 | Issuer Ed25519 key | rejects non-points | OKP/Ed25519 JWK only; small-order keys rejected |
 | Issuer signature | no check | 64 bytes, canonical base64url, `verify_strict` |
 | $r$ | no check | non-zero by rejection sampling; zeroized |
 | permissions | no check | at most 128, distinct, non-empty |
+
+Canonical encoding is enforced by the shared decoder
+(`AccumulatorUtils::deserialize`) for every accumulator element. Before this
+check, a decoder that reads from a byte slice stopped after the point, so a
+holder could append bytes to any witness and still be accepted. The verified
+point was unchanged, so no authorization decision could change; the effect
+was encoding malleability and unbounded growth of presentations. Regression:
+`non_canonical_witness_encodings_are_rejected`,
+`decoding_requires_the_canonical_encoding`.
 
 Every check runs once per element in the core library, which all production
 entry points use: the Gateway native binding, the adapter runtime and the

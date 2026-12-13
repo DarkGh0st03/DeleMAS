@@ -613,3 +613,46 @@ fn presented_evidence_does_not_depend_on_undisclosed_siblings() {
         json!([[serde_json::to_value(dir("src/server", Operation::ReadFile)).unwrap()], [serde_json::to_value(&users).unwrap()]])
     );
 }
+
+/// Witnesses must be canonical encodings: before the strict decoder, a holder
+/// could append bytes to any witness (the decoder stopped after the point)
+/// and the presentation was still accepted. Each case is re-signed by the
+/// holder and must be rejected by the encoding check, not by another check.
+#[test]
+fn non_canonical_witness_encodings_are_rejected() {
+    use multibase::Base::Base64Url;
+    let w = World::new();
+    let (_, backend, _, child) = backend_chain(&w);
+    let one = vec![backend_permissions()[2].clone()];
+    let pad = |s: &str, extra: &[u8]| {
+        let mut b = Base64Url.decode(s).unwrap();
+        b.extend_from_slice(extra);
+        Base64Url.encode(b)
+    };
+    // Control: the untouched presentation is accepted.
+    w.verify(&backend, &child, one.clone(), None, untouched).0.unwrap();
+    let cases: Vec<(&str, Box<dyn Fn(&mut Value)>)> = vec![
+        ("ancestor permission witness", Box::new(move |v: &mut Value| {
+            let x = entry(v, 0)["pw"][0].as_str().unwrap().to_string();
+            entry(v, 0)["pw"][0] = json!(pad(&x, &[0, 1, 2]));
+        })),
+        ("ancestor metadata witness", Box::new(move |v: &mut Value| {
+            let x = entry(v, 0)["mw"].as_str().unwrap().to_string();
+            entry(v, 0)["mw"] = json!(pad(&x, &[0]));
+        })),
+        ("leaf permission witness", Box::new(move |v: &mut Value| {
+            let s = &mut v["verifiableCredential"][0]["credentialSubject"];
+            let x = s["pw"][0].as_str().unwrap().to_string();
+            s["pw"][0] = json!(pad(&x, &[7]));
+        })),
+        ("leaf metadata witness", Box::new(move |v: &mut Value| {
+            let s = &mut v["verifiableCredential"][0]["credentialSubject"];
+            let x = s["mw"].as_str().unwrap().to_string();
+            s["mw"] = json!(pad(&x, &[9, 9]));
+        })),
+    ];
+    for (label, tamper) in cases {
+        let e = rejected(w.verify(&backend, &child, one.clone(), None, |v| tamper(v)), label);
+        assert!(e.contains("not canonically encoded"), "{label}: {e}");
+    }
+}

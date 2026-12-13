@@ -646,6 +646,8 @@ decisions carry verified attribution.
 the design notes: no defect in non-amplification or in the verifier; the
 privacy discussion was completed (issuance-time disclosure to the delegatee;
 evidence counts can differ from the positional representation in both
-directions). Open, pre-existing and unverified: witness decoding may accept
-trailing bytes (no security effect; only a canonical-encoding claim for the
-whole presentation would depend on it).
+directions). The open encoding question it raised was then resolved: before
+the final integration, witnesses with trailing bytes were demonstrably
+accepted (verified point unchanged, so no authorization effect); the shared
+decoder now requires the canonical encoding of every accumulator element
+(`non_canonical_witness_encodings_are_rejected`).
