@@ -2518,7 +2518,10 @@ fn record_issuance_timing(
             "parent_binding_ms": ms(t.parent_binding_ns),
             "commitment_signing_ms": ms(t.commitment_signing_ns),
             "accumulated_elements": t.accumulated_elements,
+            "ancestor_selection_ms": ms(t.ancestor_selection_ns),
             "hierarchy_depth": credential.credential().hierarchy().len(),
+            "ancestor_permissions": credential.credential().hierarchy().iter()
+                .map(|e| e.permissions().len()).sum::<usize>(),
             "credential_bytes": bytes,
         })
     );

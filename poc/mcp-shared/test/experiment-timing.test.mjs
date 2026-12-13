@@ -44,3 +44,20 @@ test("timing: crypto sizes are counts and byte lengths only", () => {
   assert.equal(child.permissions, 2); assert.equal(typeof child.credential_bytes, "number");
   for (const v of [...Object.values(out), ...Object.values(child)]) assert.equal(typeof v, "number");
 });
+
+test("cryptoSizes reports DeleMAS evidence counts and nothing for other formats", () => {
+  const subject = {per: [{}, {}], pw: ["w1", "w2"], mw: "m",
+    hierarchy: [{pp: [{}], pw: ["a"]}, {pp: [{}, {}], pw: ["b", "c"]}]};
+  const vp = ["h", Buffer.from(JSON.stringify({verifiableCredential: [{credentialSubject: subject}]})).toString("base64url"), "s"].join(".");
+  const out = cryptoSizes("create_presentation", {disclosed_permissions: [{}, {}]}, {signed_vp: vp});
+  assert.deepEqual({depth: out.depth, metadata_witnesses: out.metadata_witnesses, permission_witnesses_leaf: out.permission_witnesses_leaf,
+    ancestor_permissions: out.ancestor_permissions, permission_witnesses_ancestor: out.permission_witnesses_ancestor},
+  {depth: 2, metadata_witnesses: 3, permission_witnesses_leaf: 2, ancestor_permissions: 3, permission_witnesses_ancestor: 3});
+  const child = cryptoSizes("issue_child", {permissions: [{}, {}]}, {id: "urn:x", credentialSubject: subject});
+  assert.equal(child.ancestor_permissions, 3);
+  // A CapAgent-shaped presentation (no DeleMAS evidence structure): no counts.
+  const other = cryptoSizes("create_presentation", {disclosed_permissions: [{}]},
+    {signed_vp: ["h", Buffer.from(JSON.stringify({requests: ["r"]})).toString("base64url"), "s"].join(".")});
+  assert.equal(other.ancestor_permissions, undefined);
+  assert.equal(other.metadata_witnesses, undefined);
+});

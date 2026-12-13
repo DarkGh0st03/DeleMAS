@@ -1,5 +1,7 @@
 /**
- * Versioned experimental export of one session (delemas-session-export/v1)
+ * Versioned experimental export of one session (delemas-session-export/v2;
+ * v1 bundles remain readable and keep their meaning: v2 only adds DeleMAS
+ * evidence columns and summaries, null for other mechanisms)
  * and its CSV tables. Pure functions over the stored session record, its
  * collected timing events and optional ingested container-log events.
  *
@@ -12,7 +14,9 @@ import {createHash} from "node:crypto";
 import {canonicalJson} from "./manifest.mjs";
 import {summarizeSession} from "./metrics.mjs";
 
-export const EXPORT_SCHEMA = "delemas-session-export/v1";
+export const EXPORT_SCHEMA = "delemas-session-export/v2";
+/** Earlier schemas accepted when reading and verifying historical bundles. */
+export const READABLE_EXPORT_SCHEMAS = Object.freeze(["delemas-session-export/v1", EXPORT_SCHEMA]);
 const SECRET_PATTERNS = [/AIza[0-9A-Za-z_-]{20,}/u, /sk-ant-[0-9A-Za-z_-]{8,}/u, /-----BEGIN [A-Z ]*PRIVATE KEY-----/u,
   /eyJ[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{10,}/u, /gh[pousr]_[0-9A-Za-z]{20,}/u];
 const sha = v => createHash("sha256").update(canonicalJson(v)).digest("hex");
@@ -76,7 +80,7 @@ export function buildExport({session, eventsBundle = {}, ingested = [], generate
 
 /** Verify an export bundle's section and bundle checksums. */
 export function verifyExport(bundle) {
-  if (bundle?.schema !== EXPORT_SCHEMA || !bundle.integrity) return {ok: false, reason: "schema"};
+  if (!READABLE_EXPORT_SCHEMAS.includes(bundle?.schema) || !bundle.integrity) return {ok: false, reason: "schema"};
   for (const [k, digest] of Object.entries(bundle.integrity.sections))
     if (sha(bundle[k]) !== digest) return {ok: false, reason: `section ${k} changed`};
   const {bundle_sha256, ...rest} = bundle.integrity;
@@ -89,7 +93,7 @@ export function validateExportShape(bundle) {
   const errors = [];
   const need = ["manifest", "session", "summary", "model_invocations", "authorization_decisions",
     "credential_operations", "tasks", "runner_runs", "failure_events", "timing_events", "integrity"];
-  if (bundle?.schema !== EXPORT_SCHEMA) errors.push("schema");
+  if (!READABLE_EXPORT_SCHEMAS.includes(bundle?.schema)) errors.push("schema");
   for (const k of need) if (!(k in (bundle ?? {}))) errors.push("missing " + k);
   for (const k of ["model_invocations", "authorization_decisions", "credential_operations", "tasks", "runner_runs", "failure_events", "timing_events"])
     if (bundle && k in bundle && !Array.isArray(bundle[k])) errors.push(k + " not an array");
@@ -140,6 +144,11 @@ export function sessionRow(bundle) {
     tasks: s.tasks.count, repair_tasks: s.tasks.repair_tasks, recovery_attempts: s.tasks.recovery_attempts,
     runner_runs: s.tasks.runner_runs, children_issued: s.credentials.children_issued,
     presentations_created: s.credentials.presentations_created,
+    // v2 (DeleMAS only; null for other mechanisms and for v1 bundles).
+    ancestor_permissions_median: s.credentials.presentation_evidence?.ancestor_permissions?.median ?? null,
+    membership_checks_median: s.credentials.verification_membership_checks?.total?.median ?? null,
+    ancestor_coverage_us_median: s.credentials.verification_membership_checks?.ancestor_coverage_us?.median ?? null,
+    ancestor_selection_ms_median: s.credentials.issuance_ancestor_selection_ms?.median ?? null,
     measurement_complete: s.completeness.complete
   };
 }

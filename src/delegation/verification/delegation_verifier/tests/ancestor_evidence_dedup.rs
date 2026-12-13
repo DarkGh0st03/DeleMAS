@@ -312,6 +312,15 @@ fn multi_level_further_delegation_selects_evidence_leaf_to_root() {
     assert_eq!(result.unwrap().hierarchy_depth(), 2);
     assert_eq!(t.membership_checks, (1 + 2) + (1 + 2) + (1 + 2));
     assert_eq!(t.ancestor_coverage.calls, 2);
+    // Breakdown of the actual checks: three credentials, two disclosed leaf
+    // permissions, two plus two ancestor evidence permissions.
+    assert_eq!(t.metadata_witness_checks, 3);
+    assert_eq!(t.leaf_permission_witness_checks, 2);
+    assert_eq!(t.ancestor_permission_witness_checks, 4);
+    assert_eq!(
+        t.metadata_witness_checks + t.leaf_permission_witness_checks + t.ancestor_permission_witness_checks,
+        t.membership_checks
+    );
     // Disclosing one permission prunes every level again.
     let one = vec![grant[0].clone()];
     let vp = presented(&helper, &grandchild, one.clone());

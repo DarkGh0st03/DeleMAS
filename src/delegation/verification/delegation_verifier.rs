@@ -224,6 +224,11 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
                 ancestor_permissions,
                 now_ns,
             )?;
+            if let Some(sink) = &self.crypto_timings {
+                let mut t = sink.borrow_mut();
+                t.metadata_witness_checks += 1;
+                t.ancestor_permission_witness_checks += ancestor_permissions.len() as u64;
+            }
             descendant_permissions = ancestor_permissions;
             current = delegator.id();
         }
@@ -239,6 +244,11 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
             &permissions,
             now_ns,
         )?;
+        if let Some(sink) = &self.crypto_timings {
+            let mut t = sink.borrow_mut();
+            t.metadata_witness_checks += 1;
+            t.leaf_permission_witness_checks += permissions.len() as u64;
+        }
 
         // Registration alone is not sufficient for the root of authority.
         // The root issuer must be explicitly configured as a trust anchor.

@@ -39,6 +39,10 @@ if (opt("--delemas")) {
       if (r[c + "_us"] !== undefined)
         rows.push({level: 0, mechanism: "delemas", operation: `issue_${r.kind}:${c}`, layer: "native (Rust core, nested)",
           n: num(r.n), k: null, depth: null, rep: num(r.rep), value: num(r[c + "_us"]), unit: "us"});
+    // Since the ancestor-evidence deduplication (column absent in older outputs).
+    if (r.ancestor_selection_us !== undefined && r.kind === "child")
+      rows.push({level: 0, mechanism: "delemas", operation: "issue_child:ancestor_selection", layer: "native (Rust core, nested)",
+        n: num(r.n), k: null, depth: null, rep: num(r.rep), value: num(r.ancestor_selection_us), unit: "us"});
     rows.push({level: 1, mechanism: "delemas", operation: `credential_bytes_${r.kind}`, layer: "native (Rust core)",
       n: num(r.n), k: null, depth: null, rep: num(r.rep), value: num(r.credential_bytes), unit: "bytes"});
   }
@@ -48,6 +52,16 @@ if (opt("--delemas")) {
     rows.push({...base, level: 2, operation: `verify:${r.config}:${r.mode}`, layer: "native verifier, in-memory trust sources",
       value: num(r.verify_us), unit: "us"});
     rows.push({...base, level: 1, operation: `vp_bytes:${r.config}:${r.mode}`, layer: "native (Rust core)", value: num(r.vp_bytes), unit: "bytes"});
+    // DeleMAS-only (absent in older outputs and never emitted for CapAgent):
+    // membership verifications actually performed, their breakdown, and the
+    // ancestor coverage checks of the verifier.
+    for (const [col, op, unit] of [["membership_checks", "membership_checks", "count"],
+      ["metadata_checks", "membership_checks:metadata", "count"], ["leaf_permission_checks", "membership_checks:leaf_permission", "count"],
+      ["ancestor_permission_checks", "membership_checks:ancestor_permission", "count"], ["c_coverage_us", "ancestor_coverage", "us"]])
+      if (r[col] !== undefined)
+        rows.push({...base, level: col === "c_coverage_us" ? 0 : 2, operation: `${op}:${r.config}:${r.mode}`,
+          layer: col === "c_coverage_us" ? "native verifier (nested)" : "native verifier, in-memory trust sources",
+          value: num(r[col]), unit});
   }
 }
 if (opt("--capagent")) {

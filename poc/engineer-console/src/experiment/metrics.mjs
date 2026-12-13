@@ -156,12 +156,19 @@ export function credentialRows(events) {
     if (e.event === "credential_lifecycle_timing")
       rows.push({at: e.at ?? e.received_at, source: e.event, mechanism: e.mechanism ?? null, operation: e.op ?? null,
         ok: e.ok ?? null, duration_ms: e.ms ?? null, permissions: e.permissions ?? null, disclosed_permissions: null,
-        credential_bytes: e.credential_bytes ?? null, evidence_bytes: null, scope: "owner (wallet IPC + chain)"});
+        credential_bytes: e.credential_bytes ?? null, evidence_bytes: null,
+        depth: null, metadata_witnesses: null, permission_witnesses_leaf: null, ancestor_permissions: null,
+        permission_witnesses_ancestor: null, scope: "owner (wallet IPC + chain)"});
     else if (e.event === "native_crypto_ipc_timing" || e.event === "mcp_crypto_timing")
       rows.push({at: e.at ?? e.received_at, source: e.event, mechanism: e.mechanism ?? null, operation: e.operation ?? null,
         ok: e.ok ?? null, duration_ms: e.round_trip_ms ?? e.total_ms ?? null, permissions: e.permissions ?? null,
         disclosed_permissions: e.disclosed_permissions ?? null, credential_bytes: e.credential_bytes ?? null,
         evidence_bytes: e.evidence_bytes ?? null,
+        // DeleMAS evidence structure (export v2); null when not reported (other mechanisms, older runs).
+        depth: e.depth ?? null, metadata_witnesses: e.metadata_witnesses ?? null,
+        permission_witnesses_leaf: e.permission_witnesses_leaf ?? null,
+        ancestor_permissions: e.ancestor_permissions ?? null,
+        permission_witnesses_ancestor: e.permission_witnesses_ancestor ?? null,
         scope: e.event === "mcp_crypto_timing" ? "MCP worker call, inclusive of the wallet IPC" : "wallet IPC round trip",
         t_ms: Number.isFinite(e.t_ms) ? e.t_ms : null});
   }
@@ -180,7 +187,8 @@ function credentialSummary(session, events, rows) {
   // An enclosed IPC line adds only the facts its MCP call lacks (sizes, counts); durations stay the MCP ones.
   const merged = mcp.map(m => {
     const r = inner.find(i => encloses(m, i));
-    return r ? {...m, ...Object.fromEntries(["permissions", "disclosed_permissions", "credential_bytes", "evidence_bytes"]
+    return r ? {...m, ...Object.fromEntries(["permissions", "disclosed_permissions", "credential_bytes", "evidence_bytes",
+      "depth", "metadata_witnesses", "permission_witnesses_leaf", "ancestor_permissions", "permission_witnesses_ancestor"]
       .map(k => [k, m[k] ?? r[k]]))} : m;
   });
   const ipc = [...merged, ...inner.filter(r => !mcp.some(m => encloses(m, r)))];
@@ -198,6 +206,13 @@ function credentialSummary(session, events, rows) {
     } catch { capagent = {root_bundles: 1, root_individual_capabilities: null, note: "grouping not derivable"}; }
   }
   const verif = (events ?? []).filter(e => e.event === "vc_verification_timing" || e.event === "capagent_verification_timing");
+  // DeleMAS-specific evidence metrics (export v2): null, not zero, for other mechanisms.
+  const delemas = mechanism === "delemas";
+  const only = v => delemas ? v : null;
+  const presented = ipc.filter(r => r.operation === "create_presentation");
+  const native = verif.filter(e => e.event === "vc_verification_timing" && e.ok !== false);
+  const checks = k => describe(native.map(e => e.membership_checks?.[k] ?? null).filter(v => v !== null));
+  const phases = (events ?? []).filter(e => e.event === "credential_op_timing" && e.op === "issue_child_phases");
   return {
     mechanism, collected,
     roots_issued: lifecycle.filter(r => r.operation === "issue_root" && r.ok !== false).length || null,
@@ -208,11 +223,24 @@ function credentialSummary(session, events, rows) {
     child_credential_bytes: describe(ipc.filter(r => r.operation === "issue_child").map(r => r.credential_bytes)),
     presentation_bytes: describe(ipc.filter(r => r.operation === "create_presentation").map(r => r.evidence_bytes)),
     disclosed_permissions: describe(ipc.filter(r => r.operation === "create_presentation").map(r => r.disclosed_permissions)),
+    presentation_evidence: only({
+      depth: describe(presented.map(r => r.depth)),
+      metadata_witnesses: describe(presented.map(r => r.metadata_witnesses)),
+      permission_witnesses_leaf: describe(presented.map(r => r.permission_witnesses_leaf)),
+      ancestor_permissions: describe(presented.map(r => r.ancestor_permissions)),
+      permission_witnesses_ancestor: describe(presented.map(r => r.permission_witnesses_ancestor))
+    }),
+    verification_membership_checks: only({
+      total: checks("total"), metadata: checks("metadata"), leaf_permission: checks("leaf_permission"),
+      ancestor_permission: checks("ancestor_permission"),
+      ancestor_coverage_us: describe(native.map(e => e.crypto?.ancestor_coverage?.us ?? null).filter(v => v !== null))
+    }),
+    issuance_ancestor_selection_ms: only(describe(phases.map(e => e.ancestor_selection_ms ?? null).filter(v => v !== null))),
     child_permissions: describe(ipc.filter(r => r.operation === "issue_child").map(r => r.permissions)),
     verifier_internal_samples: verif.length,
     capagent,
-    delemas_disclosure_note: mechanism === "delemas"
-      ? "disclosed_permissions counts the permissions disclosed in a presentation; ancestor permissions needed to verify attenuation are not separately counted"
+    delemas_disclosure_note: delemas
+      ? "disclosed_permissions counts the leaf permissions disclosed in a presentation; presentation_evidence counts the distinct ancestor evidence permissions and the metadata and permission witnesses it carries; verification_membership_checks are the membership verifications the native verifier actually performed (export v2)"
       : null,
     counting_note: "counts need DELEMAS_EXPERIMENT_TIMING=1; null means not collected, not zero. Each operation counted once: MCP worker calls plus wallet IPC operations not enclosed by one"
   };

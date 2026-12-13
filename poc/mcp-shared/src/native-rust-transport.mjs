@@ -62,6 +62,30 @@ export async function invokeNativeCryptoWire(
  });
 }
 
+/** DeleMAS credential subject presented in a VP (JWS payload); undefined for
+ * any other format (e.g. CapAgent), so that its counts stay null. */
+function presentedSubject(jws){
+ try{
+  const part=jws.split(".")[1];
+  const payload=JSON.parse(Buffer.from(part,"base64url").toString("utf8"));
+  return payload?.verifiableCredential?.[0]?.credentialSubject;
+ }catch{return undefined;}
+}
+/** Measurement: DeleMAS evidence structure counts of one credential subject
+ * (no values): chain depth, metadata witnesses (one per credential), leaf
+ * permission witnesses, distinct ancestor evidence permissions and their
+ * witnesses. Empty for a subject that is not a DeleMAS Delegation Credential. */
+export function evidenceCounts(subject){
+ if(!subject||typeof subject!=="object"||!Array.isArray(subject.pw)||
+    !Array.isArray(subject.hierarchy))return {};
+ const entries=subject.hierarchy;
+ if(!entries.every(e=>Array.isArray(e?.pp)&&Array.isArray(e?.pw)))return {};
+ const sum=f=>entries.reduce((n,e)=>n+f(e),0);
+ return {depth:entries.length,metadata_witnesses:entries.length+1,
+  permission_witnesses_leaf:subject.pw.length,
+  ancestor_permissions:sum(e=>e.pp.length),
+  permission_witnesses_ancestor:sum(e=>e.pw.length)};
+}
 /** Measurement: permission counts and credential/evidence sizes only. */
 export function cryptoSizes(operation,body,result){
  const count=v=>Array.isArray(v)?v.length:undefined;
@@ -70,8 +94,14 @@ export function cryptoSizes(operation,body,result){
  if(granted!==undefined)out.permissions=granted;
  if(disclosed!==undefined)out.disclosed_permissions=disclosed;
  if(result&&typeof result==="object"){
-  if(typeof result.signed_vp==="string")out.evidence_bytes=Buffer.byteLength(result.signed_vp,"utf8");
-  if(operation==="issue_child"){const b=jsonBytes(result);if(b!==null)out.credential_bytes=b;}
+  if(typeof result.signed_vp==="string"){
+   out.evidence_bytes=Buffer.byteLength(result.signed_vp,"utf8");
+   Object.assign(out,evidenceCounts(presentedSubject(result.signed_vp)));
+  }
+  if(operation==="issue_child"){
+   const b=jsonBytes(result);if(b!==null)out.credential_bytes=b;
+   Object.assign(out,evidenceCounts(result?.credentialSubject));
+  }
  }
  return out;
 }

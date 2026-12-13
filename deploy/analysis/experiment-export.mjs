@@ -6,7 +6,7 @@
  *
  * STATE_DIR is the console state directory (the `state` volume, mounted
  * read-only). For every session (or only the listed ones) it writes
- * OUT_DIR/sessions/<id>.json (delemas-session-export/v1, with integrity
+ * OUT_DIR/sessions/<id>.json (delemas-session-export/v2, with integrity
  * checksums) and the CSV tables OUT_DIR/*.csv. --log ingests timestamped
  * container logs (`docker compose logs --timestamps --no-color app runner`)
  * for the native verifier and Runner timing lines.

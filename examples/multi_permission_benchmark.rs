@@ -543,6 +543,13 @@ struct CryptoSums {
     issuer_signature_us: f64,
     witnesses_us: f64,
     keys_reused: u64,
+    // Appended columns (deduplicated ancestor evidence): actual membership
+    // verifications and their breakdown, and the ancestor coverage checks.
+    membership_checks: u64,
+    metadata_checks: u64,
+    leaf_permission_checks: u64,
+    ancestor_permission_checks: u64,
+    coverage_us: f64,
 }
 
 impl CryptoSums {
@@ -553,6 +560,11 @@ impl CryptoSums {
         self.issuer_signature_us += us(t.issuer_signature.ns);
         self.witnesses_us += us(t.accumulator_witnesses.ns);
         self.keys_reused += reused;
+        self.membership_checks += t.membership_checks;
+        self.metadata_checks += t.metadata_witness_checks;
+        self.leaf_permission_checks += t.leaf_permission_witness_checks;
+        self.ancestor_permission_checks += t.ancestor_permission_witness_checks;
+        self.coverage_us += us(t.ancestor_coverage.ns);
     }
 }
 
@@ -651,6 +663,11 @@ fn trial(f: &Fixture, multi: bool, k: usize, seq: &mut u64) -> Result<Trial, Str
         t.crypto.issuer_signature_us += crypto.issuer_signature_us;
         t.crypto.witnesses_us += crypto.witnesses_us;
         t.crypto.keys_reused += crypto.keys_reused;
+        t.crypto.membership_checks += crypto.membership_checks;
+        t.crypto.metadata_checks += crypto.metadata_checks;
+        t.crypto.leaf_permission_checks += crypto.leaf_permission_checks;
+        t.crypto.ancestor_permission_checks += crypto.ancestor_permission_checks;
+        t.crypto.coverage_us += crypto.coverage_us;
         match r {
             Ok(depth) => t.depth_ok &= depth == expected_depth(f.config),
             Err(_) => t.ok = false,
@@ -924,7 +941,7 @@ fn issuance_bench(out: &PathBuf, reps: usize, warmup: usize) -> Result<(), Strin
     let orchestrator = issuer(ORCHESTRATOR, &material, &chain)?;
     let files: Vec<Permission> = (0..n_permissions()).map(|i| file_permission(i, Operation::ReadFile)).collect();
     let mut csv = File::create(out.join("issuance.csv")).map_err(|e| e.to_string())?;
-    writeln!(csv, "n,kind,rep,issue_us,randomization_us,accumulation_us,witness_generation_us,parent_binding_us,commitment_signing_us,accumulated_elements,credential_bytes").unwrap();
+    writeln!(csv, "n,kind,rep,issue_us,randomization_us,accumulation_us,witness_generation_us,parent_binding_us,commitment_signing_us,accumulated_elements,credential_bytes,ancestor_selection_us").unwrap();
     for rep in 0..(warmup + reps) {
         let t = Instant::now();
         let root = engineer.issue_delegation_verifiable_credential(
@@ -958,10 +975,11 @@ fn issuance_bench(out: &PathBuf, reps: usize, warmup: usize) -> Result<(), Strin
             let f = |ns: u128| ns as f64 / 1000.0;
             writeln!(
                 csv,
-                "{},{},{},{:.1},{:.1},{:.1},{:.1},{:.1},{:.1},{},{}",
+                "{},{},{},{:.1},{:.1},{:.1},{:.1},{:.1},{:.1},{},{},{:.1}",
                 n_permissions(), kind, rep - warmup, us,
                 f(p.randomization_ns), f(p.accumulation_ns), f(p.witness_generation_ns),
-                f(p.parent_binding_ns), f(p.commitment_signing_ns), p.accumulated_elements, bytes
+                f(p.parent_binding_ns), f(p.commitment_signing_ns), p.accumulated_elements, bytes,
+                f(p.ancestor_selection_ns)
             )
             .unwrap();
         }
@@ -1005,7 +1023,7 @@ fn main() -> Result<(), String> {
     issuance_bench(&out, issuance_reps, warmup)?;
 
     let mut pos = File::create(out.join("positive.csv")).map_err(|e| e.to_string())?;
-    writeln!(pos, "n,config,mode,k,rep,n_vps,gen_us,verify_us,total_us,vp_bytes,q_identity_status,q_trust_anchor,q_latest_material_version,q_material_anchor,q_accumulator_data,q_verification_key,q_status_anchor,q_status_list_fetch,q_chain_reads,q_total,ok,depth_ok,key_mode,c_commitment_us,c_key_lookup_us,c_issuer_signature_us,c_witnesses_us,keys_reused").unwrap();
+    writeln!(pos, "n,config,mode,k,rep,n_vps,gen_us,verify_us,total_us,vp_bytes,q_identity_status,q_trust_anchor,q_latest_material_version,q_material_anchor,q_accumulator_data,q_verification_key,q_status_anchor,q_status_list_fetch,q_chain_reads,q_total,ok,depth_ok,key_mode,c_commitment_us,c_key_lookup_us,c_issuer_signature_us,c_witnesses_us,keys_reused,membership_checks,metadata_checks,leaf_permission_checks,ancestor_permission_checks,c_coverage_us").unwrap();
     let mut neg = File::create(out.join("negative.csv")).map_err(|e| e.to_string())?;
     writeln!(neg, "config,case,k,rep,stage,rejected,verify_us,error").unwrap();
 
@@ -1036,7 +1054,7 @@ fn main() -> Result<(), String> {
                 let c = t.counts;
                 writeln!(
                     pos,
-                    "{},{},{},{},{},{},{:.1},{:.1},{:.1},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.1},{:.1},{:.1},{:.1},{}",
+                    "{},{},{},{},{},{},{:.1},{:.1},{:.1},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.1},{:.1},{:.1},{:.1},{},{},{},{},{},{:.1}",
                     n_permissions(),
                     config.name(),
                     if multi { "multi" } else { "single" },
@@ -1064,7 +1082,12 @@ fn main() -> Result<(), String> {
                     t.crypto.key_lookup_us,
                     t.crypto.issuer_signature_us,
                     t.crypto.witnesses_us,
-                    t.crypto.keys_reused
+                    t.crypto.keys_reused,
+                    t.crypto.membership_checks,
+                    t.crypto.metadata_checks,
+                    t.crypto.leaf_permission_checks,
+                    t.crypto.ancestor_permission_checks,
+                    t.crypto.coverage_us
                 )
                 .unwrap();
             }

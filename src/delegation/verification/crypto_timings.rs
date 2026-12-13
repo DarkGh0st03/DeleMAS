@@ -29,6 +29,12 @@ pub struct CryptoTimings {
     /// Membership verifications actually performed (metadata and permission
     /// witnesses of every verified credential).
     pub membership_checks: u64,
+    /// Breakdown of `membership_checks`: metadata witnesses (one per
+    /// credential of the chain), witnesses of disclosed leaf permissions and
+    /// witnesses of ancestor evidence permissions.
+    pub metadata_witness_checks: u64,
+    pub leaf_permission_witness_checks: u64,
+    pub ancestor_permission_witness_checks: u64,
 }
 
 pub type CryptoTimingsRef = Rc<RefCell<CryptoTimings>>;

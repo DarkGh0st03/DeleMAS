@@ -300,7 +300,7 @@ test("session manager: manifest at start, failed Planning still finalized, expor
     assert.equal(summary.outcome.category, "infrastructure_failure");
     assert.equal(summary.outcome.stage, "planning");
     const bundle = s.exportSession(session.id);
-    assert.equal(bundle.schema, "delemas-session-export/v1");
+    assert.equal(bundle.schema, "delemas-session-export/v2");
     assert.equal(bundle.synthetic, true);
     assert.equal(JSON.stringify(bundle).includes("Add a filter"), false);
     const acc = s.setAcceptance(session.id, {verdict: "not_assessed", method: "engineer_review"});
@@ -309,4 +309,37 @@ test("session manager: manifest at start, failed Planning still finalized, expor
       "not_assessed");
     assert.equal(s.get(session.id).experiment_manifest.experiment.campaign_id, "synthetic-check", "manifest unchanged");
   } finally { await new Promise(r => setTimeout(r, 80)); rmSync(stateDir, {recursive: true, force: true}); }
+});
+
+test("export v2: DeleMAS evidence metrics reported, null for CapAgent, v1 bundles still readable", () => {
+  const T0 = "2026-12-09T10:01:41.000Z";
+  const events = [
+    {event: "native_crypto_ipc_timing", at: T0, operation: "create_presentation", ok: true, round_trip_ms: 3, t_ms: 10,
+      disclosed_permissions: 2, evidence_bytes: 4500, depth: 1, metadata_witnesses: 2, permission_witnesses_leaf: 2,
+      ancestor_permissions: 1, permission_witnesses_ancestor: 1},
+    {event: "vc_verification_timing", at: T0, ok: true, permissions: 2, crypto: {ancestor_coverage: {calls: 1, us: 6.5}},
+      membership_checks: {total: 6, metadata: 2, leaf_permission: 2, ancestor_permission: 2}},
+    {event: "credential_op_timing", at: T0, op: "issue_child_phases", ancestor_selection_ms: 0.012}];
+  const delemas = summarizeSession(fixture({delegation_mechanism: "delemas"}), {events, collected: true}).credentials;
+  assert.equal(delemas.presentation_evidence.ancestor_permissions.median, 1);
+  assert.equal(delemas.presentation_evidence.metadata_witnesses.median, 2);
+  assert.equal(delemas.verification_membership_checks.total.median, 6);
+  assert.equal(delemas.verification_membership_checks.ancestor_permission.median, 2);
+  assert.equal(delemas.verification_membership_checks.ancestor_coverage_us.median, 6.5);
+  assert.equal(delemas.issuance_ancestor_selection_ms.median, 0.012);
+  const capagent = summarizeSession(fixture(), {events, collected: true}).credentials;
+  assert.equal(capagent.presentation_evidence, null);
+  assert.equal(capagent.verification_membership_checks, null);
+  assert.equal(capagent.issuance_ancestor_selection_ms, null);
+  const row = sessionRow(buildExport({session: fixture(), eventsBundle: {events, collected: true}, generatedAt: new Date(0)}));
+  for (const k of ["ancestor_permissions_median", "membership_checks_median", "ancestor_coverage_us_median", "ancestor_selection_ms_median"])
+    assert.equal(row[k], null, k);
+  // A historical v1 bundle keeps verifying and validating.
+  const v2 = buildExport({session: fixture({delegation_mechanism: "delemas"}), eventsBundle: {events, collected: true}, generatedAt: new Date(0)});
+  assert.equal(v2.schema, "delemas-session-export/v2");
+  assert.equal(verifyExport(v2).ok, true);
+  const v1 = structuredClone(v2);
+  v1.schema = "delemas-session-export/v1";
+  assert.deepEqual(validateExportShape(v1), []);
+  assert.equal(verifyExport(v1).ok, false, "bundle digest covers the schema field");
 });

@@ -20,6 +20,8 @@ and the mandatory accountability records are the same with or without it.
 | Start of this work | `ab81275f9d8d9af8f334f9e72e12feaac2fbf76c` |
 | Commits | pricing configuration; experiment record (manifest, collector, outcome classes, export); offline tools and Console card; scripted sessions through the Gemini model stack; runtime facts at start; expected negatives; benchmark byte units; documentation; seven measurement fixes found by the validation battery (section 11) |
 | Validation images | battery on the image built from `ac45c7c1`; confirmation sessions and screenshots on the image built from `57d01bb5`, the last code commit (later commits change documentation and examples only) |
+| Experimental checkpoint before propagation | `ed32beaeb5d788d8baa501b41251c39300e94b1b` (historical records in `docs/reproducibility/measurement-examples/` refer to it and to export v1) |
+| Propagated DeleMAS | `main` @ `4166193a792bc284e2b216b8c1410d04bc2b9952` (W3C VCDM alignment and duplicate-free ancestor evidence), merged 13/12/2026; CapAgent unchanged except its issuance instant (section 4, *CapAgent issuance time*) |
 
 ## 2. Architecture
 
@@ -136,7 +138,34 @@ derived from the approved permission groups), bundles, invocation credentials
 (Child credentials and presentations) and composite operations (batch reads and
 write sets: one Gateway decision covering several resources). For DeleMAS,
 `disclosed_permissions` (what a presentation reveals) is kept apart from the
-permissions held by the Child and its ancestors. Evidence sizes of both
+permissions held by the Child and its ancestors.
+
+**DeleMAS evidence metrics (export v2).** Since the propagation of the
+duplicate-free ancestor evidence, DeleMAS records keep five quantities apart,
+which must not be merged with each other or with CapAgent capabilities:
+
+| Field | Meaning | Source |
+|---|---|---|
+| `disclosed_permissions`, `permission_witnesses_leaf` | leaf permissions disclosed in a presentation, and their witnesses | wallet IPC (`create_presentation`) |
+| `ancestor_permissions`, `permission_witnesses_ancestor` | distinct ancestor evidence permissions carried by the presentation (sum over ancestors), and their witnesses | wallet IPC (`create_presentation`; for `issue_child`, the evidence stored in the credential) |
+| `metadata_witnesses`, `depth` | one metadata witness per credential of the chain; chain depth | wallet IPC |
+| `membership_checks` (`total`, `metadata`, `leaf_permission`, `ancestor_permission`) | membership verifications the native verifier actually performed | `vc_verification_timing` (native verifier) |
+| `crypto.ancestor_coverage` | coverage checks between adjacent levels (calls, µs) | `vc_verification_timing` |
+| `ancestor_selection_ms` | selection of the ancestor evidence at Child issuance | `credential_op_timing` (`issue_child_phases`) |
+
+They are counts read from the evidence structure or from the verifier's own
+counters, never values. For CapAgent they are `null` (not applicable), never
+zero. Presentation-time pruning is part of `create_presentation` and is not
+timed separately.
+
+**CapAgent issuance time.** Since the W3C alignment the shared owner path sends
+no `valid_from` (the DeleMAS issuer uses its own clock). `valid_from` remains a
+mechanism-specific CapAgent parameter: when a caller passes it (Level 1
+benchmarks, mechanism tests) it is used; otherwise the CapAgent issuer takes
+its own issuance second, as the owner did before when it pinned
+`valid_from`. Expiry stays issuance second + `validity_seconds`, clamped by the
+library to the parent; the descriptive envelope renders `validFrom` and
+`validUntil` in the canonical form the owner contract parses. Evidence sizes of both
 mechanisms are reported in bytes, but **equal or smaller size does not mean
 equal privacy**: the mechanisms disclose different information (see
 `CAPAGENT_INTEGRATION.md`).
@@ -198,13 +227,31 @@ export refuses to produce a bundle that matches a secret pattern.
 
 ## 7. Export formats
 
-**Bundle** (`delemas-session-export/v1`, one JSON per session): `manifest`,
+**Bundle** (`delemas-session-export/v2` since the propagation of 13/12/2026;
+`v1` before, one JSON per session): `manifest`,
 `session` (facts, no free text), `summary`, `model_invocations`,
 `authorization_decisions`, `credential_operations`, `tasks`, `runner_runs`,
 `failure_events`, `timeline`, `gateway_prepares`, `timing_events`, and
 `integrity` (SHA-256 per section over canonical JSON, and a bundle digest).
 Synthetic bundles carry `synthetic: true` and the note
 "SYNTHETIC VALIDATION DATA".
+
+*Schema change v1 → v2 (additive).* v2 adds, for DeleMAS sessions, the
+evidence columns of `credential_operations` (`depth`, `metadata_witnesses`,
+`permission_witnesses_leaf`, `ancestor_permissions`,
+`permission_witnesses_ancestor`), the summaries
+`credentials.presentation_evidence`, `credentials.verification_membership_checks`
+and `credentials.issuance_ancestor_selection_ms`, and four columns of
+`sessions.csv` (`ancestor_permissions_median`, `membership_checks_median`,
+`ancestor_coverage_us_median`, `ancestor_selection_ms_median`); all are `null`
+for CapAgent and when not collected. No v1 field changed meaning. v1 bundles
+(for example `docs/reproducibility/measurement-examples/`) remain readable:
+`verifyExport`, `validateExportShape` and the aggregation accept both
+versions. Level 1 CSVs of `multi_permission_benchmark` gain trailing columns
+(`positive.csv`: `membership_checks`, `metadata_checks`,
+`leaf_permission_checks`, `ancestor_permission_checks`, `c_coverage_us`;
+`issuance.csv`: `ancestor_selection_us`); `bench-normalize.mjs` turns them into
+DeleMAS-only rows when present.
 
 **CSV** (`experiment-export.mjs`): `sessions.csv` (one row per session),
 `model_invocations.csv`, `authorization_decisions.csv`,
