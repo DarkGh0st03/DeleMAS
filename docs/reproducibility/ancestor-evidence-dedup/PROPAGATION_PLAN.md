@@ -1,8 +1,7 @@
-# Propagation plan to `experiment/capagent-comparison` (not executed)
+# Propagation plan to `experiment/capagent-comparison`
 
-Status: **plan only**. Nothing has been propagated. Propagation requires the
-student's explicit approval, after the W3C alignment and this branch are
-accepted. Base of the experimental branch: `ed32beaeb5d788d8baa501b41251c39300e94b1b`.
+Status: approved by the student and **executed on 13/12/2026**; results in
+the experimental branch (`docs/MEASUREMENT.md`, section 1 and 4). Base of the experimental branch: `ed32beaeb5d788d8baa501b41251c39300e94b1b`.
 
 ## Principles
 

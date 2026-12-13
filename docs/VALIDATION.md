@@ -513,7 +513,7 @@ MCP helpers 42, OPA 52/52, Solidity 24 (now also in CI), Rust as in CI.
 User Search scenario has no scripted equivalent. Real-model acceptance is
 the student's manual sessions.
 
-## 11. W3C VCDM 2.0 alignment (12/12/2026, branch `feature/w3c-vcdm-alignment`)
+## 11. W3C VCDM 2.0 alignment (12/12/2026, branch `feature/w3c-vcdm-alignment`; integrated, §13)
 
 Scope: credential and presentation representation only
 ([`W3C_VCDM_PROFILE.md`](W3C_VCDM_PROFILE.md)); the cryptographic
@@ -566,7 +566,7 @@ egress (details in the records).
 running sessions must end before an upgrade. Owner journals, receipts and
 audit trails carry no credential bodies and remain readable.
 
-## 12. Duplicate-free ancestor evidence (12/12/2026, branch `feature/ancestor-evidence-deduplication`)
+## 12. Duplicate-free ancestor evidence (12/12/2026, branch `feature/ancestor-evidence-deduplication`; integrated, §13)
 
 Scope: the representation, selection and verification of ancestor evidence
 in hierarchy entries ([`DELEGATION_CREDENTIAL_MECHANISM.md`](DELEGATION_CREDENTIAL_MECHANISM.md)
@@ -651,3 +651,33 @@ the final integration, witnesses with trailing bytes were demonstrably
 accepted (verified point unchanged, so no authorization effect); the shared
 decoder now requires the canonical encoding of every accumulator element
 (`non_canonical_witness_encodings_are_rejected`).
+
+## 13. Integration into `main` (13/12/2026)
+
+`main` was fast-forwarded from the frozen baseline `2304d923` to
+`4166193a792bc284e2b216b8c1410d04bc2b9952`: the W3C VCDM 2.0 alignment (§11)
+and the duplicate-free ancestor evidence (§12), approved by the student with
+its three implementation decisions (narrowest-cover selection, inclusion
+minimization only when presenting, mandatory canonical order of ancestor
+evidence), plus one correction found in the final review:
+
+- **Canonical decoding of accumulator elements.** Witnesses were decoded from
+  a byte slice without requiring that every byte be consumed; a test showed
+  that a holder could append bytes to any witness and a re-signed
+  presentation was still accepted. The verified point was unchanged, so no
+  authorization decision could change. The shared decoder now re-encodes
+  the element and requires byte equality, as accumulator values already did
+  (`non_canonical_witness_encodings_are_rejected`,
+  `decoding_requires_the_canonical_encoding`). No change to the
+  construction; the baseline-issued chain of the cross-version test is still
+  accepted.
+
+Historical checkpoints are preserved as branches:
+`feature/w3c-vcdm-alignment` @ `8d1e5e0` and
+`feature/ancestor-evidence-deduplication` @ `9e3b12e`. The public DeleMAS
+context `contexts/delemas/v1.jsonld` is served from `main` at the URL pinned in
+`src/delegation/credentials/profile.rs`; its SHA-256 equals the pinned digest
+`17c55438…f4ec` (checked after the integration). CI on `4166193`: Node, Rust,
+OPA and Solidity suites green. The experimental branch
+`experiment/capagent-comparison` receives the same implementation
+(`docs/reproducibility/ancestor-evidence-dedup/PROPAGATION_PLAN.md`).
