@@ -10,3 +10,6 @@ docs/reproducibility/measurement-examples/sessions/s-30da340976b2.json:generic-a
 docs/reproducibility/measurement-examples/sessions/s-3645d3f2c4b7.json:generic-api-key:2289
 docs/reproducibility/measurement-examples/sessions/s-b7e444f4133d.json:generic-api-key:1905
 docs/reproducibility/measurement-examples/sessions/s-433f9a610afd.json:generic-api-key:2867
+# Same reviewed false positive in the propagation records (docs/reproducibility/propagation-2026-12-13):
+# integrity digest of the "credential_operations" section of a synthetic v2 export.
+docs/reproducibility/propagation-2026-12-13/sessions/delemas-v2-example.json:generic-api-key:3584

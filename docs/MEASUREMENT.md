@@ -21,7 +21,7 @@ and the mandatory accountability records are the same with or without it.
 | Commits | pricing configuration; experiment record (manifest, collector, outcome classes, export); offline tools and Console card; scripted sessions through the Gemini model stack; runtime facts at start; expected negatives; benchmark byte units; documentation; seven measurement fixes found by the validation battery (section 11) |
 | Validation images | battery on the image built from `ac45c7c1`; confirmation sessions and screenshots on the image built from `57d01bb5`, the last code commit (later commits change documentation and examples only) |
 | Experimental checkpoint before propagation | `ed32beaeb5d788d8baa501b41251c39300e94b1b` (historical records in `docs/reproducibility/measurement-examples/` refer to it and to export v1) |
-| Propagated DeleMAS | `main` @ `4166193a792bc284e2b216b8c1410d04bc2b9952` (W3C VCDM alignment and duplicate-free ancestor evidence), merged 13/12/2026; CapAgent unchanged except its issuance instant (section 4, *CapAgent issuance time*) |
+| Propagated DeleMAS | `main` @ `190a358fcaf214faa3c373c78ea141a1e8db2304` (W3C VCDM alignment and duplicate-free ancestor evidence; last code commit `11874d0`), merged 13/12/2026; CapAgent unchanged except its issuance instant (section 4, *CapAgent issuance time*); validation records in `docs/reproducibility/propagation-2026-12-13/` |
 
 ## 2. Architecture
 

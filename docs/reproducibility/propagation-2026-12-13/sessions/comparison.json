@@ -1,0 +1,106 @@
+{
+ "AS-delemas": {
+  "ed32bea": {
+   "mechanism": "delemas",
+   "phase": "completed",
+   "draft_pr": true,
+   "error": null,
+   "decisions": 28,
+   "allowed": 28,
+   "allowed_verified": 28,
+   "export_schema": "delemas-session-export/v1",
+   "timing_events": 0
+  },
+  "propagated": {
+   "mechanism": "delemas",
+   "phase": "completed",
+   "draft_pr": true,
+   "error": null,
+   "decisions": 28,
+   "allowed": 28,
+   "allowed_verified": 28,
+   "export_schema": "delemas-session-export/v2",
+   "timing_events": 0
+  },
+  "identical_decision_sequence": true,
+  "identical_outcome": true
+ },
+ "AS-capagent": {
+  "ed32bea": {
+   "mechanism": "capagent",
+   "phase": "completed",
+   "draft_pr": true,
+   "error": null,
+   "decisions": 28,
+   "allowed": 28,
+   "allowed_verified": 28,
+   "export_schema": "delemas-session-export/v1",
+   "timing_events": 51
+  },
+  "propagated": {
+   "mechanism": "capagent",
+   "phase": "completed",
+   "draft_pr": true,
+   "error": null,
+   "decisions": 28,
+   "allowed": 28,
+   "allowed_verified": 28,
+   "export_schema": "delemas-session-export/v2",
+   "timing_events": 51
+  },
+  "identical_decision_sequence": true,
+  "identical_outcome": true
+ },
+ "US-capagent": {
+  "ed32bea": {
+   "mechanism": "capagent",
+   "phase": "completed",
+   "draft_pr": true,
+   "error": null,
+   "decisions": 39,
+   "allowed": 39,
+   "allowed_verified": 39,
+   "export_schema": "delemas-session-export/v1",
+   "timing_events": 75
+  },
+  "propagated": {
+   "mechanism": "capagent",
+   "phase": "completed",
+   "draft_pr": true,
+   "error": null,
+   "decisions": 39,
+   "allowed": 39,
+   "allowed_verified": 39,
+   "export_schema": "delemas-session-export/v2",
+   "timing_events": 75
+  },
+  "identical_decision_sequence": true,
+  "identical_outcome": true
+ },
+ "REVOKE-delemas": {
+  "ed32bea": {
+   "mechanism": "delemas",
+   "phase": "failed",
+   "draft_pr": false,
+   "error": "Execution stopped: Canonical reviewed owner handoff denied: original Root retirement unconfirmed after ambiguous execution \u2014 Cause: Gateway: update_file by backend failed: VerificationRejectedError: Rust Core rejected the signed VP or trust context",
+   "decisions": 12,
+   "allowed": 12,
+   "allowed_verified": 12,
+   "export_schema": "delemas-session-export/v1",
+   "timing_events": 24
+  },
+  "propagated": {
+   "mechanism": "delemas",
+   "phase": "failed",
+   "draft_pr": false,
+   "error": "Execution stopped: Canonical reviewed owner handoff denied: original Root retirement unconfirmed after ambiguous execution \u2014 Cause: Gateway: update_file by backend failed: VerificationRejectedError: Rust Core rejected the signed VP or trust context",
+   "decisions": 12,
+   "allowed": 12,
+   "allowed_verified": 12,
+   "export_schema": "delemas-session-export/v2",
+   "timing_events": 24
+  },
+  "identical_decision_sequence": true,
+  "identical_outcome": true
+ }
+}

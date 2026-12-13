@@ -1,0 +1,307 @@
+config,case,k,rep,stage,rejected,verify_us,error
+root,required_not_delegated,1,0,verify,true,180.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,operation_escalation,1,0,verify,true,168.5,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts#update_file
+root,unheld_permission_requested,1,0,verify,true,181.9,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,forged_permission_reused_witness,1,0,verify,true,4682.8,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+root,issuer_signature_removed,1,0,verify,true,180.5,Could not deserialize VerifiablePresentation [missing field `ias`]
+root,issuer_signature_of_other_credential,1,0,verify,true,275.1,Issuer signature over the accumulator commitment is invalid
+root,wrong_challenge,1,0,verify,true,196.8,VP challenge does not match the authorization context challenge
+root,revoked_root,1,0,verify,true,3742.1,Credential urn:delegation:bench:root is revoked
+root,control_valid_batch,1,0,verify,false,3845.5,
+root,required_not_delegated,10,0,verify,true,242.5,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,required_not_disclosed,10,0,verify,true,203.2,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#read_file
+root,operation_escalation,10,0,verify,true,244.2,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#update_file
+root,unheld_permission_requested,10,0,verify,true,234.9,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,forged_permission_reused_witness,10,0,verify,true,20500.5,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+root,witness_swap,10,0,verify,true,4455.4,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+root,issuer_signature_removed,10,0,verify,true,222.7,Could not deserialize VerifiablePresentation [missing field `ias`]
+root,issuer_signature_of_other_credential,10,0,verify,true,389.6,Issuer signature over the accumulator commitment is invalid
+root,wrong_challenge,10,0,verify,true,252.1,VP challenge does not match the authorization context challenge
+root,revoked_root,10,0,verify,true,21050.9,Credential urn:delegation:bench:root is revoked
+root,control_valid_batch,10,0,verify,false,16918.0,
+root,required_not_delegated,128,0,verify,true,3441.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,required_not_disclosed,128,0,verify,true,3992.1,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#read_file
+root,operation_escalation,128,0,verify,true,4785.7,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#update_file
+root,unheld_permission_requested,128,0,verify,true,4768.0,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,forged_permission_reused_witness,128,0,verify,true,197553.3,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+root,witness_swap,128,0,verify,true,6674.4,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+root,issuer_signature_removed,128,0,verify,true,332.9,Could not deserialize VerifiablePresentation [missing field `ias`]
+root,issuer_signature_of_other_credential,128,0,verify,true,3434.4,Issuer signature over the accumulator commitment is invalid
+root,batch_over_128,128,0,context,true,2.2,context: Authorization context exceeds 128 required permissions
+root,wrong_challenge,128,0,verify,true,342.1,VP challenge does not match the authorization context challenge
+root,revoked_root,128,0,verify,true,201115.0,Credential urn:delegation:bench:root is revoked
+root,control_valid_batch,128,0,verify,false,210203.2,
+root,required_not_delegated,1,1,verify,true,225.2,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,operation_escalation,1,1,verify,true,167.7,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts#update_file
+root,unheld_permission_requested,1,1,verify,true,176.0,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,forged_permission_reused_witness,1,1,verify,true,4801.2,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+root,issuer_signature_removed,1,1,verify,true,201.1,Could not deserialize VerifiablePresentation [missing field `ias`]
+root,issuer_signature_of_other_credential,1,1,verify,true,306.7,Issuer signature over the accumulator commitment is invalid
+root,wrong_challenge,1,1,verify,true,166.6,VP challenge does not match the authorization context challenge
+root,revoked_root,1,1,verify,true,3527.0,Credential urn:delegation:bench:root is revoked
+root,control_valid_batch,1,1,verify,false,4009.0,
+root,required_not_delegated,10,1,verify,true,310.1,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,required_not_disclosed,10,1,verify,true,301.6,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#read_file
+root,operation_escalation,10,1,verify,true,231.1,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#update_file
+root,unheld_permission_requested,10,1,verify,true,202.9,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,forged_permission_reused_witness,10,1,verify,true,17923.9,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+root,witness_swap,10,1,verify,true,4127.0,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+root,issuer_signature_removed,10,1,verify,true,218.0,Could not deserialize VerifiablePresentation [missing field `ias`]
+root,issuer_signature_of_other_credential,10,1,verify,true,324.6,Issuer signature over the accumulator commitment is invalid
+root,wrong_challenge,10,1,verify,true,177.2,VP challenge does not match the authorization context challenge
+root,revoked_root,10,1,verify,true,16553.6,Credential urn:delegation:bench:root is revoked
+root,control_valid_batch,10,1,verify,false,16344.3,
+root,required_not_delegated,128,1,verify,true,3378.7,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,required_not_disclosed,128,1,verify,true,3661.2,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#read_file
+root,operation_escalation,128,1,verify,true,3584.6,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#update_file
+root,unheld_permission_requested,128,1,verify,true,3683.1,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,forged_permission_reused_witness,128,1,verify,true,193955.2,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+root,witness_swap,128,1,verify,true,6802.1,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+root,issuer_signature_removed,128,1,verify,true,357.3,Could not deserialize VerifiablePresentation [missing field `ias`]
+root,issuer_signature_of_other_credential,128,1,verify,true,3572.0,Issuer signature over the accumulator commitment is invalid
+root,batch_over_128,128,1,context,true,2.3,context: Authorization context exceeds 128 required permissions
+root,wrong_challenge,128,1,verify,true,350.4,VP challenge does not match the authorization context challenge
+root,revoked_root,128,1,verify,true,193042.0,Credential urn:delegation:bench:root is revoked
+root,control_valid_batch,128,1,verify,false,190585.7,
+root,required_not_delegated,1,2,verify,true,198.5,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,operation_escalation,1,2,verify,true,188.2,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts#update_file
+root,unheld_permission_requested,1,2,verify,true,163.7,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,forged_permission_reused_witness,1,2,verify,true,4773.6,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+root,issuer_signature_removed,1,2,verify,true,193.5,Could not deserialize VerifiablePresentation [missing field `ias`]
+root,issuer_signature_of_other_credential,1,2,verify,true,287.3,Issuer signature over the accumulator commitment is invalid
+root,wrong_challenge,1,2,verify,true,181.8,VP challenge does not match the authorization context challenge
+root,revoked_root,1,2,verify,true,3479.9,Credential urn:delegation:bench:root is revoked
+root,control_valid_batch,1,2,verify,false,3426.0,
+root,required_not_delegated,10,2,verify,true,224.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,required_not_disclosed,10,2,verify,true,199.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#read_file
+root,operation_escalation,10,2,verify,true,190.5,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#update_file
+root,unheld_permission_requested,10,2,verify,true,200.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,forged_permission_reused_witness,10,2,verify,true,17479.8,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+root,witness_swap,10,2,verify,true,3240.5,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+root,issuer_signature_removed,10,2,verify,true,218.4,Could not deserialize VerifiablePresentation [missing field `ias`]
+root,issuer_signature_of_other_credential,10,2,verify,true,319.9,Issuer signature over the accumulator commitment is invalid
+root,wrong_challenge,10,2,verify,true,179.0,VP challenge does not match the authorization context challenge
+root,revoked_root,10,2,verify,true,16527.3,Credential urn:delegation:bench:root is revoked
+root,control_valid_batch,10,2,verify,false,16277.9,
+root,required_not_delegated,128,2,verify,true,3378.4,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,required_not_disclosed,128,2,verify,true,3597.1,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#read_file
+root,operation_escalation,128,2,verify,true,3598.3,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#update_file
+root,unheld_permission_requested,128,2,verify,true,3447.6,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+root,forged_permission_reused_witness,128,2,verify,true,197417.7,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+root,witness_swap,128,2,verify,true,6566.0,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+root,issuer_signature_removed,128,2,verify,true,324.0,Could not deserialize VerifiablePresentation [missing field `ias`]
+root,issuer_signature_of_other_credential,128,2,verify,true,3726.1,Issuer signature over the accumulator commitment is invalid
+root,batch_over_128,128,2,context,true,2.4,context: Authorization context exceeds 128 required permissions
+root,wrong_challenge,128,2,verify,true,341.7,VP challenge does not match the authorization context challenge
+root,revoked_root,128,2,verify,true,187300.0,Credential urn:delegation:bench:root is revoked
+root,control_valid_batch,128,2,verify,false,196159.7,
+child,required_not_delegated,1,0,verify,true,198.1,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,operation_escalation,1,0,verify,true,198.0,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts#update_file
+child,unheld_permission_requested,1,0,verify,true,185.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,forged_permission_reused_witness,1,0,verify,true,4753.1,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child,issuer_signature_removed,1,0,verify,true,187.0,Could not deserialize VerifiablePresentation [missing field `ias`]
+child,issuer_signature_of_other_credential,1,0,verify,true,3657.9,Issuer signature over the accumulator commitment is invalid
+child,wrong_challenge,1,0,verify,true,218.5,VP challenge does not match the authorization context challenge
+child,revoked_root,1,0,verify,true,3663.1,Credential urn:delegation:bench:root is revoked
+child,revoked_child,1,0,verify,true,6762.1,Credential urn:delegation:bench:child is revoked
+child,control_valid_batch,1,0,verify,false,6772.0,
+child,required_not_delegated,10,0,verify,true,241.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,required_not_disclosed,10,0,verify,true,224.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#read_file
+child,operation_escalation,10,0,verify,true,239.3,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#update_file
+child,unheld_permission_requested,10,0,verify,true,232.0,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,forged_permission_reused_witness,10,0,verify,true,17769.8,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child,witness_swap,10,0,verify,true,19453.2,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+child,issuer_signature_removed,10,0,verify,true,220.6,Could not deserialize VerifiablePresentation [missing field `ias`]
+child,issuer_signature_of_other_credential,10,0,verify,true,18533.6,Issuer signature over the accumulator commitment is invalid
+child,wrong_challenge,10,0,verify,true,272.3,VP challenge does not match the authorization context challenge
+child,revoked_root,10,0,verify,true,16798.8,Credential urn:delegation:bench:root is revoked
+child,revoked_child,10,0,verify,true,34545.9,Credential urn:delegation:bench:child is revoked
+child,control_valid_batch,10,0,verify,false,38151.0,
+child,required_not_delegated,128,0,verify,true,3838.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,required_not_disclosed,128,0,verify,true,3769.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#read_file
+child,operation_escalation,128,0,verify,true,4031.9,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#update_file
+child,unheld_permission_requested,128,0,verify,true,3738.2,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,forged_permission_reused_witness,128,0,verify,true,204290.3,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child,witness_swap,128,0,verify,true,209439.6,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+child,issuer_signature_removed,128,0,verify,true,569.8,Could not deserialize VerifiablePresentation [missing field `ias`]
+child,issuer_signature_of_other_credential,128,0,verify,true,214121.6,Issuer signature over the accumulator commitment is invalid
+child,batch_over_128,128,0,context,true,3.0,context: Authorization context exceeds 128 required permissions
+child,wrong_challenge,128,0,verify,true,837.6,VP challenge does not match the authorization context challenge
+child,revoked_root,128,0,verify,true,255103.2,Credential urn:delegation:bench:root is revoked
+child,revoked_child,128,0,verify,true,392378.8,Credential urn:delegation:bench:child is revoked
+child,control_valid_batch,128,0,verify,false,384315.4,
+child,required_not_delegated,1,1,verify,true,369.0,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,operation_escalation,1,1,verify,true,198.4,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts#update_file
+child,unheld_permission_requested,1,1,verify,true,185.9,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,forged_permission_reused_witness,1,1,verify,true,4874.9,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child,issuer_signature_removed,1,1,verify,true,201.6,Could not deserialize VerifiablePresentation [missing field `ias`]
+child,issuer_signature_of_other_credential,1,1,verify,true,3933.4,Issuer signature over the accumulator commitment is invalid
+child,wrong_challenge,1,1,verify,true,198.0,VP challenge does not match the authorization context challenge
+child,revoked_root,1,1,verify,true,3680.9,Credential urn:delegation:bench:root is revoked
+child,revoked_child,1,1,verify,true,6814.7,Credential urn:delegation:bench:child is revoked
+child,control_valid_batch,1,1,verify,false,6705.5,
+child,required_not_delegated,10,1,verify,true,251.1,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,required_not_disclosed,10,1,verify,true,419.2,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#read_file
+child,operation_escalation,10,1,verify,true,311.6,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#update_file
+child,unheld_permission_requested,10,1,verify,true,237.4,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,forged_permission_reused_witness,10,1,verify,true,19129.6,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child,witness_swap,10,1,verify,true,20004.5,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+child,issuer_signature_removed,10,1,verify,true,261.5,Could not deserialize VerifiablePresentation [missing field `ias`]
+child,issuer_signature_of_other_credential,10,1,verify,true,16910.2,Issuer signature over the accumulator commitment is invalid
+child,wrong_challenge,10,1,verify,true,265.0,VP challenge does not match the authorization context challenge
+child,revoked_root,10,1,verify,true,17550.5,Credential urn:delegation:bench:root is revoked
+child,revoked_child,10,1,verify,true,33223.0,Credential urn:delegation:bench:child is revoked
+child,control_valid_batch,10,1,verify,false,34831.9,
+child,required_not_delegated,128,1,verify,true,3805.9,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,required_not_disclosed,128,1,verify,true,3708.0,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#read_file
+child,operation_escalation,128,1,verify,true,3580.4,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#update_file
+child,unheld_permission_requested,128,1,verify,true,3964.4,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,forged_permission_reused_witness,128,1,verify,true,200714.4,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child,witness_swap,128,1,verify,true,203158.8,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+child,issuer_signature_removed,128,1,verify,true,490.8,Could not deserialize VerifiablePresentation [missing field `ias`]
+child,issuer_signature_of_other_credential,128,1,verify,true,199080.3,Issuer signature over the accumulator commitment is invalid
+child,batch_over_128,128,1,context,true,2.3,context: Authorization context exceeds 128 required permissions
+child,wrong_challenge,128,1,verify,true,530.2,VP challenge does not match the authorization context challenge
+child,revoked_root,128,1,verify,true,243671.7,Credential urn:delegation:bench:root is revoked
+child,revoked_child,128,1,verify,true,471420.2,Credential urn:delegation:bench:child is revoked
+child,control_valid_batch,128,1,verify,false,445906.1,
+child,required_not_delegated,1,2,verify,true,235.1,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,operation_escalation,1,2,verify,true,182.0,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts#update_file
+child,unheld_permission_requested,1,2,verify,true,190.3,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,forged_permission_reused_witness,1,2,verify,true,4818.8,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child,issuer_signature_removed,1,2,verify,true,200.0,Could not deserialize VerifiablePresentation [missing field `ias`]
+child,issuer_signature_of_other_credential,1,2,verify,true,4170.9,Issuer signature over the accumulator commitment is invalid
+child,wrong_challenge,1,2,verify,true,274.0,VP challenge does not match the authorization context challenge
+child,revoked_root,1,2,verify,true,5105.9,Credential urn:delegation:bench:root is revoked
+child,revoked_child,1,2,verify,true,8735.0,Credential urn:delegation:bench:child is revoked
+child,control_valid_batch,1,2,verify,false,6854.3,
+child,required_not_delegated,10,2,verify,true,269.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,required_not_disclosed,10,2,verify,true,232.1,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#read_file
+child,operation_escalation,10,2,verify,true,309.1,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#update_file
+child,unheld_permission_requested,10,2,verify,true,277.7,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,forged_permission_reused_witness,10,2,verify,true,18108.5,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child,witness_swap,10,2,verify,true,23871.8,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+child,issuer_signature_removed,10,2,verify,true,370.6,Could not deserialize VerifiablePresentation [missing field `ias`]
+child,issuer_signature_of_other_credential,10,2,verify,true,24258.4,Issuer signature over the accumulator commitment is invalid
+child,wrong_challenge,10,2,verify,true,414.1,VP challenge does not match the authorization context challenge
+child,revoked_root,10,2,verify,true,23359.3,Credential urn:delegation:bench:root is revoked
+child,revoked_child,10,2,verify,true,43135.9,Credential urn:delegation:bench:child is revoked
+child,control_valid_batch,10,2,verify,false,40905.1,
+child,required_not_delegated,128,2,verify,true,4208.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,required_not_disclosed,128,2,verify,true,3817.7,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#read_file
+child,operation_escalation,128,2,verify,true,3591.6,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#update_file
+child,unheld_permission_requested,128,2,verify,true,4286.1,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child,forged_permission_reused_witness,128,2,verify,true,215968.5,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child,witness_swap,128,2,verify,true,224609.4,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+child,issuer_signature_removed,128,2,verify,true,522.0,Could not deserialize VerifiablePresentation [missing field `ias`]
+child,issuer_signature_of_other_credential,128,2,verify,true,264285.2,Issuer signature over the accumulator commitment is invalid
+child,batch_over_128,128,2,context,true,3.2,context: Authorization context exceeds 128 required permissions
+child,wrong_challenge,128,2,verify,true,907.9,VP challenge does not match the authorization context challenge
+child,revoked_root,128,2,verify,true,227734.0,Credential urn:delegation:bench:root is revoked
+child,revoked_child,128,2,verify,true,426591.8,Credential urn:delegation:bench:child is revoked
+child,control_valid_batch,128,2,verify,false,400670.6,
+child_dirscope,required_not_delegated,1,0,verify,true,196.1,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,operation_escalation,1,0,verify,true,174.6,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts#update_file
+child_dirscope,unheld_permission_requested,1,0,verify,true,186.2,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,forged_permission_reused_witness,1,0,verify,true,5026.9,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child_dirscope,issuer_signature_removed,1,0,verify,true,188.7,Could not deserialize VerifiablePresentation [missing field `ias`]
+child_dirscope,issuer_signature_of_other_credential,1,0,verify,true,3816.2,Issuer signature over the accumulator commitment is invalid
+child_dirscope,wrong_challenge,1,0,verify,true,230.7,VP challenge does not match the authorization context challenge
+child_dirscope,revoked_root,1,0,verify,true,3577.1,Credential urn:delegation:bench:root is revoked
+child_dirscope,revoked_child,1,0,verify,true,6707.9,Credential urn:delegation:bench:child is revoked
+child_dirscope,control_valid_batch,1,0,verify,false,6616.5,
+child_dirscope,required_not_delegated,10,0,verify,true,219.2,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,required_not_disclosed,10,0,verify,true,236.3,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#read_file
+child_dirscope,operation_escalation,10,0,verify,true,222.0,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#update_file
+child_dirscope,unheld_permission_requested,10,0,verify,true,208.6,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,forged_permission_reused_witness,10,0,verify,true,5033.2,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child_dirscope,witness_swap,10,0,verify,true,6807.8,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+child_dirscope,issuer_signature_removed,10,0,verify,true,236.6,Could not deserialize VerifiablePresentation [missing field `ias`]
+child_dirscope,issuer_signature_of_other_credential,10,0,verify,true,3972.5,Issuer signature over the accumulator commitment is invalid
+child_dirscope,wrong_challenge,10,0,verify,true,227.0,VP challenge does not match the authorization context challenge
+child_dirscope,revoked_root,10,0,verify,true,3902.1,Credential urn:delegation:bench:root is revoked
+child_dirscope,revoked_child,10,0,verify,true,20236.0,Credential urn:delegation:bench:child is revoked
+child_dirscope,control_valid_batch,10,0,verify,false,20136.4,
+child_dirscope,required_not_delegated,128,0,verify,true,3943.0,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,required_not_disclosed,128,0,verify,true,3600.7,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#read_file
+child_dirscope,operation_escalation,128,0,verify,true,3335.9,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#update_file
+child_dirscope,unheld_permission_requested,128,0,verify,true,3621.5,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,forged_permission_reused_witness,128,0,verify,true,8227.5,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child_dirscope,witness_swap,128,0,verify,true,9880.6,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+child_dirscope,issuer_signature_removed,128,0,verify,true,335.8,Could not deserialize VerifiablePresentation [missing field `ias`]
+child_dirscope,issuer_signature_of_other_credential,128,0,verify,true,6957.2,Issuer signature over the accumulator commitment is invalid
+child_dirscope,batch_over_128,128,0,context,true,2.2,context: Authorization context exceeds 128 required permissions
+child_dirscope,wrong_challenge,128,0,verify,true,402.9,VP challenge does not match the authorization context challenge
+child_dirscope,revoked_root,128,0,verify,true,6957.9,Credential urn:delegation:bench:root is revoked
+child_dirscope,revoked_child,128,0,verify,true,199904.7,Credential urn:delegation:bench:child is revoked
+child_dirscope,control_valid_batch,128,0,verify,false,229500.9,
+child_dirscope,required_not_delegated,1,1,verify,true,206.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,operation_escalation,1,1,verify,true,181.0,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts#update_file
+child_dirscope,unheld_permission_requested,1,1,verify,true,197.4,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,forged_permission_reused_witness,1,1,verify,true,4738.9,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child_dirscope,issuer_signature_removed,1,1,verify,true,183.7,Could not deserialize VerifiablePresentation [missing field `ias`]
+child_dirscope,issuer_signature_of_other_credential,1,1,verify,true,3614.5,Issuer signature over the accumulator commitment is invalid
+child_dirscope,wrong_challenge,1,1,verify,true,197.5,VP challenge does not match the authorization context challenge
+child_dirscope,revoked_root,1,1,verify,true,3604.1,Credential urn:delegation:bench:root is revoked
+child_dirscope,revoked_child,1,1,verify,true,6766.7,Credential urn:delegation:bench:child is revoked
+child_dirscope,control_valid_batch,1,1,verify,false,6651.8,
+child_dirscope,required_not_delegated,10,1,verify,true,246.3,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,required_not_disclosed,10,1,verify,true,213.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#read_file
+child_dirscope,operation_escalation,10,1,verify,true,208.6,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#update_file
+child_dirscope,unheld_permission_requested,10,1,verify,true,236.4,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,forged_permission_reused_witness,10,1,verify,true,4875.3,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child_dirscope,witness_swap,10,1,verify,true,6641.0,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+child_dirscope,issuer_signature_removed,10,1,verify,true,223.2,Could not deserialize VerifiablePresentation [missing field `ias`]
+child_dirscope,issuer_signature_of_other_credential,10,1,verify,true,3633.8,Issuer signature over the accumulator commitment is invalid
+child_dirscope,wrong_challenge,10,1,verify,true,216.6,VP challenge does not match the authorization context challenge
+child_dirscope,revoked_root,10,1,verify,true,3547.2,Credential urn:delegation:bench:root is revoked
+child_dirscope,revoked_child,10,1,verify,true,19534.3,Credential urn:delegation:bench:child is revoked
+child_dirscope,control_valid_batch,10,1,verify,false,19492.0,
+child_dirscope,required_not_delegated,128,1,verify,true,3520.1,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,required_not_disclosed,128,1,verify,true,3394.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#read_file
+child_dirscope,operation_escalation,128,1,verify,true,3369.6,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#update_file
+child_dirscope,unheld_permission_requested,128,1,verify,true,3770.4,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,forged_permission_reused_witness,128,1,verify,true,8108.4,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child_dirscope,witness_swap,128,1,verify,true,9969.8,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+child_dirscope,issuer_signature_removed,128,1,verify,true,397.9,Could not deserialize VerifiablePresentation [missing field `ias`]
+child_dirscope,issuer_signature_of_other_credential,128,1,verify,true,6917.5,Issuer signature over the accumulator commitment is invalid
+child_dirscope,batch_over_128,128,1,context,true,2.1,context: Authorization context exceeds 128 required permissions
+child_dirscope,wrong_challenge,128,1,verify,true,377.8,VP challenge does not match the authorization context challenge
+child_dirscope,revoked_root,128,1,verify,true,7140.8,Credential urn:delegation:bench:root is revoked
+child_dirscope,revoked_child,128,1,verify,true,191343.5,Credential urn:delegation:bench:child is revoked
+child_dirscope,control_valid_batch,128,1,verify,false,221739.3,
+child_dirscope,required_not_delegated,1,2,verify,true,235.2,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,operation_escalation,1,2,verify,true,183.2,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts#update_file
+child_dirscope,unheld_permission_requested,1,2,verify,true,181.7,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,forged_permission_reused_witness,1,2,verify,true,4727.5,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child_dirscope,issuer_signature_removed,1,2,verify,true,187.3,Could not deserialize VerifiablePresentation [missing field `ias`]
+child_dirscope,issuer_signature_of_other_credential,1,2,verify,true,3568.3,Issuer signature over the accumulator commitment is invalid
+child_dirscope,wrong_challenge,1,2,verify,true,206.4,VP challenge does not match the authorization context challenge
+child_dirscope,revoked_root,1,2,verify,true,3551.4,Credential urn:delegation:bench:root is revoked
+child_dirscope,revoked_child,1,2,verify,true,6675.7,Credential urn:delegation:bench:child is revoked
+child_dirscope,control_valid_batch,1,2,verify,false,6680.3,
+child_dirscope,required_not_delegated,10,2,verify,true,218.5,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,required_not_disclosed,10,2,verify,true,211.8,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#read_file
+child_dirscope,operation_escalation,10,2,verify,true,210.0,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_009.ts#update_file
+child_dirscope,unheld_permission_requested,10,2,verify,true,210.3,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,forged_permission_reused_witness,10,2,verify,true,4781.2,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child_dirscope,witness_swap,10,2,verify,true,6454.3,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+child_dirscope,issuer_signature_removed,10,2,verify,true,198.4,Could not deserialize VerifiablePresentation [missing field `ias`]
+child_dirscope,issuer_signature_of_other_credential,10,2,verify,true,3615.4,Issuer signature over the accumulator commitment is invalid
+child_dirscope,wrong_challenge,10,2,verify,true,233.8,VP challenge does not match the authorization context challenge
+child_dirscope,revoked_root,10,2,verify,true,3774.6,Credential urn:delegation:bench:root is revoked
+child_dirscope,revoked_child,10,2,verify,true,19484.7,Credential urn:delegation:bench:child is revoked
+child_dirscope,control_valid_batch,10,2,verify,false,19436.7,
+child_dirscope,required_not_delegated,128,2,verify,true,3648.4,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,required_not_disclosed,128,2,verify,true,3356.4,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#read_file
+child_dirscope,operation_escalation,128,2,verify,true,3335.2,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_127.ts#update_file
+child_dirscope,unheld_permission_requested,128,2,verify,true,3372.1,Required permissions not disclosed in the VP: gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem#read_file
+child_dirscope,forged_permission_reused_witness,128,2,verify,true,8363.6,Could not verify membership for element permission:97:v1:79:gitea://gitea.local/team/app/branches/feature%2Fs1/files/secrets/deploy_key.pem:9:read_file
+child_dirscope,witness_swap,128,2,verify,true,10087.4,Could not verify membership for element permission:92:v1:74:gitea://gitea.local/team/app/branches/feature%2Fs1/files/src/module_000.ts:9:read_file
+child_dirscope,issuer_signature_removed,128,2,verify,true,331.8,Could not deserialize VerifiablePresentation [missing field `ias`]
+child_dirscope,issuer_signature_of_other_credential,128,2,verify,true,6898.5,Issuer signature over the accumulator commitment is invalid
+child_dirscope,batch_over_128,128,2,context,true,1.9,context: Authorization context exceeds 128 required permissions
+child_dirscope,wrong_challenge,128,2,verify,true,331.6,VP challenge does not match the authorization context challenge
+child_dirscope,revoked_root,128,2,verify,true,6726.7,Credential urn:delegation:bench:root is revoked
+child_dirscope,revoked_child,128,2,verify,true,197898.0,Credential urn:delegation:bench:child is revoked
+child_dirscope,control_valid_batch,128,2,verify,false,202220.4,
