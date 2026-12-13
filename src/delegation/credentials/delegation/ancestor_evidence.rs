@@ -54,6 +54,12 @@ pub enum Selection {
 /// candidates that cover no other candidate is taken, so the rule stays
 /// deterministic and independent of the order of `available`.
 fn narrowest_cover(available: &[Permission], q: &Permission) -> Option<usize> {
+    // `q` itself, when available, is its own narrowest cover: every candidate
+    // covers `q`, and a candidate covered by `q` equals it (antisymmetry). The
+    // equality test avoids parsing coverage for exact permissions.
+    if let Some(i) = available.iter().position(|p| p == q) {
+        return Some(i);
+    }
     let candidates: Vec<usize> = (0..available.len())
         .filter(|i| available[*i].covers(q))
         .collect();
