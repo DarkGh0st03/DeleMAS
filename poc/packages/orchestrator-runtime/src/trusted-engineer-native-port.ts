@@ -84,7 +84,7 @@ export function createNativeRustEngineerCredentialPort(
    const grants=input.permissions.map(p=>({resource:p.resource,operation:p.operation}));
    const requested={
     credential_id:input.credential_id,delegatee:"orchestrator",
-    valid_from:input.valid_from,validity_seconds:input.validity_seconds,
+    validity_seconds:input.validity_seconds,
     credential_status:input.credential_status,permissions:grants
    };
    const issued=await call("issue_root",requested);

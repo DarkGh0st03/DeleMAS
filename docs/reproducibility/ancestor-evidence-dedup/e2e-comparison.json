@@ -1,0 +1,90 @@
+{
+ "AS": {
+  "w3c_8d1e5e0": {
+   "phase": "completed",
+   "draft_pr": true,
+   "proposed_permissions": 27,
+   "error": null,
+   "decisions": 28,
+   "allowed": 28,
+   "allowed_verified": 28
+  },
+  "dedup": {
+   "phase": "completed",
+   "draft_pr": true,
+   "proposed_permissions": 27,
+   "error": null,
+   "decisions": 28,
+   "allowed": 28,
+   "allowed_verified": 28
+  },
+  "identical_decision_sequence": true,
+  "identical_outcome": true
+ },
+ "US": {
+  "w3c_8d1e5e0": {
+   "phase": "completed",
+   "draft_pr": true,
+   "proposed_permissions": 27,
+   "error": null,
+   "decisions": 39,
+   "allowed": 39,
+   "allowed_verified": 39
+  },
+  "dedup": {
+   "phase": "completed",
+   "draft_pr": true,
+   "proposed_permissions": 27,
+   "error": null,
+   "decisions": 39,
+   "allowed": 39,
+   "allowed_verified": 39
+  },
+  "identical_decision_sequence": true,
+  "identical_outcome": true
+ },
+ "STOP": {
+  "w3c_8d1e5e0": {
+   "phase": "stopped",
+   "draft_pr": false,
+   "proposed_permissions": 27,
+   "error": null,
+   "decisions": 1,
+   "allowed": 1,
+   "allowed_verified": 1
+  },
+  "dedup": {
+   "phase": "stopped",
+   "draft_pr": false,
+   "proposed_permissions": 27,
+   "error": null,
+   "decisions": 1,
+   "allowed": 1,
+   "allowed_verified": 1
+  },
+  "identical_decision_sequence": true,
+  "identical_outcome": true
+ },
+ "REVOKE": {
+  "w3c_8d1e5e0": {
+   "phase": "failed",
+   "draft_pr": false,
+   "proposed_permissions": 27,
+   "error": "Execution stopped: Canonical reviewed owner handoff denied: original Root retirement unconfirmed after ambiguous execution \u2014 Cause: Gateway: update_file by backend failed: VerificationRejectedError: Rust Core rejected the signed VP or trust context",
+   "decisions": 12,
+   "allowed": 12,
+   "allowed_verified": 12
+  },
+  "dedup": {
+   "phase": "failed",
+   "draft_pr": false,
+   "proposed_permissions": 27,
+   "error": "Execution stopped: Canonical reviewed owner handoff denied: original Root retirement unconfirmed after ambiguous execution \u2014 Cause: Gateway: update_file by backend failed: VerificationRejectedError: Rust Core rejected the signed VP or trust context",
+   "decisions": 12,
+   "allowed": 12,
+   "allowed_verified": 12
+  },
+  "identical_decision_sequence": true,
+  "identical_outcome": true
+ }
+}

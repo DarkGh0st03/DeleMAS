@@ -87,7 +87,6 @@ export function createDirectRustEngineerCredentialPort(
    const body={
     credential_id:snapshot.credential_id,
     delegatee:"orchestrator",
-    valid_from:snapshot.valid_from,
     validity_seconds:snapshot.validity_seconds,
     credential_status:snapshot.credential_status,
     permissions:rights

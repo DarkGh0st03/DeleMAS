@@ -91,7 +91,6 @@ const PERMISSION_ID = /^permission-[1-9][0-9]{0,2}$/u;
 const LIVE_PHASES = new Set(["planning", "awaiting_review", "approving", "executing", "stopping"]);
 const AUTHORITY = "gitea.local";
 const STATUS_LIST = "https://status.delemas.local/engineer/revocation";
-const isoSeconds = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/u, "Z");
 /** Delegation mechanism of a stored session; sessions created before the
  * selector existed are DeleMAS sessions. */
 export const mechanismOf = session => session?.delegation_mechanism ?? DEFAULT_DELEGATION_MECHANISM;
@@ -1244,11 +1243,10 @@ export class EngineerSessions {
 
     const roleDid = role => local[`ROLE_DID_${role}`];
     const statusIndex = () => String(this.#nextStatus++);
-    const now = Date.now();
     const preliminaryRoot = {
       credential_id: `urn:delegation:${session.id}:preliminary`,
       // Canonical maximum: it must outlive Planning plus the review window.
-      valid_from: isoSeconds(now), validity_seconds: MAX_PRELIMINARY_ROOT_SECONDS,
+      validity_seconds: MAX_PRELIMINARY_ROOT_SECONDS,
       credential_status: {type: "BitstringStatusListEntry", statusPurpose: "revocation",
         statusListIndex: statusIndex(), statusListCredential: STATUS_LIST}
     };

@@ -1,6 +1,6 @@
 use crate::delegation::credentials::generic::credential_trait::Credential;
 use crate::delegation::credentials::generic::verifiable_credential::VerifiableCredential;
-use crate::delegation::status::model::bitstring_status_list_entry::BitstringStatusListEntry;
+use crate::delegation::credentials::profile::VERIFIABLE_PRESENTATION_TYPE;
 use josekit::jwk::Jwk;
 use josekit::jws::{EdDSA, JwsHeader};
 use josekit::jwt;
@@ -10,109 +10,37 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt::Display;
 
+/// A DeleMAS presentation structured according to the VCDM 2.0 presentation
+/// model: the holder presents exactly one selectively disclosed (derived)
+/// Delegation Credential in `verifiableCredential`, bound to the verifier's
+/// `audience` and `challenge`. The whole object is the payload of a compact
+/// EdDSA JWS signed by the holder (DeleMAS presentation-signing profile; not
+/// a VC-JOSE-COSE `vp+jwt`).
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct VerifiablePresentation<C: Credential> {
     #[serde(rename = "@context")]
     context: Vec<String>,
     #[serde(rename = "type")]
-    credential_type: Vec<String>,
-    #[serde(rename = "id")]
-    id: String,
-    #[serde(rename = "issuer")]
-    issuer: String,
+    presentation_type: Vec<String>,
     #[serde(rename = "holder")]
     holder: String,
     #[serde(rename = "audience")]
     audience: String,
     #[serde(rename = "challenge")]
     challenge: String,
-    #[serde(rename = "validFrom")]
-    valid_from: String,
-    #[serde(rename = "credentialStatus", skip_serializing_if = "Option::is_none")]
-    credential_status: Option<BitstringStatusListEntry>,
-    #[serde(rename = "credentialSubject")]
-    credential: C,
+    #[serde(rename = "verifiableCredential")]
+    verifiable_credential: Vec<VerifiableCredential<C>>,
 }
 
 impl<C: Credential> VerifiablePresentation<C> {
-    /// Creates a new VerifiablePresentation instance for a given Credential (C) type.
-    ///
-    /// # Arguments
-    /// * `context` - a vector of string containing the context of the VC.
-    /// * `id` - a string containing the VC's identifier.
-    /// * `issuer` - a string containing the VC issuer.
-    /// * `valid_from` - a string containing the validity of the VC.
-    /// * `credential` - the Credential containing claims.
-    ///
-    /// # Returns
-    /// An instance of VerifiablePresentation.
-    pub fn new(
-        context: Vec<String>,
-        credential_type: Vec<String>,
-        id: String,
-        issuer: String,
-        holder: String,
-        audience: String,
-        challenge: String,
-        valid_from: String,
-        credential: C,
-    ) -> Self {
-        VerifiablePresentation {
-            context,
-            credential_type,
-            id,
-            issuer,
-            holder,
-            audience,
-            challenge,
-            valid_from,
-            credential_status: None,
-            credential,
-        }
-    }
-
-    /// Creates a VerifiablePresentation while preserving an optional credentialStatus entry.
-    pub fn new_with_status(
-        context: Vec<String>,
-        credential_type: Vec<String>,
-        id: String,
-        issuer: String,
-        holder: String,
-        audience: String,
-        challenge: String,
-        valid_from: String,
-        credential_status: Option<BitstringStatusListEntry>,
-        credential: C,
-    ) -> Self {
-        VerifiablePresentation {
-            context,
-            credential_type,
-            id,
-            issuer,
-            holder,
-            audience,
-            challenge,
-            valid_from,
-            credential_status,
-            credential,
-        }
-    }
-
     /// Getter function that returns the context vector.
     pub fn context(&self) -> &Vec<String> {
         &self.context
     }
-    /// Getter function that returns the type of the VC.
-    pub fn credential_type(&self) -> &Vec<String> {
-        &self.credential_type
-    }
-    /// Getter function that returns the credential's id.
-    pub fn id(&self) -> &String {
-        &self.id
-    }
-    /// Getter function that returns the variable containing the issuer of the VC.
-    pub fn issuer(&self) -> &String {
-        &self.issuer
+    /// Getter function that returns the presentation type.
+    pub fn presentation_type(&self) -> &Vec<String> {
+        &self.presentation_type
     }
     /// Getter function that returns the VP holder.
     pub fn holder(&self) -> &String {
@@ -126,24 +54,49 @@ impl<C: Credential> VerifiablePresentation<C> {
     pub fn challenge(&self) -> &String {
         &self.challenge
     }
-    /// Getter function that returns the valid_from variable.
-    pub fn valid_from(&self) -> &String {
-        &self.valid_from
-    }
-    /// Getter function that returns the optional credential status entry.
-    pub fn credential_status(&self) -> Option<&BitstringStatusListEntry> {
-        self.credential_status.as_ref()
-    }
-    /// Getter function that returns the nested credential.
-    pub fn credential(&self) -> &C {
-        &self.credential
-    }
-    /// Getter function that returns a mutable reference of the nested credential (for Selective Disclosure)
-    pub fn mut_credential(&mut self) -> &mut C {
-        &mut self.credential
+
+    /// The single derived credential carried by this presentation.
+    pub fn presented_credential(&self) -> Result<&VerifiableCredential<C>, String> {
+        match self.verifiable_credential.as_slice() {
+            [vc] => Ok(vc),
+            _ => Err(String::from(
+                "A DeleMAS presentation carries exactly one Delegation Credential",
+            )),
+        }
     }
 
-    /// Generates a VerifiablePresentation<C> from a VerifiableCredential<C>, while also applying Selective Disclosure.
+    /// Strict structural check of the DeleMAS presentation profile: exact
+    /// `@context` (same as the presented credential's profile), exact type
+    /// `["VerifiablePresentation"]`, non-empty holder/audience/challenge,
+    /// exactly one presented credential, which must satisfy its own profile.
+    pub fn validate_profile(&self) -> Result<(), String> {
+        let vc = self.presented_credential()?;
+        if self.context != vc.credential().contexts() {
+            return Err(String::from(
+                "Presentation @context is not the DeleMAS profile context",
+            ));
+        }
+        if self.presentation_type.len() != 1
+            || self.presentation_type[0] != VERIFIABLE_PRESENTATION_TYPE
+        {
+            return Err(String::from(
+                "Presentation type is not the DeleMAS profile type",
+            ));
+        }
+        if self.holder.trim().is_empty()
+            || self.audience.trim().is_empty()
+            || self.challenge.trim().is_empty()
+        {
+            return Err(String::from(
+                "Presentation holder, audience and challenge cannot be empty",
+            ));
+        }
+        vc.validate_profile()
+    }
+
+    /// Generates a VerifiablePresentation<C> from a VerifiableCredential<C>,
+    /// applying Selective Disclosure to the nested credential (derived
+    /// credential). The issuer is not involved.
     ///
     /// # Arguments
     /// * `vc` - the instance of VerifiableCredential that will be used to create the VerifiablePresentation.
@@ -173,29 +126,25 @@ impl<C: Credential> VerifiablePresentation<C> {
                 "VerifiablePresentation challenge cannot be empty",
             ));
         }
+        vc.validate_profile()?;
 
-        let mut vc = VerifiablePresentation::new_with_status(
-            vc.context().clone(),
-            vc.credential_type().clone(),
-            vc.id().clone(),
-            vc.issuer().clone(),
+        let mut derived = vc;
+        // Only keep the claims we want to disclose, remove the rest
+        let _removed_indices = derived.retain_only(claims_to_keep)?;
+        if derived.credential().is_empty() {
+            return Err(String::from("VerifiablePresentation is empty"));
+        }
+
+        let vp = VerifiablePresentation {
+            context: derived.credential().contexts(),
+            presentation_type: vec![String::from(VERIFIABLE_PRESENTATION_TYPE)],
             holder,
             audience,
             challenge,
-            vc.valid_from().clone(),
-            vc.credential_status().cloned(),
-            vc.credential().clone(),
-        );
-
-        // Only keep the claims we want to disclose, remove the rest
-        let _removed_indices = vc.credential.retain_only(claims_to_keep)?;
-
-        // TODO: check for no removal using the result?
-
-        match vc.credential.is_empty() {
-            true => Err(String::from("VerifiablePresentation is empty")),
-            false => Ok(vc),
-        }
+            verifiable_credential: vec![derived],
+        };
+        vp.validate_profile()?;
+        Ok(vp)
     }
 
     /// Generates a VerifiablePresentation<C> from a JWT (useful for verifiers).
@@ -227,13 +176,13 @@ impl<C: Credential> VerifiablePresentation<C> {
 
         let vp_map = Value::Object(payload.claims_set().clone());
 
-        match serde_json::from_value(vp_map) {
-            Ok(vp) => Ok(vp),
-            Err(err) => Err(format!(
-                "Could not deserialize VerifiablePresentation [{}]",
-                err.to_string()
-            )),
-        }
+        let vp: VerifiablePresentation<CC> = serde_json::from_value(vp_map).map_err(|err| {
+            format!("Could not deserialize VerifiablePresentation [{err}]")
+        })?;
+        // Strict profile at the trust boundary: no permissive fallback for
+        // the legacy flattened presentation or for unexpected properties.
+        vp.validate_profile()?;
+        Ok(vp)
     }
 
     /// Generates a JWT from a VerifiablePresentation<C> (useful for issuers).

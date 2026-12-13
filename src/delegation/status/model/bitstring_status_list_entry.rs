@@ -9,6 +9,7 @@ enum StatusListEntryType {
 
 /// W3C Bitstring Status List entry associated with a Verifiable Credential.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BitstringStatusListEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     id: Option<String>,

@@ -23,6 +23,12 @@ pub struct CryptoTimings {
     pub issuer_signature: CryptoComponent,
     /// Accumulator membership checks (metadata and permission witnesses).
     pub accumulator_witnesses: CryptoComponent,
+    /// Semantic coverage checks between adjacent levels (well-formedness,
+    /// sufficiency, relevance), one call per ancestor.
+    pub ancestor_coverage: CryptoComponent,
+    /// Membership verifications actually performed (metadata and permission
+    /// witnesses of every verified credential).
+    pub membership_checks: u64,
 }
 
 pub type CryptoTimingsRef = Rc<RefCell<CryptoTimings>>;

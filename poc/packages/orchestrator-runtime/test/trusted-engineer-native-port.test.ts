@@ -1,3 +1,4 @@
+import {issuedValidity} from "./fixtures/credential-validity.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {createServer} from "node:net";
@@ -12,7 +13,6 @@ import {createTrustedEngineerCredentialPort}
 const resource="gitea://gitea.local/thesis/sample-app";
 const issue={
  credential_id:"urn:trusted:engineer-root",
- valid_from:"2026-11-04T06:00:00Z",
  validity_seconds:600,
  credential_status:{
   type:"BitstringStatusListEntry",statusPurpose:"revocation",
@@ -53,7 +53,7 @@ test("native Engineer root and revocation share one private local Rust port",asy
     "@context":["https://www.w3.org/ns/credentials/v2"],
     type:["VerifiableCredential","DelegationCredential"],
     id:request.body.credential_id,issuer:"did:example:engineer",
-    validFrom:request.body.valid_from,
+    ...issuedValidity(Date.now(),request.body.validity_seconds),
     credentialSubject:{sub:"did:example:orchestrator",
       per:request.body.permissions}
    }};

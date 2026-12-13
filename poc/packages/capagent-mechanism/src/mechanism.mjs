@@ -50,6 +50,18 @@ const seconds = iso => {
   if (!Number.isFinite(t)) fail("invalid timestamp");
   return Math.floor(t / 1000);
 };
+/**
+ * CapAgent issuance instant in whole seconds (mechanism-specific). A caller
+ * may pass `valid_from` (benchmarks and mechanism tests do); the DeleMAS owner
+ * no longer sends it since the W3C alignment, and then the issuer takes its
+ * own clock, floored to the second, as the owner did before when it pinned
+ * `valid_from`. Expiry stays issuance second + validity_seconds (the library
+ * clamps a Child to its parent).
+ */
+const issuanceSeconds = validFrom => validFrom === undefined ? Math.floor(Date.now() / 1000) : seconds(validFrom);
+/** Canonical DeleMAS dateTimeStamp of a whole second (the owner contract
+ * reads validFrom/validUntil of every issued envelope in this form). */
+const canonicalInstant = s => new Date(s * 1000).toISOString().replace(/\.\d{3}Z$/u, ".000000000Z");
 const spec = (restrictions, expiresAt, flags) => JSON.stringify({expires_at: expiresAt, flags, restrictions});
 const DID = /^did:[A-Za-z0-9._:%-]{1,250}$/u;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
@@ -109,8 +121,8 @@ function envelope({id, issuer, holder, validFrom, expiresAt, status, permissions
   return {
     "@context": ["https://www.w3.org/ns/credentials/v2"],
     type: ["VerifiableCredential", "DelegationCredential"],
-    id, issuer, validFrom,
-    validUntil: new Date(expiresAt * 1000).toISOString(),
+    id, issuer, validFrom: canonicalInstant(validFrom),
+    validUntil: canonicalInstant(expiresAt),
     ...(status ? {credentialStatus: status} : {}),
     credentialSubject: {sub: holder, per: permissions.map(p => ({resource: p.resource, operation: p.operation}))},
     capagent: {
@@ -145,7 +157,8 @@ export function createCapAgentEngineerPort({binding, provider, identities}) {
       const snap = structuredClone(input);
       if (!snap || !ID.test(snap.credential_id) || !Number.isSafeInteger(snap.validity_seconds) ||
           snap.validity_seconds < 1) fail("invalid Root parameters");
-      const expiresAt = seconds(snap.valid_from) + snap.validity_seconds;
+      const issuedAt = issuanceSeconds(snap.valid_from);
+      const expiresAt = issuedAt + snap.validity_seconds;
       const groups = groupPermissions(snap.permissions);
       const c0 = provider.issueRoot(snap.credential_id, expiresAt);
       const capabilities = groups.map(g => ({
@@ -154,7 +167,7 @@ export function createCapAgentEngineerPort({binding, provider, identities}) {
           expiresAt, ["derivable", "verifyable"]))
       }));
       return envelope({
-        id: snap.credential_id, issuer: engineer, holder: orchestrator, validFrom: snap.valid_from, expiresAt,
+        id: snap.credential_id, issuer: engineer, holder: orchestrator, validFrom: issuedAt, expiresAt,
         status: snap.credential_status, permissions: snap.permissions, depth: 0, rootId: snap.credential_id,
         rootHolder: orchestrator, capabilities, commit: binding.capagentCommit
       });
@@ -196,7 +209,8 @@ export class CapAgentWallet {
     const holder = this.#identities[body.delegatee];
     if (!DID.test(holder ?? "") || body.delegatee === "orchestrator" || !ID.test(body.credential_id ?? "") ||
         !Number.isSafeInteger(body.validity_seconds) || body.validity_seconds < 1) fail("invalid Child request");
-    const expiresAt = seconds(body.valid_from) + body.validity_seconds; // the library clamps to the parent
+    const issuedAt = issuanceSeconds(body.valid_from);
+    const expiresAt = issuedAt + body.validity_seconds; // the library clamps to the parent
     const plan = planChild(parent.capagent.capabilities, body.permissions);
     const capabilities = plan.map(({parentIndex, group}) => {
       const parentCap = parent.capagent.capabilities[parentIndex];
@@ -207,7 +221,7 @@ export class CapAgentWallet {
       };
     });
     return envelope({
-      id: body.credential_id, issuer: this.identity, holder, validFrom: body.valid_from, expiresAt,
+      id: body.credential_id, issuer: this.identity, holder, validFrom: issuedAt, expiresAt,
       status: body.credential_status, permissions: body.permissions, depth: 1,
       rootId: parent.capagent.root_credential_id, rootHolder: parent.capagent.root_holder,
       parentId: parent.id, capabilities, commit: this.#binding.capagentCommit

@@ -1,12 +1,19 @@
 use crate::delegation::authorization::permission::Permission;
+use crate::delegation::credentials::delegation::ancestor_evidence::{
+    check_canonical_order, check_collection,
+};
 use crate::delegation::credentials::delegation::delegation_evidence_trait::DelegationEvidence;
 use crate::delegation::status::model::bitstring_status_list_entry::BitstringStatusListEntry;
 use serde::{Deserialize, Serialize};
 use std::fmt::Display;
 
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DelegationChainEntry {
-    #[serde(rename = "id")]
+    /// Issuer of the ancestor credential (its DID), serialized as
+    /// `ancestorIssuer`. Distinct from `credentialId`, the ancestor
+    /// credential's own identifier.
+    #[serde(rename = "ancestorIssuer")]
     id: String,
     #[serde(rename = "credentialId")]
     credential_id: String,
@@ -14,9 +21,9 @@ pub struct DelegationChainEntry {
     credential_status: BitstringStatusListEntry,
     #[serde(rename = "sub")]
     delegatee_id: String,
-    #[serde(rename = "iat")]
+    #[serde(rename = "issuedAtNs")]
     iat: String,
-    #[serde(rename = "exp")]
+    #[serde(rename = "expiresAtNs")]
     exp: String,
     #[serde(rename = "imv")]
     issuer_material_version: u64,
@@ -24,32 +31,24 @@ pub struct DelegationChainEntry {
     accumulator_value: String,
     #[serde(rename = "mw")]
     metadata_witness: String,
+    /// Membership witnesses of `pp`, in the same order.
     #[serde(rename = "pw")]
     permission_witnesses: Vec<String>,
     /// The ancestor issuer's signature over the ancestor's accumulator
     /// commitment, copied unchanged from the ancestor credential.
     #[serde(rename = "ias")]
     issuer_signature: String,
-    /// Permissions authenticated by this ancestor's accumulator, aligned
-    /// with pw. Missing only for legacy exact-permission chains.
-    #[serde(default, skip_serializing_if = "Option::is_none", rename = "pp")]
-    ancestor_permissions: Option<Vec<Permission>>,
+    /// Duplicate-free permissions of this ancestor credential that are needed
+    /// to justify the level below (see `ancestor_evidence`). Position `i` of
+    /// `pw` is the membership witness of `pp[i]`. The list is related to the
+    /// level below by semantic coverage, not by position or length.
+    #[serde(rename = "pp")]
+    ancestor_permissions: Vec<Permission>,
 }
 
 impl DelegationChainEntry {
-    /// Creates a new DelegationChainEntry instance.
-    ///
-    /// # Arguments
-    /// * `id` - a string containing the issuer/delegator identity represented by this chain entry.
-    /// * `delegatee_id` - a string containing the delegatee.
-    /// * `iat` - a string containing the "issued at" parameter.
-    /// * `exp` - a string containing the "expiration" parameter.
-    /// * `accumulator_value` - a string containing the value of the accumulator as provided by the clone_accumulator in AccumulatorManager.
-    /// * `metadata_witness` - string containing the witness corresponding to the hashed metadata (iat, exp, delegatee_id, ...).
-    /// * `permission_witnesses` - a vector of strings containing the witnesses of permissions.
-    ///
-    /// # Returns
-    /// An instance of DelegationChainEntry.
+    /// Creates the hierarchy entry describing one ancestor credential, with
+    /// its duplicate-free evidence `permissions` and their witnesses.
     pub fn new(
         id: String,
         credential_id: String,
@@ -60,10 +59,11 @@ impl DelegationChainEntry {
         issuer_material_version: u64,
         accumulator_value: String,
         metadata_witness: String,
+        permissions: Vec<Permission>,
         permission_witnesses: Vec<String>,
         issuer_signature: String,
-    ) -> DelegationChainEntry {
-        DelegationChainEntry {
+    ) -> Result<DelegationChainEntry, String> {
+        let entry = DelegationChainEntry {
             id,
             credential_id,
             credential_status,
@@ -75,35 +75,43 @@ impl DelegationChainEntry {
             metadata_witness,
             permission_witnesses,
             issuer_signature,
-            ancestor_permissions: None,
-        }
+            ancestor_permissions: permissions,
+        };
+        entry.check_shape()?;
+        Ok(entry)
     }
 
-    pub fn permissions_for_verification<'a>(
-        &'a self,
-        legacy: &'a Vec<Permission>,
-    ) -> &'a Vec<Permission> {
-        self.ancestor_permissions.as_ref().unwrap_or(legacy)
-    }
-
-    pub fn bind_ancestor_permissions(
-        &mut self,
-        permissions: Vec<Permission>,
-    ) -> Result<(), String> {
-        if permissions.len() != self.permission_witnesses.len() {
+    /// `pp` and `pw` have the same length, and `pp` is a non-empty list of at
+    /// most 128 permissions in strictly increasing canonical order (hence
+    /// duplicate-free).
+    pub fn check_shape(&self) -> Result<(), String> {
+        if self.ancestor_permissions.len() != self.permission_witnesses.len() {
             return Err(String::from(
                 "Ancestor permissions and witnesses differ in length",
             ));
         }
-        if self.ancestor_permissions.is_some() {
-            return Err(String::from("Ancestor permissions already bound"));
-        }
-        self.ancestor_permissions = Some(permissions);
-        Ok(())
+        check_collection(&self.ancestor_permissions, "Ancestor evidence")?;
+        check_canonical_order(&self.ancestor_permissions, "Ancestor evidence")
     }
 
-    pub fn has_ancestor_permissions(&self) -> bool {
-        self.ancestor_permissions.is_some()
+    /// The ancestor permissions carried by this entry (`pp`).
+    pub fn permissions(&self) -> &Vec<Permission> {
+        &self.ancestor_permissions
+    }
+
+    /// Keeps only the evidence at `positions` (distinct, in the order returned
+    /// by `select_covering_evidence`); permission-witness pairs stay together.
+    pub fn restrict_to(&mut self, positions: &[usize]) -> Result<(), String> {
+        let mut seen = vec![false; self.ancestor_permissions.len()];
+        for p in positions {
+            if *p >= seen.len() || seen[*p] {
+                return Err(String::from("Invalid ancestor evidence selection"));
+            }
+            seen[*p] = true;
+        }
+        self.ancestor_permissions = positions.iter().map(|p| self.ancestor_permissions[*p].clone()).collect();
+        self.permission_witnesses = positions.iter().map(|p| self.permission_witnesses[*p].clone()).collect();
+        self.check_shape()
     }
 
     /// Getter function that returns the issuer's id.
@@ -119,69 +127,6 @@ impl DelegationChainEntry {
     /// Getter function that returns the parent credential status entry.
     pub fn credential_status(&self) -> &BitstringStatusListEntry {
         &self.credential_status
-    }
-
-    /// Removes a permission witness from the array.
-    ///
-    /// # Parameters:
-    /// * `i` - index of the permission witness to remove.
-    ///
-    /// Returns
-    /// an error in case of failure.
-    pub fn remove_permission_witness(&mut self, i: usize) -> Result<(), String> {
-        if i >= self.permission_witnesses.len()
-            || self
-                .ancestor_permissions
-                .as_ref()
-                .is_some_and(|p| i >= p.len())
-        {
-            return Err(String::from("Ancestor disclosure index out of bounds"));
-        }
-        self.permission_witnesses.remove(i);
-        if let Some(permissions) = self.ancestor_permissions.as_mut() {
-            permissions.remove(i);
-        }
-        Ok(())
-    }
-
-    /// Retains and reorders permission witnesses according to indices from the
-    /// parent credential's permission array.
-    ///
-    /// This is required when a child delegates a subset whose order differs
-    /// from the parent's order: every hierarchy witness must remain aligned
-    /// with the child permission vector used during verification.
-    pub fn retain_permission_witnesses_in_order(
-        &mut self,
-        indices: &[usize],
-    ) -> Result<(), String> {
-        let mut selected = Vec::with_capacity(indices.len());
-        for index in indices {
-            let witness = self
-                .permission_witnesses
-                .get(*index)
-                .cloned()
-                .ok_or_else(|| {
-                    format!(
-                        "Permission witness index {} is out of bounds for hierarchy entry {}",
-                        index, self.id
-                    )
-                })?;
-            selected.push(witness);
-        }
-        if let Some(permissions) = self.ancestor_permissions.as_ref() {
-            let selected_permissions = indices
-                .iter()
-                .map(|i| {
-                    permissions
-                        .get(*i)
-                        .cloned()
-                        .ok_or_else(|| String::from("Ancestor permission index out of bounds"))
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            self.ancestor_permissions = Some(selected_permissions);
-        }
-        self.permission_witnesses = selected;
-        Ok(())
     }
 }
 
@@ -236,7 +181,7 @@ mod tests {
     use serde_json::Value;
 
     const CHAIN_ENTRY_OBJECT: &str = r#"{
-                "id": "https://vc.example/delegators/d0",
+                "ancestorIssuer": "https://vc.example/delegators/d0",
                 "credentialId": "http://delegation.example/credentials/1337",
                 "credentialStatus": {
                     "type": "BitstringStatusListEntry",
@@ -245,13 +190,14 @@ mod tests {
                     "statusListCredential": "https://status.example/lists/revocation-1"
                 },
                 "sub": "https://vc.example/delegators/d1",
-                "iat": "0000000001",
-                "exp": "1000000000",
+                "issuedAtNs": "0000000001",
+                "expiresAtNs": "1000000000",
                 "imv": 1,
                 "av": "accumulator_value_d1",
                 "mw": "w_metadata_d1",
                 "ias": "sig_d1",
-                "pw": [ "w0d1", "w1d1" ]
+                "pw": [ "w0d1", "w1d1" ],
+                "pp": [ { "resource": "https://gitea.local/repos/project-a", "operation": "read_file" }, { "resource": "https://gitea.local/repos/project-a", "operation": "update_file" } ]
         }"#;
 
     #[test]

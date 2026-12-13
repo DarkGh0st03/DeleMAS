@@ -52,6 +52,7 @@ import type {EngineerCredentialPort,TrustedPlanningSnapshot,RootParameters}
  from "../../src/trusted-engineer-authority.ts";
 import type {DelegatedPermission} from "../../src/delegated-permission.ts";
 import type {IssuedDelegationCredential} from "../../src/trusted-credential-contracts.ts";
+import {issuedValidity} from "./credential-validity.ts";
 
 export const now="2026-11-05T07:10:00Z";
 export let nowMs=Date.parse(now);
@@ -73,7 +74,7 @@ const keys=generateKeyPairSync("ed25519");
 const privateKeyPem=keys.privateKey.export({format:"pem",type:"pkcs8"});
 const trustedKeys={[keyId]:{engineer_did:did,public_key_pem:keys.publicKey.export({format:"pem",type:"spki"})}};
 const operations=new Set<string>(RUST_OPERATIONS);
-const params=(id:string,index:string,ttl=1800):RootParameters=>({credential_id:id,valid_from:now,
+const params=(id:string,index:string,ttl=1800):RootParameters=>({credential_id:id,
  validity_seconds:ttl,credential_status:{type:"BitstringStatusListEntry",statusPurpose:"revocation",
   statusListCredential:"https://status.example/revocation",statusListIndex:index}});
 const requirementHash=createHash("sha256").update(requirement,"utf8").digest("hex");
@@ -84,13 +85,14 @@ export const registry={
 };
 class Issuer implements EngineerCredentialPort{
  async issueScopedOrchestratorRoot(input:RootParameters&{permissions:readonly DelegatedPermission[]}){
-  return {id:input.credential_id,credentialSubject:{per:structuredClone(input.permissions)}} as
+  return {id:input.credential_id,...issuedValidity(nowMs,input.validity_seconds),
+   credentialSubject:{per:structuredClone(input.permissions)}} as
    unknown as IssuedDelegationCredential;
  }
  async revokeRoot(){}
 }
 const childPort:TrustedChildCryptographyPort={kind:"rust-native",async issueChild(request){
- return {id:request.credential_id,issuer:"did:example:orchestrator",validFrom:request.valid_from,
+ return {id:request.credential_id,issuer:"did:example:orchestrator",...issuedValidity(nowMs,request.validity_seconds),
   credentialStatus:request.credential_status,credentialSubject:{sub:"did:example:"+request.delegatee,
    per:structuredClone(request.permissions)}} as never;
 }};

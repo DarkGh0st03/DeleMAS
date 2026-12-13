@@ -1,0 +1,29 @@
+# One copy per checkpoint, in its own directory next to measure.rs:
+#   CHECKPOINT_PATH = a worktree of the checkpoint
+#   FEATURE = legacy (2304d923) | w3c (8d1e5e0) | dedup (this branch)
+# Build and run:
+#   CARGO_TARGET_DIR=<dir> cargo build --release
+#   REPS=30 ISSUE_REPS=15 <dir>/release/measure > <checkpoint>.jsonl
+[package]
+name = "measure"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "measure"
+path = "../measure.rs"
+
+[features]
+default = ["FEATURE"]
+legacy = []
+w3c = []
+dedup = []
+
+[dependencies]
+delegation = { path = "CHECKPOINT_PATH" }
+ark-bn254 = "0.4.0"
+serde_json = { version = "1.0.128" }
+base64 = "0.22.1"
+
+[workspace]

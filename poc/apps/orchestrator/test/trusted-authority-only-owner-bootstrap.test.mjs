@@ -82,7 +82,6 @@ async function fixture(t){
  };
  const preliminaryRoot={
   credential_id:"urn:r3827:preliminary",
-  valid_from:"2026-11-07T16:00:00.000Z",
   validity_seconds:2700,
   credential_status:{type:"BitstringStatusListEntry",
    statusPurpose:"revocation",statusListIndex:"4",

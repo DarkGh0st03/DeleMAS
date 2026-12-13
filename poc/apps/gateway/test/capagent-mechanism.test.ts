@@ -151,3 +151,38 @@ test("internal revalidation: once, same admitted presentation and context, fresh
   await s.engineer.revokeRoot("root-1");
   await assert.rejects(s.verifier.revalidateAdmittedMultiple(req(vp2, {challenge: "c-3"})), /withdrawn/u);
 });
+
+// Since the W3C alignment the shared owner path sends no valid_from: CapAgent
+// then takes its own issuance second (mechanism-specific), keeps expiry =
+// issuance second + validity, and renders the descriptive envelope times in
+// the canonical form the owner contract parses.
+test("owner-path issuance without valid_from keeps CapAgent expiry semantics", {skip}, async () => {
+  const {canonicalInstantMs} = await import("../../../packages/orchestrator-runtime/src/credential-validity.ts");
+  const s = setup();
+  const before = Math.floor(Date.now() / 1000);
+  const root = await s.engineer.issueScopedOrchestratorRoot({
+    credential_id: "root-o", validity_seconds: 600, credential_status: status, permissions: rootPerms
+  });
+  const after = Math.floor(Date.now() / 1000);
+  const from = canonicalInstantMs(root.validFrom, "floor") / 1000;
+  const until = canonicalInstantMs(root.validUntil, "ceil") / 1000;
+  assert.ok(from >= before && from <= after);
+  assert.equal(until, from + 600);
+  s.orch.storeCredential({credential: root});
+  const child = s.orch.issueChild({
+    parent_credential_id: "root-o", credential_id: "root-o-child", delegatee: "backend",
+    validity_seconds: 300, credential_status: status, permissions: [rootPerms[1]]
+  });
+  const cFrom = canonicalInstantMs(child.validFrom, "floor") / 1000;
+  assert.equal(canonicalInstantMs(child.validUntil, "ceil") / 1000, cFrom + 300);
+  s.backend.storeCredential({credential: child});
+  const vp = present(s.backend, undefined, "root-o-child", [rootPerms[1]]);
+  assert.ok(vp);
+  // An explicit valid_from (benchmarks, mechanism tests) is still honoured.
+  const pinned = await s.engineer.issueScopedOrchestratorRoot({
+    credential_id: "root-p", valid_from: "2030-01-01T00:00:00Z", validity_seconds: 60,
+    credential_status: status, permissions: rootPerms
+  });
+  assert.equal(pinned.validFrom, "2030-01-01T00:00:00.000000000Z");
+  assert.equal(pinned.validUntil, "2030-01-01T00:01:00.000000000Z");
+});

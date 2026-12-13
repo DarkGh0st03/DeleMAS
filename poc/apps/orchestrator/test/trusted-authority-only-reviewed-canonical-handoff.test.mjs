@@ -15,7 +15,6 @@ function proof(){return {
 };}
 const root=()=>({
  credential_id:"urn:r3825:approved-root",
- valid_from:new Date().toISOString(),
  validity_seconds:600,
  credential_status:{statusPurpose:"revocation",statusListIndex:"7"}
 });

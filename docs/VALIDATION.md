@@ -512,3 +512,142 @@ MCP helpers 42, OPA 52/52, Solidity 24 (now also in CI), Rust as in CI.
 **Not established.** Scripted models do not exercise model behaviour; the
 User Search scenario has no scripted equivalent. Real-model acceptance is
 the student's manual sessions.
+
+## 11. W3C VCDM 2.0 alignment (12/12/2026, branch `feature/w3c-vcdm-alignment`)
+
+Scope: credential and presentation representation only
+([`W3C_VCDM_PROFILE.md`](W3C_VCDM_PROFILE.md)); the cryptographic
+construction is unchanged. Baseline: `2304d923`. Records:
+[`reproducibility/w3c-alignment/`](reproducibility/w3c-alignment/README.md).
+
+**Cryptographic invariance.** A Root → Child → Grandchild chain issued by
+the unmodified baseline code is stored with the canonical inputs that code
+computed (`tests/fixtures/w3c-alignment/`). Re-expressed in the aligned
+format, its metadata elements, permission elements and scalars, issuer
+commitment messages, parent digests and issuer signatures are
+byte-identical, and the current verifier accepts it (`w3c_alignment.rs`).
+
+**Suites.** Rust core library 138 (baseline 129: +10 new, the old fixture parse test replaced); adapter 42 (baseline 41),
+Gateway binding 2, Engineer binding 2, benchmarks compile; console 116, plan
+contracts 31, Gateway 288 (285 + 3 opt-in), agent runtime 245, Orchestrator
+runtime 429 (baseline 423), Orchestrator 81, Runner 50, MCP helpers 42;
+OPA 52/52; Solidity 24/24. New tests cover the profile (contexts, types,
+canonical validity, unknown properties, legacy formats refused), the
+canonical date-time conversion (boundaries, leap years, 20 000 round trips,
+non-canonical forms), holder edits of outer properties, and the owner
+lifecycle (no `valid_from`, Root outliving the approval revoked, Child
+outliving the Root refused).
+
+**JSON-LD 1.1 processing** (development tool, `tools/jsonld-validation`,
+jsonld.js 8.3.3, safe mode, local contexts only): Root, Child, Grandchild
+with two ancestors and a presentation expand and convert to RDF without
+dropped terms; IRIs, `@list` order of `per`/`pw`/`pp`/`hierarchy`, ancestor
+entries as blank nodes, the nested credential in its own graph and nested
+status entries are checked; legacy documents, protected-term redefinitions
+and undefined properties are refused. This does not establish W3C
+conformance.
+
+**Offline measurements.** Presentation +510 B (Root) and +546–547 B (Child),
+constant in the number of disclosed permissions; verification time within
+run-to-run variation (−0.1% to +5.8%); identical outcomes of the 306
+negative cases; 129 accumulated elements in both.
+
+**Real-stack scripted sessions** (images built from both checkpoints, same
+installation): Account Suspension and User Search requirements (completed
+with Draft PR), STOP, and the Child revocation probe during a write-set
+(rejected at the strict second verification, no publication). Outcomes,
+error messages and Gateway decision sequences are identical to the
+baseline; 80 of 80 allowed decisions carry verified attribution. The
+repository was imported operator-side and the Runner profile set offline
+because the containers of the validation host have no GitHub or registry
+egress (details in the records).
+
+**Format policy.** Pre-alignment credentials and presentations are refused;
+running sessions must end before an upgrade. Owner journals, receipts and
+audit trails carry no credential bodies and remain readable.
+
+## 12. Duplicate-free ancestor evidence (12/12/2026, branch `feature/ancestor-evidence-deduplication`)
+
+Scope: the representation, selection and verification of ancestor evidence
+in hierarchy entries ([`DELEGATION_CREDENTIAL_MECHANISM.md`](DELEGATION_CREDENTIAL_MECHANISM.md)
+§2, §4.1, §5, §7.4–7.5). Base: `feature/w3c-vcdm-alignment` @ `8d1e5e0`
+(all its changes preserved). Records:
+[`reproducibility/ancestor-evidence-dedup/`](reproducibility/ancestor-evidence-dedup/README.md).
+
+**Change.** Each hierarchy entry carries the distinct ancestor permissions
+needed for the level below (`pp`, canonical order) with one witness each
+(`pw`), related to the level below by coverage (sufficiency and relevance),
+with no positional or cardinality correspondence. Each permission selects its
+narrowest covering ancestor permission; issuance stores these covers,
+presentations also minimize them. The verifier checks well-formedness,
+sufficiency and relevance, and verifies each distinct permission–witness pair
+once. `pp` is mandatory; the legacy fallback is removed.
+
+**Cryptographic invariance.** Accumulator, element encodings, randomization,
+witnesses, commitment, issuer signature, parent binding, metadata, status,
+the 128-permission bound and $t = 129$ are unchanged. The cross-version test
+(`w3c_alignment.rs`) takes the chain issued by the unmodified `2304d923`
+code, shows that its repeated ancestor witnesses are byte-identical copies,
+canonicalizes the evidence, and checks that every distinct element, scalar,
+commitment message, parent digest and issuer signature equals the baseline
+value and that the current verifier accepts the chain; the repeated form is
+rejected.
+
+**Tests.** Rust core library 159 (W3C checkpoint 138): selection unit and
+property tests on random directory trees (order and sibling independence,
+sufficiency, relevance, inclusion minimality, never broader than
+first-covering), end-to-end issuance/presentation/verification of the Backend
+example, directory→files, exact, overlapping, multi-level and larger
+workloads, malformed collections (duplicate, length mismatch, empty, missing
+`pp`, insufficient, irrelevant, non-canonical order, duplicate leaf), witness
+correspondence, revocation, membership-check counts; ancestor-tampering
+regressions now assert their rejection reason.
+
+**Suites.** Rust core library 159 (W3C checkpoint 138), adapter 42, Gateway
+binding 2, Engineer binding 2, examples compile; console 116, plan contracts
+31, Gateway 285, agent runtime 245, Orchestrator runtime 429, Orchestrator
+81, Runner 50, MCP helpers 42 (unchanged: no TypeScript code reads `pp` or
+`pw`); OPA 52/52; Solidity 24/24; JSON-LD validation PASS on the regenerated
+samples (the DeleMAS context is unchanged).
+
+**Offline measurements** (same harness compiled against `2304d923`,
+`8d1e5e0` and this branch; two rounds; actual values from the issued
+credentials, the signed presentations and the verifier's counter). Main
+comparison, W3C checkpoint → this branch, round 1 (round 2 within a few
+percent):
+
+| Scenario | Ancestor pairs | Membership checks | Presentation (B) | Verification (ms) |
+|---|---|---|---|---|
+| Backend Child, all 5 disclosed | 5 → 3 | 12 → 10 | 5040 → 4571 | 22.4 → 17.7 |
+| Backend Child, 3 reads | 3 → 1 | 8 → 6 | 4040 → 3571 | 16.2 → 10.8 |
+| Backend Child, 1 read / 2 exact / mixed | unchanged | unchanged | unchanged | within noise |
+| Directory → 15 files, depth 1 / 2 / 3 | 15/30/45 → 1/16/31 | 32/48/64 → 18/34/50 | 9674/14066/18458 → 6388/10780/15172 | 55.7/84.4/117.1 → 31.8/59.8/89.7 |
+| Directory → 128 files | 128 → 1 | 258 → 131 | 63010 → 33207 | 458.4 → 236.2 |
+| 70 permissions (60 reads + 10 updates) | 70 → 11 | 142 → 83 | 35714 → 21868 | 250.4 → 145.6 |
+| 15 exact permissions (control) | 15 → 15 | 32 → 32 | unchanged | within noise |
+
+Credential sizes fall in the same proportion (Backend Child 3392 → 3040 B,
+128 files 46 869 → 24 517 B). The coverage computation costs 8–266 µs at
+issuance (`ancestor_selection_ns`) and 4–281 µs in the verifier
+(`ancestor_coverage`) in these scenarios; presentation generation rises by up
+to 0.5 ms at depth 3. Issuance of a Child is otherwise unchanged. These are
+offline measurements of the cryptographic verification; they are not
+end-to-end workflow times. The W3C cost (`2304d923` → `8d1e5e0`) is reported
+separately in §11 and in the records.
+
+**Real-stack scripted sessions** (images built from this branch, same
+installation as §11): Account Suspension and User Search completed with Draft
+PR, STOP stopped, Child revocation probe rejected at the strict second
+verification; outcomes, error messages and Gateway decision sequences
+identical to the W3C checkpoint (28, 39, 1, 12 decisions); 80 of 80 allowed
+decisions carry verified attribution.
+
+**Independent review.** A separate reviewer analysed the code before reading
+the design notes: no defect in non-amplification or in the verifier; the
+privacy discussion was completed (issuance-time disclosure to the delegatee;
+evidence counts can differ from the positional representation in both
+directions). The open encoding question it raised was then resolved: before
+the final integration, witnesses with trailing bytes were demonstrably
+accepted (verified point unchanged, so no authorization effect); the shared
+decoder now requires the canonical encoding of every accumulator element
+(`non_canonical_witness_encodings_are_rejected`).

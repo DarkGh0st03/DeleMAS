@@ -24,7 +24,7 @@ async function fakeWallet(path:string,calls:{token:string;operation:string;body:
  await new Promise<void>(res=>server.listen(path,()=>res()));
  return server;
 }
-const child=(id:string)=>({parent_credential_id:"root",credential_id:id,delegatee:"backend",valid_from:"2026-12-06T00:00:00Z",
+const child=(id:string)=>({parent_credential_id:"root",credential_id:id,delegatee:"backend",
  validity_seconds:600,credential_status:{type:"BitstringStatusListEntry",statusPurpose:"revocation",statusListCredential:"x",statusListIndex:"1"},
  permissions:[{resource:"gitea://g/r",operation:"read_file"}]}) as never;
 

@@ -17,7 +17,10 @@ export interface IssuedDelegationCredential {
   type: string[];
   id: string;
   issuer: string;
+  /** Canonical rendering of the authenticated issuedAtNs (UTC, 9 fractional digits). */
   validFrom: string;
+  /** Canonical rendering of the authenticated expiresAtNs (UTC, 9 fractional digits). */
+  validUntil: string;
   credentialStatus?: CredentialStatusInput;
   credentialSubject: {
     sub: string;

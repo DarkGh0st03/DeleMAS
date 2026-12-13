@@ -472,18 +472,15 @@ fn setup(e: Env) -> Result<World, String> {
     let files: Vec<Permission> = (0..n_permissions())
         .map(|i| Permission::new(format!("{BRANCH_URI}/files/src/module_{i:03}.ts"), Operation::ReadFile).unwrap())
         .collect();
-    let ctx = vec![String::from("https://www.w3.org/ns/credentials/v2")];
     let entry = |i: &str, url: &str| BitstringStatusListEntry::revocation(None, i.to_string(), url.to_string()).unwrap();
     let mk_root = |id: &str, idx: &str, perms: Vec<Permission>| {
-        engineer.issue_delegation_verifiable_credential(ctx.clone(), id.to_string(), entry(idx, STATUS_ENGINEER),
-            "2026-01-01T00:00:00Z".into(), ORCHESTRATOR.0.into(), Duration::new(7200, 0), perms, None)
+        engineer.issue_delegation_verifiable_credential( id.to_string(), entry(idx, STATUS_ENGINEER), ORCHESTRATOR.0.into(), Duration::new(7200, 0), perms, None)
     };
     let root_exact = mk_root("urn:delegation:bench1b:root", "1", files.clone())?;
     let root_dir = mk_root("urn:delegation:bench1b:root-dir", "3",
         vec![Permission::new(format!("{BRANCH_URI}/directories/src"), Operation::ReadFile)?])?;
     let mk_child = |id: &str, idx: &str, parent: &VerifiableCredential<DelegationCredential>| {
-        orchestrator.issue_delegation_verifiable_credential(ctx.clone(), id.to_string(), entry(idx, STATUS_ORCHESTRATOR),
-            "2026-01-01T00:00:00Z".into(), BACKEND.0.into(), Duration::new(7200, 0), files.clone(), Some(parent.clone()))
+        orchestrator.issue_delegation_verifiable_credential( id.to_string(), entry(idx, STATUS_ORCHESTRATOR), BACKEND.0.into(), Duration::new(7200, 0), files.clone(), Some(parent.clone()))
     };
     let child_exact = mk_child("urn:delegation:bench1b:child", "2", &root_exact)?;
     let child_dir = mk_child("urn:delegation:bench1b:child-dir", "4", &root_dir)?;

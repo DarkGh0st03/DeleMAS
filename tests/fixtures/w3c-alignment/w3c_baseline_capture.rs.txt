@@ -1,0 +1,188 @@
+//! Baseline capture for the W3C VCDM alignment (run ONLY on checkpoint 2304d923).
+//!
+//! Issues a real Root -> Child -> Grandchild chain with the unmodified baseline
+//! code and records, for every credential and every hierarchy entry, the
+//! canonical cryptographic inputs (metadata element, permission elements and
+//! their scalars, issuer-commitment message, parent digest). Only PUBLIC
+//! material is written: issuer verification JWKs and public accumulator
+//! material. No private key is serialized.
+//!
+//! Usage: cargo run --release --example w3c_baseline_capture -- <out.json>
+
+use ark_bn254::Bn254;
+use delegation::delegation::accumulator::accumulator_utils::{
+    metadata_element, permission_element, AccumulatorUtils,
+};
+use delegation::delegation::authorization::operation::Operation;
+use delegation::delegation::authorization::permission::Permission;
+use delegation::delegation::credentials::delegation::delegation_credential::DelegationCredential;
+use delegation::delegation::credentials::delegation::delegation_evidence_trait::DelegationEvidence;
+use delegation::delegation::credentials::delegation::issuer_commitment::{
+    evidence_commitment, parent_digest, ParentDigest,
+};
+use delegation::delegation::credentials::generic::verifiable_credential::VerifiableCredential;
+use delegation::delegation::issuance::delegation_issuer::DelegationIssuer;
+use delegation::delegation::issuance::issuer_trait::Issuer;
+use delegation::delegation::status::model::bitstring_status_list_entry::BitstringStatusListEntry;
+use serde_json::{json, Value};
+use std::time::Duration;
+
+type E = Bn254;
+const BASE: &str = "gitea://gitea.local/thesis/iam-console/branches/feature%2Fw3c";
+
+fn p(kind: &str, path: &str, op: Operation) -> Permission {
+    Permission::new(format!("{BASE}/{kind}/{path}"), op).expect("permission")
+}
+
+fn status(i: u64) -> BitstringStatusListEntry {
+    BitstringStatusListEntry::revocation(
+        None,
+        i.to_string(),
+        String::from("https://status.example/lists/revocation-1"),
+    )
+    .expect("status")
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn evidence_vectors<D: DelegationEvidence>(
+    issuer: &str,
+    credential_id: &str,
+    status: &BitstringStatusListEntry,
+    evidence: &D,
+    permissions: &[Permission],
+    parent: Option<&ParentDigest>,
+) -> (Value, ParentDigest) {
+    let metadata = metadata_element(
+        credential_id,
+        evidence.delegatee_id(),
+        evidence.iat(),
+        evidence.exp(),
+        evidence.issuer_material_version(),
+        &status.canonical_value(),
+    );
+    let perms: Vec<String> = permissions
+        .iter()
+        .map(|p| permission_element(&p.canonical_value()))
+        .collect();
+    let scalar = |e: &str| AccumulatorUtils::<E>::serialize(&AccumulatorUtils::<E>::element_scalar(e)).unwrap();
+    let (message, _) = evidence_commitment::<E, _>(issuer, credential_id, evidence, parent).unwrap();
+    let digest = parent_digest(&message);
+    (
+        json!({
+            "issuer": issuer,
+            "credential_id": credential_id,
+            "metadata_element": metadata,
+            "metadata_scalar": scalar(&metadata),
+            "permission_elements": perms,
+            "permission_scalars": perms.iter().map(|e| scalar(e)).collect::<Vec<_>>(),
+            "commitment_message_hex": hex(&message),
+            "parent_digest_hex": hex(&digest),
+            "issuer_signature": evidence.issuer_signature(),
+        }),
+        digest,
+    )
+}
+
+fn chain_vectors(vc: &VerifiableCredential<DelegationCredential>) -> Value {
+    let dc = vc.credential();
+    let mut parent: Option<ParentDigest> = None;
+    let mut entries = vec![];
+    for entry in dc.hierarchy() {
+        let perms = entry.permissions_for_verification(dc.permissions()).clone();
+        let (v, d) = evidence_vectors(
+            entry.id(),
+            entry.credential_id(),
+            entry.credential_status(),
+            entry,
+            &perms,
+            parent.as_ref(),
+        );
+        entries.push(v);
+        parent = Some(d);
+    }
+    let (leaf, _) = evidence_vectors(
+        vc.issuer(),
+        vc.id(),
+        vc.credential_status().unwrap(),
+        dc,
+        dc.permissions(),
+        parent.as_ref(),
+    );
+    json!({ "hierarchy": entries, "leaf": leaf })
+}
+
+fn public_issuer(i: &DelegationIssuer<E>, version: u64) -> Value {
+    let data = i.accumulator_public_data();
+    json!({
+        "verification_jwk": serde_json::to_value(i.public_verification_key().as_ref()).unwrap(),
+        "accumulator_public_key": AccumulatorUtils::<E>::serialize(&data.public_key).unwrap(),
+        "accumulator_setup_params": AccumulatorUtils::<E>::serialize(&data.setup_params).unwrap(),
+        "material_version": version,
+    })
+}
+
+fn main() -> Result<(), String> {
+    let out = std::env::args().nth(1).ok_or("usage: <out.json>")?;
+    let ids = [
+        "did:ethr:0x7a69:0x00000000000000000000000000000000000000e1",
+        "did:ethr:0x7a69:0x00000000000000000000000000000000000000a1",
+        "did:ethr:0x7a69:0x00000000000000000000000000000000000000b1",
+        "did:ethr:0x7a69:0x00000000000000000000000000000000000000c1",
+    ];
+    let mut issuers = vec![];
+    for id in ids {
+        let mut i = DelegationIssuer::<E>::new(id.to_string())?;
+        i.bind_accumulator_material_version(1)?;
+        issuers.push(i);
+    }
+    let ctx = vec![String::from("https://www.w3.org/ns/credentials/v2")];
+    let ten_years = Duration::from_secs(3650 * 24 * 3600);
+    let root_perms = vec![
+        p("directories", "src", Operation::ReadFile),
+        p("directories", "test", Operation::ReadFile),
+        p("files", "src/server/users.js", Operation::UpdateFile),
+        p("files", "src/server/auth.js", Operation::UpdateFile),
+        p("files", "test/suspension.test.js", Operation::CreateFile),
+    ];
+    let root = issuers[0].issue_delegation_verifiable_credential(
+        ctx.clone(), "urn:delegation:w3c-baseline:root".into(), status(11),
+        "2026-12-12T00:00:00Z".into(), ids[1].into(), ten_years, root_perms, None,
+    )?;
+    let child_perms = vec![
+        p("files", "src/server/users.js", Operation::ReadFile),
+        p("files", "src/server/users.js", Operation::UpdateFile),
+        p("files", "src/server/store.js", Operation::ReadFile),
+    ];
+    let child = issuers[1].issue_delegation_verifiable_credential(
+        ctx.clone(), "urn:delegation:w3c-baseline:child".into(), status(12),
+        "2026-12-12T00:00:00Z".into(), ids[2].into(), ten_years, child_perms, Some(root.clone()),
+    )?;
+    let grandchild_perms = vec![
+        p("files", "src/server/store.js", Operation::ReadFile),
+        p("files", "src/server/users.js", Operation::UpdateFile),
+    ];
+    let grandchild = issuers[2].issue_delegation_verifiable_credential(
+        ctx, "urn:delegation:w3c-baseline:grandchild".into(), status(13),
+        "2026-12-12T00:00:00Z".into(), ids[3].into(), ten_years, grandchild_perms, Some(child.clone()),
+    )?;
+    let doc = json!({
+        "description": "Baseline W3C-alignment capture generated by examples/w3c_baseline_capture.rs on DeleMAS checkpoint 2304d923 (unmodified code). Public material only.",
+        "baseline_checkpoint": "2304d9238f735a9b7ea5e34d652b45025ad8573f",
+        "issuers": {
+            ids[0]: public_issuer(&issuers[0], 1), ids[1]: public_issuer(&issuers[1], 1),
+            ids[2]: public_issuer(&issuers[2], 1), ids[3]: public_issuer(&issuers[3], 1),
+        },
+        "credentials": { "root": root, "child": child, "grandchild": grandchild },
+        "vectors": {
+            "root": chain_vectors(&root),
+            "child": chain_vectors(&child),
+            "grandchild": chain_vectors(&grandchild),
+        }
+    });
+    std::fs::write(&out, serde_json::to_string_pretty(&doc).unwrap()).map_err(|e| e.to_string())?;
+    println!("wrote {out}");
+    Ok(())
+}

@@ -98,18 +98,31 @@ impl<E: Pairing> AccumulatorUtils<E> {
     ///
     /// # Returns
     /// This function returns a result wrapping the deserialization of element or a string illustrating the error, if it occurs.
+    ///
+    /// Decoding is strict: the element must be the canonical compressed
+    /// encoding of what it decodes to. A reader-based decoder stops after the
+    /// element and would otherwise accept trailing bytes (and any other
+    /// non-canonical byte string decoding to the same element), so the decoded
+    /// element is re-encoded and compared byte for byte.
     pub fn deserialize<D>(encoded_element: &String) -> Result<D, String>
     where
-        D: CanonicalDeserialize,
+        D: CanonicalDeserialize + CanonicalSerialize,
     {
         let decoded = match multibase::Base::Base64Url.decode(encoded_element) {
             Ok(byte_array) => byte_array,
             Err(err) => return Err(format!("Error in decoding element: [{err}]")),
         };
-        let deserialized_element = match CanonicalDeserialize::deserialize_compressed(&*decoded) {
+        let deserialized_element: D = match CanonicalDeserialize::deserialize_compressed(&*decoded) {
             Ok(element) => element,
             Err(err) => return Err(format!("Error in deserializing element: [{err}]")),
         };
+        let mut canonical = Vec::with_capacity(decoded.len());
+        deserialized_element
+            .serialize_compressed(&mut canonical)
+            .map_err(|err| format!("Error in re-encoding element: [{err}]"))?;
+        if canonical != decoded {
+            return Err(String::from("Element is not canonically encoded"));
+        }
 
         Ok(deserialized_element)
     }
@@ -121,6 +134,25 @@ mod tests {
     use ark_bn254::Bn254;
 
     type U = AccumulatorUtils<Bn254>;
+
+    #[test]
+    fn decoding_requires_the_canonical_encoding() {
+        use ark_bn254::G1Affine;
+        use ark_ec::AffineRepr;
+        use vb_accumulator::prelude::MembershipWitness;
+        let w = MembershipWitness(G1Affine::generator());
+        let encoded = U::serialize(&w).unwrap();
+        assert!(U::deserialize::<MembershipWitness<G1Affine>>(&encoded).is_ok());
+        let mut bytes = multibase::Base::Base64Url.decode(&encoded).unwrap();
+        bytes.push(0);
+        let trailing = multibase::Base::Base64Url.encode(&bytes);
+        let err = U::deserialize::<MembershipWitness<G1Affine>>(&trailing).unwrap_err();
+        assert!(err.contains("not canonically encoded"), "{err}");
+        bytes.pop();
+        bytes.pop();
+        let truncated = multibase::Base::Base64Url.encode(&bytes);
+        assert!(U::deserialize::<MembershipWitness<G1Affine>>(&truncated).is_err());
+    }
 
     #[test]
     fn metadata_encoding_is_unambiguous_for_fields_containing_separators() {
