@@ -37,7 +37,8 @@ import {createRequire} from "node:module";
 import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {
-  NAME_MAP, KEY, groupPermissions, rootRestrictions, childRestrictions, planChild, covers, requestParams
+  NAME_MAP, KEY, groupPermissions, rootRestrictions, childRestrictions, planChild, covers,
+  requestBinding, requestParamsBound, groupedRequestParams, parseRequestGranularity, MAX_GROUPED_PERMISSIONS
 } from "./encoding.mjs";
 
 export const BACKEND = "capagent";
@@ -82,7 +83,7 @@ export function loadCapAgentBinding(path = NATIVE_ADDON) {
  * provider signing key and one C0 per DeleMAS Root credential id.
  */
 export class CapAgentProvider {
-  #binding; #key; #roots = new Map(); #revoked = new Set();
+  #binding; #key; #roots = new Map(); #handles = new Map(); #revoked = new Set();
   constructor(binding) {
     this.#binding = binding;
     this.#key = binding.keyGenerate();
@@ -98,6 +99,19 @@ export class CapAgentProvider {
   }
   /** Reference root for verification, or undefined when unknown or revoked. */
   rootFor(rootId) { return this.#roots.get(rootId); }
+  /**
+   * The same reference root, parsed once into an immutable binding handle
+   * (when the binding offers loadCapability), so a verification does not parse
+   * C0 again for every request. Undefined exactly when rootFor() is.
+   */
+  rootHandleFor(rootId) {
+    const c0 = this.#roots.get(rootId);
+    if (c0 === undefined) return undefined;
+    if (typeof this.#binding.loadCapability !== "function") return c0;
+    let h = this.#handles.get(rootId);
+    if (!h) { h = this.#binding.loadCapability(c0); this.#handles.set(rootId, h); }
+    return h;
+  }
   isWithdrawn(rootId) { return this.#revoked.has(rootId); }
   /** Provider-side withdrawal of a reference root (see the header): all or
    * nothing for everything derived from it. A root this provider never issued
@@ -106,6 +120,7 @@ export class CapAgentProvider {
   withdrawRoot(rootId) {
     if (!ID.test(rootId ?? "")) fail("invalid root id");
     this.#roots.delete(rootId);
+    this.#handles.delete(rootId);
     this.#revoked.add(rootId);
   }
 }
@@ -160,7 +175,9 @@ export function createCapAgentEngineerPort({binding, provider, identities}) {
       const issuedAt = issuanceSeconds(snap.valid_from);
       const expiresAt = issuedAt + snap.validity_seconds;
       const groups = groupPermissions(snap.permissions);
-      const c0 = provider.issueRoot(snap.credential_id, expiresAt);
+      const c0json = provider.issueRoot(snap.credential_id, expiresAt);
+      // C0 is parsed once for all the groups of the bundle (same cap_t for the library).
+      const c0 = typeof binding.loadCapability === "function" ? binding.loadCapability(c0json) : c0json;
       const capabilities = groups.map(g => ({
         op: g.op, kind: g.kind, ...(g.kind === "exact" ? {tokens: g.tokens} : {prefix: g.prefix}),
         cap: binding.derive(key, c0, spec(rootRestrictions(g, {rootId: snap.credential_id, holder: orchestrator}),
@@ -187,14 +204,33 @@ export function createCapAgentEngineerPort({binding, provider, identities}) {
  * wire: store_credential, issue_child (Orchestrator), create_presentation.
  */
 export class CapAgentWallet {
-  #binding; #key; #role; #identities; #store = new Map();
-  constructor({binding, role, identities}) {
+  #binding; #key; #role; #identities; #store = new Map(); #granularity; #handles = new Map();
+  /**
+   * `requestGranularity` (trusted configuration, default "per-permission"):
+   * see encoding.mjs. It changes only how many requests a presentation
+   * carries, never which capability covers a permission.
+   */
+  constructor({binding, role, identities, requestGranularity}) {
     if (!/^[a-z][a-z0-9_-]{0,23}$/u.test(role ?? "") || !DID.test(identities?.[role] ?? "") ||
         !DID.test(identities?.orchestrator ?? "")) fail("invalid wallet identity");
     this.#binding = binding; this.#role = role; this.#identities = Object.freeze({...identities});
+    this.#granularity = parseRequestGranularity(requestGranularity);
     this.#key = binding.keyGenerate();
   }
   get identity() { return this.#identities[this.#role]; }
+  get requestGranularity() { return this.#granularity; }
+
+  /** Parsed handle of a capability this wallet holds (parsed once; bounded cache). */
+  #capability(json) {
+    if (typeof this.#binding.loadCapability !== "function") return json;
+    let h = this.#handles.get(json);
+    if (!h) {
+      if (this.#handles.size >= 512) this.#handles.clear();
+      h = this.#binding.loadCapability(json);
+      this.#handles.set(json, h);
+    }
+    return h;
+  }
 
   storeCredential({credential}) {
     if (!validEnvelope(credential) || credential.credentialSubject.sub !== this.identity) fail("credential not delegated to this wallet");
@@ -216,7 +252,10 @@ export class CapAgentWallet {
       const parentCap = parent.capagent.capabilities[parentIndex];
       return {
         op: group.op, kind: group.kind, ...(group.kind === "exact" ? {tokens: group.tokens} : {prefix: group.prefix}),
-        cap: this.#binding.derive(this.#key, parentCap.cap,
+        // Descriptive: whether the parent capability is exact or a prefix grant.
+        // A grouped request is possible only when the whole chain is exact.
+        parent_kind: parentCap.kind,
+        cap: this.#binding.derive(this.#key, this.#capability(parentCap.cap),
           spec(childRestrictions(parentCap, group, {childId: body.credential_id, holder}), expiresAt, ["verifyable"]))
       };
     });
@@ -243,13 +282,41 @@ export class CapAgentWallet {
     const ids = depth === 0
       ? {rootId: cred.id, rootHolder: this.identity}
       : {rootId: cred.capagent.root_credential_id, rootHolder: cred.capagent.root_holder, childId: cred.id, childHolder: this.identity};
-    const requests = perms.map(p => {
-      const c = cred.capagent.capabilities.find(x => covers(x, p));
-      if (!c) fail("permission not held");
-      return this.#binding.request(this.#key, c.cap, requestParams(p, ids, body.audience, body.challenge));
+    const caps = cred.capagent.capabilities;
+    const binding = requestBinding(body.audience, body.challenge);
+    const coverOf = perms.map(p => {
+      const index = caps.findIndex(x => covers(x, p));
+      if (index < 0) fail("permission not held");
+      return index;
     });
+    if (this.#granularity === "per-permission") {
+      const requests = perms.map((p, i) =>
+        this.#binding.request(this.#key, this.#capability(caps[coverOf[i]].cap), requestParamsBound(p, ids, binding)));
+      const presentation = {
+        mechanism: BACKEND, version: 1, credential_id: cred.id, root_credential_id: ids.rootId, depth, requests
+      };
+      return {signed_vp: JSON.stringify(presentation)};
+    }
+    // grouped: permissions covered by the same exact capability of an
+    // exact-only chain share one request (at most 15); all others stay single.
+    const groupable = c => c.kind === "exact" && (depth === 0 || c.parent_kind === "exact");
+    const groups = [], open = new Map();
+    perms.forEach((p, i) => {
+      const c = coverOf[i];
+      if (!groupable(caps[c])) { groups.push({cap: c, covers: [i]}); return; }
+      let g = open.get(c);
+      if (!g || g.covers.length >= MAX_GROUPED_PERMISSIONS) { g = {cap: c, covers: []}; open.set(c, g); groups.push(g); }
+      g.covers.push(i);
+    });
+    const requests = groups.map(g => ({
+      covers: g.covers,
+      request: this.#binding.request(this.#key, this.#capability(caps[g.cap].cap), g.covers.length === 1
+        ? requestParamsBound(perms[g.covers[0]], ids, binding)
+        : groupedRequestParams(g.covers.map(i => perms[i]), ids, binding))
+    }));
     const presentation = {
-      mechanism: BACKEND, version: 1, credential_id: cred.id, root_credential_id: ids.rootId, depth, requests
+      mechanism: BACKEND, version: 2, granularity: "grouped", credential_id: cred.id,
+      root_credential_id: ids.rootId, depth, requests
     };
     return {signed_vp: JSON.stringify(presentation)};
   }

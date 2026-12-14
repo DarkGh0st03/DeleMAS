@@ -12,6 +12,13 @@
  *    valid (paper Alg. 3 line 5). The public artifact does not check it
  *    the integration always does, and reports it separately.
  *
+ * Request granularity (ADAPTER, trusted configuration, see
+ * docs/CAPAGENT_REQUEST_GRANULARITY.md): "per-permission" (reference) accepts
+ * only version-1 presentations, one request per required permission;
+ * "grouped" accepts only version-2 presentations, where one request may cover
+ * 2-15 exact permissions of the same operation through a `rid` list. The
+ * verifier never accepts the other format (no silent fallback).
+ *
  * Deliberately NOT done (not part of CapAgent): DID resolution, holder
  * signature checks, status lists, selective disclosure. The presenter is
  * IDENTIFIED by the holder name locked in the capability, not authenticated:
@@ -23,16 +30,21 @@ import type {
   VerificationRequest, VerifiedDelegation, VerifierPort
 } from "./types.ts";
 import {createHash} from "node:crypto";
-import {requestParams} from "../../../packages/capagent-mechanism/src/encoding.mjs";
+import {
+  requestBinding, requestParamsBound, groupedRequestParams, parseRequestGranularity, MAX_GROUPED_PERMISSIONS
+} from "../../../packages/capagent-mechanism/src/encoding.mjs";
 
 export interface CapAgentBinding {
-  verify(root:string,request:string,params:string,enforceLeafExpiry:boolean):
+  verify(root:unknown,request:string,params:string,enforceLeafExpiry:boolean):
     {status:number;library_status:number;leaf_expired:boolean;depth:number;
+     uid?:string;request_expires_at?:number;leaf_expires_at?:number;
      deserialize_ns?:number;cap_verify_ns?:number};
   inspect(json:string,isRequest:boolean):{uid?:string;request_expires_at?:number;expires_at:number[];depth:number};
 }
 export interface CapAgentRootSource {
   rootFor(rootId:string):string|undefined;
+  /** Same root, parsed once (binding handle); optional. */
+  rootHandleFor?(rootId:string):unknown;
 }
 export interface CapAgentVerifierTiming {
   /** Perimeters (microseconds):
@@ -48,7 +60,9 @@ export interface CapAgentVerifierTiming {
    *  replay_us      uid registry (admission) or admission-record check (revalidation) */
   record(sample:Readonly<{kind:"admission"|"revalidation";permissions:number;
     parse_us:number;verify_us:number;binding_us:number;deserialize_us:number;
-    cap_verify_us:number;replay_us:number}>):void;
+    cap_verify_us:number;replay_us:number;
+    /** Requests presented (= native cap_verify calls) and the granularity. */
+    requests:number;granularity:string}>):void;
 }
 
 const ID=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
@@ -57,19 +71,52 @@ const now=()=>Math.floor(Date.now()/1000);
 const us=(t0:bigint)=>Number(process.hrtime.bigint()-t0)/1000;
 
 interface Presentation {
-  mechanism:"capagent";version:1;credential_id:string;root_credential_id:string;
-  depth:0|1;requests:string[];
+  mechanism:"capagent";version:1|2;credential_id:string;root_credential_id:string;
+  depth:0|1;
+  /** Request i covers the required permissions covers[i] (version 1: [[0],[1],...]). */
+  requests:string[];covers:number[][];
 }
-function parse(raw:string):Presentation{
+const REQUEST_MAX=256*1024;
+function parse(raw:string,granularity:"per-permission"|"grouped",required:number):Presentation{
   const v=JSON.parse(raw) as Record<string,unknown>;
-  if(!v||typeof v!=="object"||Array.isArray(v)||v.mechanism!=="capagent"||v.version!==1||
+  if(!v||typeof v!=="object"||Array.isArray(v)||v.mechanism!=="capagent"||
      typeof v.credential_id!=="string"||!ID.test(v.credential_id)||
      typeof v.root_credential_id!=="string"||!ID.test(v.root_credential_id)||
      (v.depth!==0&&v.depth!==1)||!Array.isArray(v.requests)||
-     v.requests.length<1||v.requests.length>128||
-     v.requests.some(r=>typeof r!=="string"||!r||r.length>256*1024))
+     v.requests.length<1||v.requests.length>128)
     throw Error("malformed");
-  return v as unknown as Presentation;
+  if(granularity==="per-permission"){
+    if(v.version!==1||Object.keys(v).sort().join()!=="credential_id,depth,mechanism,requests,root_credential_id,version"||
+       v.requests.some(r=>typeof r!=="string"||!r||r.length>REQUEST_MAX))
+      throw Error("malformed");
+    return {mechanism:"capagent",version:1,credential_id:v.credential_id,root_credential_id:v.root_credential_id,
+      depth:v.depth,requests:v.requests as string[],covers:(v.requests as string[]).map((_,i)=>[i])};
+  }
+  // grouped: every required permission covered exactly once; indices ascending
+  // inside a request; a request covers 1..15 permissions.
+  if(v.version!==2||v.granularity!=="grouped"||
+     Object.keys(v).sort().join()!=="credential_id,depth,granularity,mechanism,requests,root_credential_id,version")
+    throw Error("malformed");
+  const seen=new Set<number>(),requests:string[]=[],covers:number[][]=[];
+  for(const e of v.requests as unknown[]){
+    const r=e as Record<string,unknown>;
+    if(!r||typeof r!=="object"||Array.isArray(r)||Object.keys(r).sort().join()!=="covers,request"||
+       typeof r.request!=="string"||!r.request||r.request.length>REQUEST_MAX||
+       !Array.isArray(r.covers)||r.covers.length<1||r.covers.length>MAX_GROUPED_PERMISSIONS)
+      throw Error("malformed");
+    const c=r.covers as unknown[];
+    for(let i=0;i<c.length;i++){
+      const x=c[i];
+      if(!Number.isSafeInteger(x)||(x as number)<0||(x as number)>=required||seen.has(x as number)||
+         (i>0&&(x as number)<=(c[i-1] as number)))
+        throw Error("malformed");
+      seen.add(x as number);
+    }
+    requests.push(r.request);covers.push(c as number[]);
+  }
+  if(seen.size!==required)throw Error("malformed");
+  return {mechanism:"capagent",version:2,credential_id:v.credential_id,root_credential_id:v.root_credential_id,
+    depth:v.depth,requests,covers};
 }
 
 export class CapAgentVerifier implements VerifierPort {
@@ -81,9 +128,11 @@ export class CapAgentVerifier implements VerifierPort {
    * effect (Phase W). Keyed by the SHA-256 of the presentation; owner memory. */
   readonly #admitted=new Map<string,{context:string;uids:string[];expires:number;revalidated:boolean}>();
   readonly #timing?:CapAgentVerifierTiming;
+  readonly #granularity:"per-permission"|"grouped";
 
   constructor(binding:CapAgentBinding,roots:CapAgentRootSource,
-    identities:Readonly<Record<string,string>>,options?:Readonly<{timing?:CapAgentVerifierTiming}>){
+    identities:Readonly<Record<string,string>>,
+    options?:Readonly<{timing?:CapAgentVerifierTiming;requestGranularity?:string}>){
     if(!binding||typeof binding.verify!=="function"||typeof binding.inspect!=="function"||
        !roots||typeof roots.rootFor!=="function")
       throw Error("CapAgent verifier requires the binding and the provider roots");
@@ -95,7 +144,10 @@ export class CapAgentVerifier implements VerifierPort {
     this.#binding=binding;this.#roots=roots;
     this.#identities=Object.freeze({...identities});
     this.#timing=options?.timing;
+    this.#granularity=parseRequestGranularity(options?.requestGranularity) as "per-permission"|"grouped";
   }
+
+  get requestGranularity():string{return this.#granularity;}
 
   /** Directory (prefix) coverage is a native CapAgent restriction mode here. */
   get allowsGiteaScopeCoverage():boolean{return true;}
@@ -134,7 +186,7 @@ export class CapAgentVerifier implements VerifierPort {
     if(r.uids.length!==entry.uids.length||r.uids.some((u,i)=>u!==entry.uids[i]))
       throw new VerificationRejectedError("CapAgent revalidation denied: different requests");
     this.#timing?.record({kind:"revalidation",permissions:request.required_permissions.length,
-      parse_us:r.parse_us,verify_us:r.verify_us,binding_us:r.binding_us,deserialize_us:r.deserialize_us,cap_verify_us:r.cap_verify_us,replay_us:us(t0)-r.parse_us-r.verify_us});
+      requests:r.uids.length,granularity:this.#granularity,parse_us:r.parse_us,verify_us:r.verify_us,binding_us:r.binding_us,deserialize_us:r.deserialize_us,cap_verify_us:r.cap_verify_us,replay_us:us(t0)-r.parse_us-r.verify_us});
     return r.verified;
   }
 
@@ -152,7 +204,7 @@ export class CapAgentVerifier implements VerifierPort {
     this.#admitted.set(sha(signedVp),{context:contextDigest(role,audience,challenge,required),
       uids:r.uids,expires:r.requestExpiry,revalidated:false});
     this.#timing?.record({kind:"admission",permissions:required.length,
-      parse_us:r.parse_us,verify_us:r.verify_us,binding_us:r.binding_us,deserialize_us:r.deserialize_us,cap_verify_us:r.cap_verify_us,replay_us:us(t2)});
+      requests:r.uids.length,granularity:this.#granularity,parse_us:r.parse_us,verify_us:r.verify_us,binding_us:r.binding_us,deserialize_us:r.deserialize_us,cap_verify_us:r.cap_verify_us,replay_us:us(t2)});
     return r.verified;
   }
 
@@ -171,12 +223,13 @@ export class CapAgentVerifier implements VerifierPort {
       throw new VerificationRejectedError("Invalid CapAgent authorization context");
     const t0=process.hrtime.bigint();
     let p:Presentation;
-    try{p=parse(signedVp);}
+    try{p=parse(signedVp,this.#granularity,required.length);}
     catch{throw new VerificationRejectedError("Malformed CapAgent presentation");}
-    if(p.requests.length!==required.length)
+    if(p.version===1&&p.requests.length!==required.length)
       throw new VerificationRejectedError("CapAgent presentation does not match the required permissions");
-    const root=this.#roots.rootFor(p.root_credential_id);
-    if(!root)throw new VerificationRejectedError("CapAgent root unknown or withdrawn");
+    // Parsed once per root (binding handle) when the provider offers it.
+    const root=this.#roots.rootHandleFor?this.#roots.rootHandleFor(p.root_credential_id):this.#roots.rootFor(p.root_credential_id);
+    if(root===undefined||root===null)throw new VerificationRejectedError("CapAgent root unknown or withdrawn");
     const orchestrator=this.#identities.orchestrator!;
     if(p.depth===0&&(role!=="orchestrator"||p.credential_id!==p.root_credential_id))
       throw new VerificationRejectedError("CapAgent Root presented by a non-Orchestrator role");
@@ -188,8 +241,14 @@ export class CapAgentVerifier implements VerifierPort {
     let leafExpiry=Infinity,requestExpiry=Infinity,binding_us=0,deserialize_us=0,cap_verify_us=0;
     const uids:string[]=[];
     try{
-      for(let i=0;i<required.length;i++){
-        const params=requestParams(required[i],ids,audience,challenge);
+      // Audience and challenge digests: once per verification, bound in every request.
+      const bound=requestBinding(audience,challenge);
+      for(let i=0;i<p.requests.length;i++){
+        const covered=p.covers[i]!.map(j=>required[j]!);
+        // A grouped request: one operation, exact tokens, res sentinel (fails
+        // closed under any prefix restriction). Single requests keep their
+        // per-permission parameters unchanged.
+        const params=covered.length===1?requestParamsBound(covered[0]!,ids,bound):groupedRequestParams(covered,ids,bound);
         const tl=process.hrtime.bigint();
         const v=this.#binding.verify(root,p.requests[i]!,params,true);
         binding_us+=us(tl);
@@ -200,11 +259,16 @@ export class CapAgentVerifier implements VerifierPort {
           if(process.env.DELEMAS_CAPAGENT_DEBUG==="1")
             console.error(JSON.stringify({capagent_reject:{index:i,status:v.status,
               library_status:v.library_status,leaf_expired:v.leaf_expired,depth:v.depth,
-              claimed_depth:p.depth,role,operation:required[i]!.operation}}));
+              claimed_depth:p.depth,role,operation:covered[0]!.operation,covered:covered.length}}));
           throw new VerificationRejectedError("CapAgent rejected the request");
         }
-        const info=this.#binding.inspect(p.requests[i]!,true);
-        if(typeof info.uid!=="string"||!Number.isSafeInteger(info.request_expires_at))
+        // The binding reports the public fields of the request it already parsed;
+        // an older binding without them is asked separately.
+        const info=typeof v.uid==="string"
+          ?{uid:v.uid,request_expires_at:v.request_expires_at,expires_at:[v.leaf_expires_at]}
+          :this.#binding.inspect(p.requests[i]!,true);
+        if(typeof info.uid!=="string"||!Number.isSafeInteger(info.request_expires_at)||
+           !Number.isSafeInteger(info.expires_at?.[0]))
           throw new VerificationRejectedError("CapAgent request malformed");
         uids.push(info.uid);
         leafExpiry=Math.min(leafExpiry,info.expires_at[0]!);

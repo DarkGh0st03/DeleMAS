@@ -139,7 +139,10 @@ export function effectiveSwitches(e = process.env) {
       mcp_lifecycle: env("DELEMAS_MCP_LIFECYCLE", e) ?? "per-operation",
       evm_receipt_poll_ms: env("DELEMAS_EVM_RECEIPT_POLL_MS", e),
       a2a_poll_initial_ms: env("DELEMAS_A2A_POLL_INITIAL_MS", e),
-      a2a_poll_max_ms: env("DELEMAS_A2A_POLL_MAX_MS", e)
+      a2a_poll_max_ms: env("DELEMAS_A2A_POLL_MAX_MS", e),
+      // CapAgent adapter sensitivity variant (installation-wide trusted setting;
+      // the session's own value is mechanism.variant).
+      capagent_requests: env("DELEMAS_CAPAGENT_REQUESTS", e) ?? "per-permission"
     },
     instrumentation: {
       experiment_timing: e.DELEMAS_EXPERIMENT_TIMING === "1",
@@ -169,6 +172,9 @@ export function buildManifest({session, request, labels, limits, envVars = proce
     created_at: now.toISOString(),
     implementation: {commit: runtime.implementation_commit, digest: runtime.implementation_digest},
     mechanism: {id: session.delegation_mechanism,
+      // null for sessions recorded before the variant field existed (15/12/2026);
+      // their CapAgent sessions used one request per permission.
+      variant: session.delegation_mechanism_variant ?? null,
       capagent_upstream_revision: session.delegation_mechanism_revision ?? null},
     model: mc ? {
       provider: mc.provider, model: mc.model, model_status: mc.model_status,

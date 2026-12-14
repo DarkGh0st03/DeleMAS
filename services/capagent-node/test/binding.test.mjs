@@ -70,3 +70,73 @@ test("leaf expiry: honest client clamps; the correction is opt-in and reported",
   // The request window itself was clamped to the leaf expiry by the library.
   assert.equal(cap.verify(c0, r, p, false).status, 100);
 });
+
+// ---------------------------------------------------------------------------
+// Parsed capability handles, verify() result fields and native timings
+// (integration efficiency, 15/12/2026). The library receives the same cap_t.
+
+test("capability handles: same results as JSON, reusable, never confused with keys", {skip}, () => {
+  const {c0, c1, c2, orchestrator} = chain();
+  const h0 = cap.loadCapability(c0), h2 = cap.loadCapability(c2);
+  const p = "op=read_file;rid=BBBB;res=x;chal=h1";
+  for (let i = 0; i < 3; i++) { // a handle is not consumed or modified by use
+    const r = cap.request(null, h2, p);
+    const viaHandle = cap.verify(h0, r, p, true), viaJson = cap.verify(c0, r, p, true);
+    assert.deepEqual([viaHandle.status, viaHandle.depth, viaHandle.uid], [viaJson.status, viaJson.depth, viaJson.uid]);
+    assert.equal(viaHandle.status, 0);
+  }
+  // derive from a handle: the child verifies like one derived from JSON
+  const leaf = cap.derive(orchestrator, cap.loadCapability(c1), spec([{key: 2, mode: "whitelist", value: "CCCC"}],
+    {flags: ["verifyable"]}));
+  const q = "op=read_file;rid=CCCC;res=x;chal=h2";
+  assert.equal(cap.verify(h0, cap.request(null, leaf, q), q, true).status, 0);
+  // the foreign root handle still rejects
+  assert.equal(cap.verify(cap.loadCapability(chain().c0), cap.request(null, h2, p), p, true).status, 101);
+  // type tags: a key is not a capability and a capability handle is not a key
+  assert.throws(() => cap.verify(orchestrator, cap.request(null, h2, p), p, true), /invalid root/);
+  assert.throws(() => cap.derive(h0, c1, spec([])), /invalid derive/);
+  assert.throws(() => cap.loadCapability("{not json"), /invalid capability/);
+});
+
+test("verify() reports uid and expiries of the request it parsed (no second parse needed)", {skip}, () => {
+  const {c0, c2} = chain();
+  const p = "op=read_file;rid=BBBB;res=x;chal=u1";
+  const r = cap.request(null, c2, p);
+  const v = cap.verify(c0, r, p, true), i = cap.inspect(r, true);
+  assert.equal(v.uid, i.uid);
+  assert.equal(v.request_expires_at, i.request_expires_at);
+  assert.equal(v.leaf_expires_at, i.expires_at[0]);
+  const bad = cap.verify(c0, "{not json", p, true);
+  assert.equal(bad.uid, undefined); // nothing parsed, nothing reported
+});
+
+test("lastTimings(): parse/core/serialize split of the last native call", {skip}, () => {
+  const {c0, c2} = chain();
+  const p = "op=read_file;rid=BBBB;res=x;chal=t1";
+  const r = cap.request(null, c2, p);
+  const t = cap.lastTimings();
+  assert.equal(t.operation, "request");
+  assert.ok(t.core_ns > 0 && t.parse_ns >= 0 && t.serialize_ns > 0);
+  cap.verify(c0, r, p, true);
+  assert.equal(cap.lastTimings().operation, "verify");
+});
+
+test("artifact semantics used by the grouped-request variant", {skip}, () => {
+  // Whitelist: a comma-separated parameter list is checked element by element.
+  const {c0, c1, orchestrator} = chain();
+  const list = "op=read_file;rid=AAAA,CCCC;res=-;chal=g1";
+  assert.equal(cap.verify(c0, cap.request(null, c1, list), list, true).status, 0);
+  const outside = "op=read_file;rid=AAAA,DDDD;res=-;chal=g1";
+  assert.equal(cap.verify(c0, cap.request(null, c1, outside), outside, true).status, 103);
+  // An empty parameter value is dropped by the parser: it would NOT be checked.
+  const empty = "op=read_file;rid=;res=-;chal=g1";
+  assert.equal(cap.verify(c0, cap.request(null, c1, empty), empty, true).status, 0);
+  // Prefix: one memcmp on the whole value, no list splitting. A composite value
+  // passes when only its first element is in scope; the sentinel "-" passes no prefix.
+  const dir = cap.derive(orchestrator, c1, spec([{key: 3, mode: "prefix", value: "gitea://h/o/r/branches/b/~/src/"}],
+    {flags: ["verifyable"]}));
+  const composite = "op=read_file;rid=AAAA;res=gitea://h/o/r/branches/b/~/src/a.ts,gitea://h/o/r/branches/b/~/etc/x;chal=g2";
+  assert.equal(cap.verify(c0, cap.request(null, dir, composite), composite, true).status, 0);
+  const sentinel = "op=read_file;rid=AAAA;res=-;chal=g3";
+  assert.equal(cap.verify(c0, cap.request(null, dir, sentinel), sentinel, true).status, 103);
+});

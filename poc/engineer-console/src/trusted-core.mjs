@@ -139,10 +139,11 @@ export function walletEnvironment({local, trust, anvilUrl, chainId = 31337, role
  * names) and its socket. No EVM key, no DID material, no governance key, no
  * other role's token: CapAgent does not need them.
  */
-export function capagentWalletEnvironment({local, role}) {
+export function capagentWalletEnvironment({local, role, requestGranularity = "per-permission"}) {
   if (!WALLET_ROLES.includes(role)) throw Error("Invalid wallet role: " + role);
   const env = {
     ADAPTER_SIGNING_ROLE: role.toLowerCase(),
+    CAPAGENT_REQUEST_GRANULARITY: requestGranularity,
     DELEMAS_WALLET_SOCKET: capagentWalletSocketPath(role),
     [`ADAPTER_CALLER_${role}`]: need(local, `ADAPTER_CALLER_${role}`),
     PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin"
@@ -236,6 +237,10 @@ async function startCapAgentMechanism({local, config}) {
   try {
     const {CapAgentProvider, createCapAgentEngineerPort, loadCapAgentBinding, NATIVE_ADDON} =
       await import("../../packages/capagent-mechanism/src/mechanism.mjs");
+    const {parseRequestGranularity} = await import("../../packages/capagent-mechanism/src/encoding.mjs");
+    // Trusted owner configuration (adapter sensitivity variant); an unknown value
+    // disables the CapAgent option instead of falling back to another variant.
+    const requestGranularity = parseRequestGranularity(process.env.DELEMAS_CAPAGENT_REQUESTS);
     if (!existsSync(NATIVE_ADDON)) {
       out.detail = "unavailable: the CapAgent binding is not built in this installation";
       return out;
@@ -247,7 +252,7 @@ async function startCapAgentMechanism({local, config}) {
     const provider = new CapAgentProvider(binding);
     const engineerPort = createCapAgentEngineerPort({binding, provider, identities});
     await startRoleWallets({config, script: "capagent-role-wallet.mjs",
-      socketOf: capagentWalletSocketPath, environmentOf: role => capagentWalletEnvironment({local, role})});
+      socketOf: capagentWalletSocketPath, environmentOf: role => capagentWalletEnvironment({local, role, requestGranularity})});
     out.credentials = deliverRootsToOrchestratorWallet(engineerPort,
       {socketPath: capagentWalletSocketPath("ORCHESTRATOR"), token: need(local, "ADAPTER_CALLER_ORCHESTRATOR")},
       "capagent");
@@ -255,11 +260,13 @@ async function startCapAgentMechanism({local, config}) {
     const timing = process.env.DELEMAS_AUTH_TIMING === "1"
       ? {record: sample => process.stderr.write(JSON.stringify({event: "capagent_verification_timing", ...sample}) + "\n")}
       : undefined;
-    registerCapAgentVerifierFactory(() => new CapAgentVerifier(binding, provider, identities, timing ? {timing} : undefined));
+    registerCapAgentVerifierFactory(() => new CapAgentVerifier(binding, provider, identities,
+      {requestGranularity, ...(timing ? {timing} : {})}));
     out.revision = binding.capagentCommit;
+    out.requestGranularity = requestGranularity;
     out.ok = true;
     out.detail = `ready (CapAgent ${binding.capagentCommit.slice(0, 7)}, original library; ` +
-      `one wallet for each of the ${WALLET_ROLES.length} roles)`;
+      `one wallet for each of the ${WALLET_ROLES.length} roles; ${requestGranularity} requests)`;
   } catch (error) {
     out.ok = false; out.credentials = undefined;
     out.detail = "not ready: " + (error?.message ?? error);

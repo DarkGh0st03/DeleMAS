@@ -184,24 +184,96 @@ export function planChild(parentGroups, permissions) {
   return plan;
 }
 
+/**
+ * Request binding of one presentation: the audience and challenge digests that
+ * every request of the presentation carries (bound by the parameter hash).
+ * Computed once per presentation or verification.
+ */
+export function requestBinding(audience, challenge) {
+  if (typeof audience !== "string" || !audience || typeof challenge !== "string" || !challenge) fail("binding");
+  return Object.freeze({
+    aud: createHash("sha256").update(audience).digest("base64url").slice(0, 22),
+    chal: createHash("sha256").update(challenge).digest("base64url").slice(0, 43)
+  });
+}
+
+const idValue = (x, label) => x === undefined || x === null ? "-" : checkValue(String(x), label);
+function idParams(ids) {
+  return ["rcid=" + idValue(ids.rootId, "root id"), "rsub=" + idValue(ids.rootHolder, "root holder"),
+    "ccid=" + idValue(ids.childId, "child id"), "csub=" + idValue(ids.childHolder, "child holder")];
+}
+
 /** Parameter text of one request (Alg. 2) for one required permission. */
 export function requestParams(permission, ids, audience, challenge) {
-  const v = (x, label) => {
-    if (x === undefined || x === null) return "-";
-    return checkValue(String(x), label);
-  };
-  const aud = createHash("sha256").update(String(audience)).digest("base64url").slice(0, 22);
-  const chal = createHash("sha256").update(String(challenge)).digest("base64url").slice(0, 43);
-  if (typeof audience !== "string" || !audience || typeof challenge !== "string" || !challenge) fail("binding");
+  return requestParamsBound(permission, ids, requestBinding(audience, challenge));
+}
+
+/** requestParams() with a precomputed requestBinding(). */
+export function requestParamsBound(permission, ids, binding) {
   return [
-    "op=" + v(permission.operation, "operation"),
+    "op=" + idValue(permission.operation, "operation"),
     "rid=" + resourceToken(permission.resource),
     "res=" + scopeForm(permission.resource),
-    "rcid=" + v(ids.rootId, "root id"),
-    "rsub=" + v(ids.rootHolder, "root holder"),
-    "ccid=" + v(ids.childId, "child id"),
-    "csub=" + v(ids.childHolder, "child holder"),
-    "aud=" + aud,
-    "chal=" + chal
+    ...idParams(ids),
+    "aud=" + binding.aud,
+    "chal=" + binding.chal
+  ].join(";");
+}
+
+/* ------------------------------------------------ request granularity */
+
+/**
+ * Request granularity of the CapAgent integration (an ADAPTER choice, not a
+ * CapAgent mechanism: the library and Alg. 2/3 are the same in both):
+ *   per-permission  one request per required permission (reference
+ *                   configuration of the comparison, unchanged);
+ *   grouped         one request per group of exact permissions covered by the
+ *                   SAME capability whose chain has no prefix restriction,
+ *                   with the resource tokens as one comma-separated `rid`
+ *                   list (the artifact checks every element against the
+ *                   whitelist, paper Tab. 1: p subset of a); every other
+ *                   permission keeps its own request.
+ * Sensitivity variant: see docs/CAPAGENT_REQUEST_GRANULARITY.md.
+ */
+export const REQUEST_GRANULARITIES = Object.freeze(["per-permission", "grouped"]);
+export const DEFAULT_REQUEST_GRANULARITY = "per-permission";
+/** At most 15 tokens of 16 characters plus 14 commas = 254 <= 256 bytes (CAP_PARAM_VALUE_MAX_LEN). */
+export const MAX_GROUPED_PERMISSIONS = TOKENS_PER_CAPABILITY;
+/**
+ * `res` value of a grouped request. It is never a valid scope form and no
+ * prefix restriction can match it: if the request's chain carried a prefix
+ * restriction, the library rejects the request (fail closed), because one
+ * prefix check on a composite value would cover only its first element.
+ * It is not empty: the artifact's parser drops empty values, and an absent
+ * parameter is not checked.
+ */
+export const GROUPED_RES = "-";
+
+/** Trusted configuration value -> granularity; anything else fails closed. */
+export function parseRequestGranularity(value) {
+  if (value === undefined || value === null || value === "") return DEFAULT_REQUEST_GRANULARITY;
+  if (!REQUEST_GRANULARITIES.includes(value)) fail("unknown request granularity");
+  return value;
+}
+
+/**
+ * Parameter text of one grouped request: 2..15 exact permissions with the
+ * same operation, tokens in the order given (the verifier rebuilds the same
+ * text from the required permissions; the parameter hash binds it).
+ */
+export function groupedRequestParams(permissions, ids, binding) {
+  if (!Array.isArray(permissions) || permissions.length < 2 || permissions.length > MAX_GROUPED_PERMISSIONS)
+    fail("grouped request size");
+  const op = permissions[0].operation;
+  if (permissions.some(p => p.operation !== op)) fail("grouped request mixes operations");
+  const tokens = permissions.map(p => resourceToken(p.resource));
+  if (new Set(tokens).size !== tokens.length) fail("duplicate token in grouped request");
+  return [
+    "op=" + idValue(op, "operation"),
+    "rid=" + tokens.join(","),
+    "res=" + GROUPED_RES,
+    ...idParams(ids),
+    "aud=" + binding.aud,
+    "chal=" + binding.chal
   ].join(";");
 }

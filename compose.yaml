@@ -194,6 +194,8 @@ services:
       # or "persistent" (one supervised resolver service on an owner-private,
       # token-authenticated socket; no caching). See docs/DID_RESOLVER_OPTIMIZATION.md.
       DELEMAS_DID_RESOLVER: ${DELEMAS_DID_RESOLVER:-process}
+      # CapAgent adapter sensitivity variant (comparison platform): per-permission | grouped
+      DELEMAS_CAPAGENT_REQUESTS: ${DELEMAS_CAPAGENT_REQUESTS:-per-permission}
       # EVM receipt polling interval (ms, 50-7000) of the trusted native
       # clients. Unset: client library default (7000 ms for the non-loopback
       # host "anvil"). Only the polling frequency changes; every transaction is

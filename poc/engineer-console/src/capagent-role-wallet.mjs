@@ -26,7 +26,8 @@ function identities() {
 
 try {
   if (!role || !socketPath?.startsWith("/") || !token) throw Error("incomplete wallet configuration");
-  const wallet = new CapAgentWallet({binding: loadCapAgentBinding(), role, identities: identities()});
+  const wallet = new CapAgentWallet({binding: loadCapAgentBinding(), role, identities: identities(),
+    requestGranularity: process.env.CAPAGENT_REQUEST_GRANULARITY});
   if (existsSync(socketPath)) rmSync(socketPath);
   const server = createServer({allowHalfOpen: true}, socket => {
     const chunks = []; let size = 0;
