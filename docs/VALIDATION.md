@@ -806,3 +806,27 @@ observations and 0 failures, 15 797 aggregated groups, figures F01–F12 and
 F14 drawn (F13 needs the E10 infrastructure run, `run-infrastructure.sh`).
 The 65 rows of `unsupported.csv` are the E11 cases that CapAgent cannot
 express and are reported as such (`docs/OFFLINE_EVALUATION.md`).
+
+## 17. Randomized batch membership verification (14/12/2026, this branch only)
+
+Branch `experiment/randomized-batch-verification`, created from
+`experiment/capagent-comparison` @ `0a96bf9` (CI green); never merged into
+`main` or the comparison branch. Design, proof and requirements:
+`RANDOMIZED_BATCH_VERIFICATION.md`. Individual verification stays the default;
+the batch is selected only explicitly.
+
+- Unit tests of the batch (valid sets of 1–17 witnesses; wrong element at
+  every position, swapped, foreign, duplicated and identity witnesses, length
+  mismatch rejected with the reference error; 200 seeded random sets with the
+  same decision as the individual check).
+- Rust library 164/164, core-node 9/9 and adapter 42/42 with the default and
+  with `--features randomized_batch_default`; console 170/170, gateway
+  296/296.
+- `examples/membership_batch_probe.rs` (implemented functions, m = 1–129):
+  same outcome and error in both modes for valid sets and for rejections.
+- Limited offline campaign (E1–E6, E9, E11; four configurations; 396 704
+  observations, 0 failures), E10 on Anvil and scripted sessions in both modes:
+  `docs/reproducibility/randomized-batch-2026-12-14/`. Sizes identical in all
+  2663 byte groups; four sessions completed with the same 28 decisions and a
+  pull request; a revocation in batch mode stopped the session at the next
+  verification.

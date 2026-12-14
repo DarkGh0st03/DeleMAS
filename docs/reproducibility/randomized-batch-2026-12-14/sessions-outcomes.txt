@@ -1,0 +1,5 @@
+individual-1.json completed 48 28 0
+individual-2.json completed 49 28 0
+batch-1.json completed 50 28 0
+batch-2.json completed 51 28 0
+batch-revocation-1.json failed None 12 0

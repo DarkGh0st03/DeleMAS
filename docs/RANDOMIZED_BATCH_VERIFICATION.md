@@ -143,3 +143,22 @@ new cryptographic technique.
 * Offline campaign: every repetition verifies the same presentation in both
   modes (paired, alternating order); evidence and credential sizes are by
   construction identical.
+* `examples/membership_batch_probe.rs`: the implemented functions on one
+  accumulator (m = 2–129 witnesses), valid sets and rejection with the first
+  or last element wrong; outcome and error asserted equal in both modes.
+
+## 6. Measured effect (limited validation, 14/12/2026)
+
+Data in `docs/reproducibility/randomized-batch-2026-12-14/` (validation data,
+not results). Paired native verification of the same presentation: ×1.7 when
+each credential holds two witnesses (metadata and one permission; the minimum
+in DeleMAS), ×4.7 at k = 8 and ×9.4 at k = 64 (E2, n = 64, d = 1), ×9.5 at
+n = k = 128. On local Anvil with the persistent resolver (E10, child):
+37.1 → 33.4 ms (k = 1) and 58.3 → 35.1 ms (k = 8). Sizes are identical.
+
+When the individual mode is preferable: on the rejection path the batch costs
+the batch plus the individual checks up to the failing one (m = 129: first
+element wrong 1.5 ms individual vs 16.8 ms batch; last element wrong
++9%), so frequent or adversarial invalid presentations favour the individual
+mode; with a single witness per accumulator the two modes cost about the same
+(this case does not occur in DeleMAS).
