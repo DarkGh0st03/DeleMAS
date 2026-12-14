@@ -18,6 +18,7 @@
 //! verification as before. Any verification error drops the reused reader.
 
 use ark_bn254::Bn254;
+use delegation::delegation::accumulator::accumulator_verifier::MembershipVerification;
 use delegation::delegation::authorization::authorization_context::AuthorizationContext;
 use delegation::delegation::local::file_public_artifact_store::FilePublicArtifactStore;
 use delegation::delegation::status::evm::status_list_anchor_reader::StatusListAnchorReader;
@@ -248,6 +249,21 @@ fn registry_reuse() -> std::result::Result<bool, String> {
     parse_registry_reader(env::var("CORE_RUST_REGISTRY_READER").ok().as_deref())
 }
 
+/// Experimental branch: `CORE_RUST_MEMBERSHIP_VERIFICATION` = `individual`
+/// (default, the reference construction) or `randomized-batch`; any other
+/// value fails closed. Never selected implicitly.
+fn membership_verification() -> std::result::Result<MembershipVerification, String> {
+    parse_membership_verification(env::var("CORE_RUST_MEMBERSHIP_VERIFICATION").ok().as_deref())
+}
+
+fn parse_membership_verification(value: Option<&str>) -> std::result::Result<MembershipVerification, String> {
+    match value {
+        None | Some("individual") => Ok(MembershipVerification::Individual),
+        Some("randomized-batch") => Ok(MembershipVerification::RandomizedBatch),
+        Some(_) => Err(String::from("Invalid CORE_RUST_MEMBERSHIP_VERIFICATION")),
+    }
+}
+
 fn parse_registry_reader(value: Option<&str>) -> std::result::Result<bool, String> {
     match value {
         None | Some("reuse") => Ok(true),
@@ -314,8 +330,9 @@ fn verify_inner(
     ));
 
     let crypto = timings.map(|_| Rc::new(RefCell::new(CryptoTimings::default())));
-    let mut verifier =
-        DelegationVerifier::<Bn254>::new(trust, status)?.with_depth_policy(depth_policy);
+    let mut verifier = DelegationVerifier::<Bn254>::new(trust, status)?
+        .with_depth_policy(depth_policy)
+        .with_membership_verification(membership_verification()?);
     if let Some(sink) = &crypto {
         verifier = verifier.with_crypto_timings(sink.clone());
     }
@@ -510,6 +527,14 @@ mod registry_reuse_tests {
             artifact_dir: PathBuf::from("/nonexistent"),
             did_resolver_script: PathBuf::from("/nonexistent"),
         }
+    }
+
+    #[test]
+    fn membership_mode_is_individual_unless_explicitly_selected() {
+        assert_eq!(parse_membership_verification(None), Ok(MembershipVerification::Individual));
+        assert_eq!(parse_membership_verification(Some("individual")), Ok(MembershipVerification::Individual));
+        assert_eq!(parse_membership_verification(Some("randomized-batch")), Ok(MembershipVerification::RandomizedBatch));
+        assert!(parse_membership_verification(Some("batch")).is_err());
     }
 
     #[test]

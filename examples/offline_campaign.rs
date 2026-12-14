@@ -42,6 +42,7 @@ use multibase::Base;
 use serde_json::{Value, json};
 
 use delegation::delegation::accumulator::accumulator_public_data::AccumulatorPublicData;
+use delegation::delegation::accumulator::accumulator_verifier::MembershipVerification;
 use delegation::delegation::authorization::authorization_context::AuthorizationContext;
 use delegation::delegation::authorization::operation::Operation;
 use delegation::delegation::authorization::permission::Permission;
@@ -80,7 +81,13 @@ use delegation::delegation::verification::verifier_trait::Verifier;
 
 type Curve = Bn254;
 const AUDIENCE: &str = "cloud-access-gateway";
-const CONFIGURATION: &str = "delemas";
+/// DeleMAS configurations of this branch: the reference individual
+/// membership verification and the experimental randomized batch. Issuance
+/// and presentation do not depend on the mode; each repetition verifies the
+/// SAME presentation in both modes (order alternated), so the verification
+/// observations are paired.
+const INDIVIDUAL: &str = "delemas-individual";
+const BATCH: &str = "delemas-randomized-batch";
 
 // ---------------------------------------------------------------------------
 // In-memory trust sources (same roles as the EVM registries, the public
@@ -239,7 +246,7 @@ impl Trust {
         Ok(())
     }
 
-    fn verifier(&self, depth: usize, presenter: &str) -> Result<(DelegationVerifier<Curve>, CryptoTimingsRef), String> {
+    fn verifier(&self, depth: usize, presenter: &str, mode: MembershipVerification) -> Result<(DelegationVerifier<Curve>, CryptoTimingsRef), String> {
         let base: VerificationKeyProviderRef = self.material.clone();
         let keys: VerificationKeyProviderRef = Rc::new(VerificationScopedKeyProvider::new(base));
         let trust_chain: Rc<dyn TrustChainReader> = self.chain.clone();
@@ -254,7 +261,10 @@ impl Trust {
         let policy = DelegationDepthPolicy::bounded(depth.max(0))?
             .with_exact_depth(presenter, depth)?
             .deny_unlisted_presenters()?;
-        let verifier = DelegationVerifier::<Curve>::new(trust, status)?.with_depth_policy(policy).with_crypto_timings(crypto.clone());
+        let verifier = DelegationVerifier::<Curve>::new(trust, status)?
+            .with_depth_policy(policy)
+            .with_crypto_timings(crypto.clone())
+            .with_membership_verification(mode);
         Ok((verifier, crypto))
     }
 }
@@ -276,9 +286,9 @@ struct Out {
 }
 impl Out {
     #[allow(clippy::too_many_arguments)]
-    fn row(&mut self, point: &str, level: &str, layer: &str, operation: &str, metric: &str, rep: i64, value: Option<f64>, unit: &str, status: &str, note: &str) {
+    fn row(&mut self, conf: &str, point: &str, level: &str, layer: &str, operation: &str, metric: &str, rep: i64, value: Option<f64>, unit: &str, status: &str, note: &str) {
         let v = value.map(|x| format!("{x:.3}")).unwrap_or_default();
-        writeln!(self.w, "{point},{CONFIGURATION},{level},{layer},{operation},{metric},{rep},{v},{unit},{status},{note}").unwrap();
+        writeln!(self.w, "{point},{conf},{level},{layer},{operation},{metric},{rep},{v},{unit},{status},{note}").unwrap();
     }
 }
 
@@ -289,7 +299,7 @@ fn ns_us(ns: u128) -> f64 {
     ns as f64 / 1000.0
 }
 
-fn run_point(p: &Value, out: &mut Out, samples: &PathBuf) -> Result<(), String> {
+fn run_point(p: &Value, out: &mut Out, samples: &PathBuf, confs: &[&'static str]) -> Result<(), String> {
     let id = p["id"].as_str().ok_or("point id")?.to_string();
     let levels: Vec<Vec<Permission>> = p["levels"].as_array().ok_or("levels")?.iter().map(permissions).collect::<Result<_, _>>()?;
     let requested = permissions(&p["requested"])?;
@@ -341,60 +351,84 @@ fn run_point(p: &Value, out: &mut Out, samples: &PathBuf) -> Result<(), String> 
         let t = Instant::now();
         let vp = holders[d].issue_delegation_verifiable_presentation(vc.clone(), requested.clone(), AUDIENCE.to_string(), challenge.clone())?;
         let present_us = us(t.elapsed());
-        // Verification (verifier built outside the timed region, like the Gateway binding).
-        let (verifier, crypto) = trust.verifier(d, &holder_ids[d])?;
-        let ctx = AuthorizationContext::new_multiple(holder_ids[d].clone(), AUDIENCE.to_string(), challenge, requested.clone())?;
-        for c in [&trust.counters.chain, &trust.counters.accumulator_data, &trust.counters.verification_key, &trust.counters.status_list_fetch] {
-            c.set(0);
+        // Verification, once per configured mode on the SAME presentation
+        // (verifier built outside the timed region, like the Gateway binding).
+        let mut order: Vec<&'static str> = confs.to_vec();
+        if rep.rem_euclid(2) == 1 {
+            order.reverse();
         }
-        let t = Instant::now();
-        let result = verifier.verify_verifiable_presentation(ctx, vp.clone());
-        let verify_us = us(t.elapsed());
+        let mut verified: Vec<(&'static str, f64, &'static str, String, CryptoTimings, [u64; 4])> = Vec::new();
+        for conf in order {
+            let mode = if conf == BATCH { MembershipVerification::RandomizedBatch } else { MembershipVerification::Individual };
+            let (verifier, crypto) = trust.verifier(d, &holder_ids[d], mode)?;
+            let ctx = AuthorizationContext::new_multiple(holder_ids[d].clone(), AUDIENCE.to_string(), challenge.clone(), requested.clone())?;
+            for c in [&trust.counters.chain, &trust.counters.accumulator_data, &trust.counters.verification_key, &trust.counters.status_list_fetch] {
+                c.set(0);
+            }
+            let t = Instant::now();
+            let result = verifier.verify_verifiable_presentation(ctx, vp.clone());
+            let verify_us = us(t.elapsed());
+            if rep < 0 {
+                result.map_err(|e| format!("warm-up verification failed ({conf}): {e}"))?;
+                continue;
+            }
+            let (status, note) = match &result {
+                Ok(v) if v.hierarchy_depth() == d => ("ok", String::new()),
+                Ok(v) => ("failed", format!("depth {} != {d}", v.hierarchy_depth())),
+                Err(e) => ("failed", e.replace(',', ";").chars().take(120).collect()),
+            };
+            let counts = [trust.counters.chain.get(), trust.counters.accumulator_data.get(),
+                trust.counters.verification_key.get(), trust.counters.status_list_fetch.get()];
+            verified.push((conf, verify_us, status, note, *crypto.borrow(), counts));
+        }
         if rep < 0 {
-            result.map_err(|e| format!("warm-up verification failed: {e}"))?;
             continue;
         }
-        let (status, note) = match &result {
-            Ok(v) if v.hierarchy_depth() == d => ("ok", String::new()),
-            Ok(v) => ("failed", format!("depth {} != {d}", v.hierarchy_depth())),
-            Err(e) => ("failed", e.replace(',', ";").chars().take(120).collect()),
-        };
         if rep == 0 {
             fs::write(samples.join(format!("{id}.vp.jws")), &vp).map_err(|e| e.to_string())?;
             fs::write(samples.join(format!("{id}.leaf.vc.json")), serde_json::to_vec(&vc).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         }
-        for (j, (t_us, phases, bytes)) in issued.iter().enumerate() {
-            let op = if j == 0 { "issue_root".to_string() } else { format!("issue_level_{j}") };
-            out.row(&id, "L1", "native", &op, "time", rep, Some(*t_us), "us", "ok", "");
-            out.row(&id, "L1", "native", &format!("credential_bytes_level_{j}"), "bytes", rep, Some(*bytes as f64), "bytes", "ok", "serde_json VC");
-            if let Some(p) = phases {
-                for (name, v) in [("randomization", p.randomization_ns), ("accumulation", p.accumulation_ns),
-                    ("witness_generation", p.witness_generation_ns), ("parent_binding", p.parent_binding_ns),
-                    ("commitment_signing", p.commitment_signing_ns), ("ancestor_selection", p.ancestor_selection_ns)] {
-                    out.row(&id, "L0", "native", &format!("{op}:{name}"), "time", rep, Some(ns_us(v)), "us", "ok", "nested in issuance");
+        for &conf in confs {
+            // Issuance and presentation do not depend on the membership mode: the
+            // same observation is reported for every DeleMAS configuration.
+            let shared = if confs.len() > 1 { "same observation for every DeleMAS configuration" } else { "" };
+            for (j, (t_us, phases, bytes)) in issued.iter().enumerate() {
+                let op = if j == 0 { "issue_root".to_string() } else { format!("issue_level_{j}") };
+                out.row(conf, &id, "L1", "native", &op, "time", rep, Some(*t_us), "us", "ok", shared);
+                out.row(conf, &id, "L1", "native", &format!("credential_bytes_level_{j}"), "bytes", rep, Some(*bytes as f64), "bytes", "ok", "serde_json VC");
+                if let Some(p) = phases {
+                    for (name, v) in [("randomization", p.randomization_ns), ("accumulation", p.accumulation_ns),
+                        ("witness_generation", p.witness_generation_ns), ("parent_binding", p.parent_binding_ns),
+                        ("commitment_signing", p.commitment_signing_ns), ("ancestor_selection", p.ancestor_selection_ns)] {
+                        out.row(conf, &id, "L0", "native", &format!("{op}:{name}"), "time", rep, Some(ns_us(v)), "us", "ok", "nested in issuance");
+                    }
+                    out.row(conf, &id, "L0", "native", &format!("{op}:accumulated_elements"), "count", rep, Some(p.accumulated_elements as f64), "count", "ok", "");
                 }
-                out.row(&id, "L0", "native", &format!("{op}:accumulated_elements"), "count", rep, Some(p.accumulated_elements as f64), "count", "ok", "");
             }
+            out.row(conf, &id, "L1", "native", "present", "time", rep, Some(present_us), "us", "ok", shared);
+            out.row(conf, &id, "L1", "native", "evidence_bytes", "bytes", rep, Some(vp.len() as f64), "bytes", "ok", "compact JWS VP");
         }
-        out.row(&id, "L1", "native", "present", "time", rep, Some(present_us), "us", "ok", "");
-        out.row(&id, "L1", "native", "evidence_bytes", "bytes", rep, Some(vp.len() as f64), "bytes", "ok", "compact JWS VP");
-        out.row(&id, "L1", "native", "verify", "time", rep, Some(verify_us), "us", status, &note);
-        let c = crypto.borrow();
-        for (name, comp) in [("commitment_reconstruction", &c.commitment_reconstruction), ("issuer_signature", &c.issuer_signature),
-            ("accumulator_witnesses", &c.accumulator_witnesses), ("ancestor_coverage", &c.ancestor_coverage),
-            ("issuer_key_lookup", &c.issuer_key_lookup)] {
-            out.row(&id, "L0", "native", &format!("verify:{name}"), "time", rep, Some(ns_us(comp.ns)), "us", status, "nested in verify");
-            out.row(&id, "L0", "native", &format!("verify:{name}:calls"), "count", rep, Some(comp.calls as f64), "count", status, "");
-        }
-        for (name, v) in [("membership_checks", c.membership_checks), ("membership_checks:metadata", c.metadata_witness_checks),
-            ("membership_checks:leaf_permission", c.leaf_permission_witness_checks),
-            ("membership_checks:ancestor_permission", c.ancestor_permission_witness_checks)] {
-            out.row(&id, "L1", "native", &format!("verify:{name}"), "count", rep, Some(v as f64), "count", status, "");
-        }
-        for (name, cell) in [("trust_chain_reads", &trust.counters.chain), ("accumulator_material_reads", &trust.counters.accumulator_data),
-            ("verification_key_lookups", &trust.counters.verification_key), ("status_list_fetches", &trust.counters.status_list_fetch)] {
-            out.row(&id, "L1", "native", &format!("verify:{name}"), "count", rep, Some(cell.get() as f64), "count", status,
-                "in-memory trust source; a deployment performs these against the chain/DID resolver");
+        for (conf, verify_us, status, note, c, counts) in &verified {
+            out.row(conf, &id, "L1", "native", "verify", "time", rep, Some(*verify_us), "us", status, note);
+            let crypto_us = ns_us(c.commitment_reconstruction.ns + c.issuer_signature.ns + c.accumulator_witnesses.ns + c.ancestor_coverage.ns);
+            out.row(conf, &id, "L0", "native", "verify:cryptography", "time", rep, Some(crypto_us), "us", status,
+                "commitment + issuer signature + membership + coverage (nested in verify)");
+            for (name, comp) in [("commitment_reconstruction", &c.commitment_reconstruction), ("issuer_signature", &c.issuer_signature),
+                ("accumulator_witnesses", &c.accumulator_witnesses), ("ancestor_coverage", &c.ancestor_coverage),
+                ("issuer_key_lookup", &c.issuer_key_lookup)] {
+                out.row(conf, &id, "L0", "native", &format!("verify:{name}"), "time", rep, Some(ns_us(comp.ns)), "us", status, "nested in verify");
+                out.row(conf, &id, "L0", "native", &format!("verify:{name}:calls"), "count", rep, Some(comp.calls as f64), "count", status, "");
+            }
+            for (name, v) in [("membership_checks", c.membership_checks), ("membership_checks:metadata", c.metadata_witness_checks),
+                ("membership_checks:leaf_permission", c.leaf_permission_witness_checks),
+                ("membership_checks:ancestor_permission", c.ancestor_permission_witness_checks)] {
+                out.row(conf, &id, "L1", "native", &format!("verify:{name}"), "count", rep, Some(v as f64), "count", status, "");
+            }
+            for (name, v) in [("trust_chain_reads", counts[0]), ("accumulator_material_reads", counts[1]),
+                ("verification_key_lookups", counts[2]), ("status_list_fetches", counts[3])] {
+                out.row(conf, &id, "L1", "native", &format!("verify:{name}"), "count", rep, Some(v as f64), "count", status,
+                    "in-memory trust source; a deployment performs these against the chain/DID resolver");
+            }
         }
     }
     Ok(())
@@ -423,13 +457,17 @@ fn main() -> Result<(), String> {
                 continue;
             }
         }
-        if p["configurations"].as_array().map(|c| !c.iter().any(|x| x == CONFIGURATION)).unwrap_or(false) {
+        let listed = |c: &str| p["configurations"].as_array().map(|a| a.iter().any(|x| x == c)).unwrap_or(true);
+        let confs: Vec<&'static str> = [INDIVIDUAL, BATCH].into_iter().filter(|c| listed(c)).collect();
+        if confs.is_empty() {
             continue;
         }
         let started = Instant::now();
-        if let Err(e) = run_point(p, &mut out, &samples) {
-            // Recorded, never hidden: the whole point failed for this configuration.
-            out.row(id, "L1", "native", "point", "status", -1, None, "", "failed", &e.replace(',', ";").chars().take(160).collect::<String>());
+        if let Err(e) = run_point(p, &mut out, &samples, &confs) {
+            // Recorded, never hidden: the whole point failed for these configurations.
+            for conf in &confs {
+                out.row(conf, id, "L1", "native", "point", "status", -1, None, "", "failed", &e.replace(',', ";").chars().take(160).collect::<String>());
+            }
         }
         out.w.flush().unwrap();
         eprintln!("delemas {id} {:.1}s", started.elapsed().as_secs_f64());

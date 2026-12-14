@@ -7,6 +7,9 @@ edition = "2024"
 default = []
 efficient = []
 parallel_verification = []
+# Experimental branch only: default the verifier to randomized batch
+# membership verification, so that every existing suite runs in that mode.
+randomized_batch_default = []
 
 [dependencies]
 josekit = "0.10.3"

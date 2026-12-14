@@ -13,8 +13,9 @@
 set -euo pipefail
 OUT="${1:?usage: run-infrastructure.sh OUT_DIR [reps] [warmup]}"; REPS="${2:-30}"; WARMUP="${3:-3}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; REPO="$(cd "$HERE/../.." && pwd)"
-for mode in process persistent; do
-  BENCH_RESOLVER="$mode" MPB_N=8 BENCH_MODES=multi \
+for mode in process persistent persistent-batch; do
+  resolver="${mode%-batch}"; membership=individual; [ "$mode" = persistent-batch ] && membership=randomized-batch
+  BENCH_RESOLVER="$resolver" BENCH_MEMBERSHIP="$membership" MPB_N=8 BENCH_MODES=multi \
     "$REPO/docs/reproducibility/multi-permission-verification/run_evm.sh" "$OUT/infrastructure/$mode" \
     --reps "$REPS" --warmup "$WARMUP" --neg-reps 0 --proxy-reps 0 --ks 1,8
 done

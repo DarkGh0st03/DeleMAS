@@ -26,7 +26,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 # Okabe-Ito colours (colour-blind safe) + distinct markers and line styles,
 # so that identity never depends on colour alone.
 STYLE = {
-    "delemas": dict(color="#0072B2", marker="o", linestyle="-", label="DeleMAS"),
+    "delemas-individual": dict(color="#0072B2", marker="o", linestyle="-", label="DeleMAS, individual membership checks (reference)"),
+    "delemas-randomized-batch": dict(color="#CC79A7", marker="D", linestyle="-.", label="DeleMAS, randomized batch (experimental)"),
     "capagent-per-permission": dict(color="#D55E00", marker="s", linestyle="--", label="CapAgent, one request per permission"),
     "capagent-grouped": dict(color="#009E73", marker="^", linestyle=":", label="CapAgent, grouped requests (sensitivity)"),
 }
@@ -120,11 +121,11 @@ class Figures:
 
     def run(self):
         A, NC = "adapter", "native-chain"
-        both = [("delemas", "native", ""), ("capagent-per-permission", A, ""), ("capagent-grouped", A, "")]
+        both = [("delemas-individual", "native", ""), ("capagent-per-permission", A, ""), ("capagent-grouped", A, "")]
         self.lines("F01_credential_size_vs_n", "Credential size vs held permissions (E1, d=1)", "E1",
-                   {"delemas": "credential_bytes_level_1", "capagent-per-permission": "credential_bytes_level_1",
+                   {"delemas-individual": "credential_bytes_level_1", "capagent-per-permission": "credential_bytes_level_1",
                     "capagent-grouped": "capability_bytes_level_1"}, "n", "held permissions n", "bytes",
-                   [("delemas", "native", ""), ("capagent-per-permission", A, " - adapter envelope"),
+                   [("delemas-individual", "native", ""), ("capagent-per-permission", A, " - adapter envelope"),
                     ("capagent-grouped", "native", " - library capabilities only")], xlog=True)
         self.lines("F02_evidence_size_vs_n", "Evidence size vs held permissions (E1, k=1, d=1)", "E1", "evidence_bytes",
                    "n", "held permissions n", "bytes at the Gateway", both, xlog=True)
@@ -132,27 +133,31 @@ class Figures:
                    "k", "requested permissions k", "bytes at the Gateway", both, xlog=True)
         self.lines("F04_verification_vs_k", "Verification time vs requested permissions (E2)", "E2", "verify", "k",
                    "requested permissions k", "time (us), median and 95% CI",
-                   [("delemas", "native", " - native, in-memory trust"), ("capagent-per-permission", "native", " - native C"),
+                   [("delemas-individual", "native", " - native, in-memory trust"),
+                    ("delemas-randomized-batch", "native", " - native, in-memory trust"),
+                    ("capagent-per-permission", "native", " - native C"),
                     ("capagent-grouped", "native", " - native C"),
                     ("capagent-per-permission", "gateway-verifier", " - Gateway verifier")], xlog=True, ylog=True)
         self.lines("F05_evidence_size_vs_depth", "Evidence size vs delegation depth (E3, n=8, k=4)", "E3",
-                   {"delemas": "evidence_bytes", "capagent-per-permission": "request_bytes", "capagent-grouped": "request_bytes"},
+                   {"delemas-individual": "evidence_bytes", "capagent-per-permission": "request_bytes", "capagent-grouped": "request_bytes"},
                    "d", "depth d of the presenting credential", "bytes",
-                   [("delemas", "native", ""), ("capagent-per-permission", NC, " - native chain, requests only"),
+                   [("delemas-individual", "native", ""), ("capagent-per-permission", NC, " - native chain, requests only"),
                     ("capagent-grouped", NC, " - native chain, requests only")])
         self.lines("F06_verification_vs_depth", "Verification time vs delegation depth (E3)", "E3", "verify", "d",
-                   "depth d", "time (us)", [("delemas", "native", ""), ("capagent-per-permission", NC, " - native chain"),
+                   "depth d", "time (us)", [("delemas-individual", "native", ""), ("delemas-randomized-batch", "native", ""),
+                                            ("capagent-per-permission", NC, " - native chain"),
                                             ("capagent-grouped", NC, " - native chain")], ylog=True)
         self.lines("F07_issuance_vs_n", "Child issuance time vs delegated permissions (E4, n=k)", "E4", "issue_level_1", "n",
-                   "delegated permissions n", "time (us)", [("delemas", "native", ""), ("capagent-per-permission", A, "")],
+                   "delegated permissions n", "time (us)", [("delemas-individual", "native", ""), ("capagent-per-permission", A, "")],
                    xlog=True, ylog=True)
         self.lines("F08_presentation_vs_k", "Evidence construction time vs requested permissions (E2)", "E2", "present", "k",
                    "requested permissions k", "time (us)", both, xlog=True, ylog=True)
         self.lines("F09_attenuation", "Progressive attenuation (E5, n halves per level from 64)", "E5",
-                   {"delemas": "evidence_bytes", "capagent-per-permission": "request_bytes", "capagent-grouped": "request_bytes"},
+                   {"delemas-individual": "evidence_bytes", "capagent-per-permission": "request_bytes", "capagent-grouped": "request_bytes"},
                    "d", "depth d (leaf holds 64 / 2^d permissions, all presented)", "bytes",
-                   [("delemas", "native", ""), ("capagent-per-permission", NC, " - native chain"),
+                   [("delemas-individual", "native", ""), ("capagent-per-permission", NC, " - native chain"),
                     ("capagent-grouped", NC, " - native chain")])
+        self.batch_speedup()
         self.ancestor()
         self.partition()
         self.layers()
@@ -162,9 +167,31 @@ class Figures:
             f.write(f"dataset label: {self.label}\n" + "\n".join(self.index) + "\n")
         print("\n".join(self.index))
 
+    def batch_speedup(self):
+        """F15: membership and complete verification, randomized batch vs individual (paired, same presentations)."""
+        name = "F15_batch_vs_individual"
+        fig, ax = plt.subplots(figsize=(6.4, 4.2))
+        drawn = False
+        for op, label, style in (("verify:accumulator_witnesses", "membership verification", "-"),
+                                 ("verify:cryptography", "cryptographic verification", "--"),
+                                 ("verify", "complete presentation verification", ":")):
+            ind = {r["k"]: num(r["median"]) for r in self.select("E2", op, "delemas-individual", "native")}
+            bat = {r["k"]: num(r["median"]) for r in self.select("E2", op, "delemas-randomized-batch", "native")}
+            ks = sorted((k for k in ind if k in bat and bat[k]), key=float)
+            if ks:
+                ax.plot([float(k) for k in ks], [ind[k] / bat[k] for k in ks], linestyle=style, marker="D",
+                        color=STYLE["delemas-randomized-batch"]["color"], label=f"individual / batch: {label}")
+                drawn = True
+        if not drawn:
+            plt.close(fig)
+            return self.skip(name, "no E2 data for both DeleMAS configurations")
+        ax.axhline(1.0, color="#888888", linewidth=0.8)
+        self.finish(fig, ax, name, "DeleMAS speed-up of randomized batch verification (E2, n=64, d=1)",
+                    "requested permissions k", "ratio of medians (>1: batch faster)", xlog=True)
+
     def ancestor(self):
         name = "F10_ancestor_evidence"
-        rows = [r for r in self.select("E6", "verify", "delemas", "native")]
+        rows = [r for r in self.select("E6", "verify", "delemas-individual", "native")]
         if not rows:
             return self.skip(name, "no E6 data")
         fig, ax = plt.subplots(figsize=(6.4, 4.2))
@@ -173,9 +200,9 @@ class Figures:
             if a is None or y is None:
                 continue
             ax.errorbar([a], [y], yerr=[[y - (num(r["ci95_median_low"]) or y)], [(num(r["ci95_median_high"]) or y) - y]],
-                        fmt="o", color=STYLE["delemas"]["color"], capsize=3)
+                        fmt="o", color=STYLE["delemas-individual"]["color"], capsize=3)
             ax.annotate(r["point_id"].replace("E6-", ""), (a, y), textcoords="offset points", xytext=(5, 4), fontsize=8)
-        ax.plot([], [], "o", color=STYLE["delemas"]["color"], label="DeleMAS (mechanism-specific: no CapAgent equivalent)")
+        ax.plot([], [], "o", color=STYLE["delemas-individual"]["color"], label="DeleMAS (mechanism-specific: no CapAgent equivalent)")
         self.finish(fig, ax, name, "Ancestor evidence objects vs verification time (E6, k=8)",
                     "distinct ancestor permission objects a in the presentation", "verification time (us)")
 

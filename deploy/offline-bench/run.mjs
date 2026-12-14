@@ -104,12 +104,13 @@ function shuffled(list, s) {
   return a;
 }
 const unsupported = [];
+const isDelemas = c => c.startsWith("delemas");
 const runDelemas = (roundDir, order) => {
-  if (!configurations.includes("delemas")) return;
+  if (!configurations.some(isDelemas)) return;
   const spec = join(roundDir, "spec.json");
-  writeFileSync(spec, JSON.stringify({points: order.filter(p => p.configurations.includes("delemas")).map(p => ({
+  writeFileSync(spec, JSON.stringify({points: order.filter(p => p.configurations.some(isDelemas)).map(p => ({
     id: p.id, campaign: p.campaign, levels: p.workload.levels, requested: p.workload.requested,
-    warmup: p.warmup, reps: p.reps, configurations: p.configurations}))}));
+    warmup: p.warmup, reps: p.reps, configurations: p.configurations.filter(c => configurations.includes(c))}))}));
   const r = spawnSync(rustBin, ["--spec", spec, "--out", roundDir], {stdio: ["ignore", "inherit", "inherit"]});
   if (r.status !== 0) throw Error("DeleMAS runner failed (" + (r.error?.message ?? r.status) + "); build it with cargo build --release --example offline_campaign");
 };
@@ -148,20 +149,21 @@ const derived = new Map(); // point|configuration -> {a, g}
 const meanLen = list => list.length ? Math.round(list.reduce((s, x) => s + x.resource.length, 0) / list.length) : null;
 function base(p, configuration) {
   const w = p.workload, d = w.levels.length - 1;
-  const mech = configuration === "delemas" ? "delemas" : "capagent";
+  const mech = isDelemas(configuration) ? "delemas" : "capagent";
   const dv = derived.get(p.id + "|" + configuration) ?? {};
   return {campaign: p.campaign, point_id: p.id, configuration, mechanism: mech,
-    variant: configuration === "delemas" ? "vp" : configuration.replace("capagent-", ""),
+    variant: configuration.replace(/^(delemas|capagent)-/u, ""),
     n: w.levels[d].length, k: w.requested.length, d, a: dv.a ?? "", g: dv.g ?? "",
     r: meanLen(w.requested), p: (p.params.leaf === "directory" ? "leaf-directory" : (p.params.p ?? "exact")) +
       (p.params.dirs ? `/${p.params.dirs}` : ""), h: p.params.g > 1 ? `g${p.params.g}` : (p.params.h ?? 0),
-    b: configuration === "delemas" ? "one-vp" : configuration.replace("capagent-", ""),
+    b: isDelemas(configuration) ? "one-vp" : configuration.replace("capagent-", ""),
     chain: w.levels.map(l => l.length).join("-")};
 }
 // derived quantities from the samples: DeleMAS ancestor objects; CapAgent leaf capability groups
 for (const p of points) {
   const vpPath = join(out, "samples", `${p.id}.vp.jws`);
-  if (existsSync(vpPath)) derived.set(p.id + "|delemas", {a: delemasEvidence(readFileSync(vpPath, "utf8")).counts.ancestor_permission_objects});
+  if (existsSync(vpPath)) for (const c of configurations.filter(isDelemas))
+    derived.set(p.id + "|" + c, {a: delemasEvidence(readFileSync(vpPath, "utf8")).counts.ancestor_permission_objects});
   for (const c of ["capagent-per-permission", "capagent-grouped"])
     try { derived.set(p.id + "|" + c, {g: groupPermissions(p.workload.levels.at(-1)).length}); } catch {}
 }
@@ -187,8 +189,11 @@ const partition = (p, configuration, object, res) => {
 };
 for (const p of points) {
   const s = f => join(out, "samples", f);
-  if (existsSync(s(`${p.id}.vp.jws`))) partition(p, "delemas", "evidence", delemasEvidence(readFileSync(s(`${p.id}.vp.jws`), "utf8")));
-  if (existsSync(s(`${p.id}.leaf.vc.json`))) partition(p, "delemas", "credential", delemasCredential(readFileSync(s(`${p.id}.leaf.vc.json`), "utf8")));
+  // The evidence and credentials are the same objects in both DeleMAS modes.
+  for (const c of configurations.filter(isDelemas)) {
+    if (existsSync(s(`${p.id}.vp.jws`))) partition(p, c, "evidence", delemasEvidence(readFileSync(s(`${p.id}.vp.jws`), "utf8")));
+    if (existsSync(s(`${p.id}.leaf.vc.json`))) partition(p, c, "credential", delemasCredential(readFileSync(s(`${p.id}.leaf.vc.json`), "utf8")));
+  }
   for (const c of ["capagent-per-permission", "capagent-grouped"]) {
     if (existsSync(s(`${p.id}.${c}.evidence.json`))) partition(p, c, "evidence", capagentEvidence(readFileSync(s(`${p.id}.${c}.evidence.json`), "utf8")));
     if (existsSync(s(`${p.id}.${c}.leaf.credential.json`))) partition(p, c, "credential", capagentCredential(readFileSync(s(`${p.id}.${c}.leaf.credential.json`), "utf8")));

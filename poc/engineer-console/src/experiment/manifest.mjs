@@ -139,6 +139,8 @@ export function effectiveSwitches(e = process.env) {
       // reuse, 250 ms in the local stack). Exports made before record their own values.
       did_resolver: env("DELEMAS_DID_RESOLVER", e) ?? "persistent",
       verifier_connections: env("DELEMAS_VERIFIER_CONNECTIONS", e) ?? "reuse",
+      // experiment/randomized-batch-verification only
+      membership_verification: env("DELEMAS_MEMBERSHIP_VERIFICATION", e) ?? "individual",
       mcp_lifecycle: env("DELEMAS_MCP_LIFECYCLE", e) ?? "per-operation",
       evm_receipt_poll_ms: env("DELEMAS_EVM_RECEIPT_POLL_MS", e),
       a2a_poll_initial_ms: env("DELEMAS_A2A_POLL_INITIAL_MS", e),

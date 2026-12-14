@@ -38,6 +38,7 @@ use multibase::Base;
 use serde_json::json;
 
 use delegation::delegation::accumulator::accumulator_public_data::AccumulatorPublicData;
+use delegation::delegation::accumulator::accumulator_verifier::MembershipVerification;
 use delegation::delegation::authorization::authorization_context::AuthorizationContext;
 use delegation::delegation::authorization::operation::Operation;
 use delegation::delegation::authorization::permission::Permission;
@@ -312,9 +313,17 @@ fn build_verifier(e: &Env, m: &Rc<Meter>, rpc: &str) -> Result<Built, String> {
     let status: StatusListResolverRef = Rc::new(EvmAnchoredStatusListResolver::new(authenticated, status_chain));
     // Mandatory PoC-shaped depth policy, as in verify_real.
     let crypto: CryptoTimingsRef = Rc::new(std::cell::RefCell::new(CryptoTimings::default()));
+    // Branch experiment/randomized-batch-verification: BENCH_MEMBERSHIP selects
+    // the membership verification (individual unless explicitly set).
+    let membership = match std::env::var("BENCH_MEMBERSHIP").as_deref() {
+        Err(_) | Ok("individual") => MembershipVerification::Individual,
+        Ok("randomized-batch") => MembershipVerification::RandomizedBatch,
+        Ok(_) => return Err(String::from("BENCH_MEMBERSHIP must be individual or randomized-batch")),
+    };
     let verifier = DelegationVerifier::<Curve>::new(trust, status)?
         .with_depth_policy(poc_depth_policy()?)
-        .with_crypto_timings(crypto.clone());
+        .with_crypto_timings(crypto.clone())
+        .with_membership_verification(membership);
     Ok(Built { verifier, scoped, crypto })
 }
 

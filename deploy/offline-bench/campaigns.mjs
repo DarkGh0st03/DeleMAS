@@ -15,7 +15,9 @@
  * CapAgent depth >= 2 runs only at the native-chain layer (the adapter's
  * Root/Child identification locks exist for depth 0 and 1 only).
  */
-export const CONFIGURATIONS = ["delemas", "capagent-per-permission", "capagent-grouped"];
+// Branch experiment/randomized-batch-verification: two DeleMAS configurations
+// (reference individual membership verification, experimental randomized batch).
+export const CONFIGURATIONS = ["delemas-individual", "delemas-randomized-batch", "capagent-per-permission", "capagent-grouped"];
 
 const P = (campaign, id, params, extra = {}) => ({campaign, id: `${campaign}-${id}`, params, ...extra});
 
@@ -104,7 +106,7 @@ export const CAMPAIGNS = {
     title: "Infrastructure (DeleMAS): in-memory trust vs Anvil with process / persistent DID resolver",
     question: "Which share of the deployed verification time is identity and status infrastructure?",
     external: "docs/reproducibility/multi-permission-verification/run_evm.sh (needs Docker and the delemas-chain:local image)",
-    points: () => [1, 8].map(k => P("E10", `k${k}`, {n: 8, k, d: 1}, {configurations: ["delemas"]}))
+    points: () => [1, 8].map(k => P("E10", `k${k}`, {n: 8, k, d: 1}, {configurations: ["delemas-individual", "delemas-randomized-batch"]}))
   }
 };
 
