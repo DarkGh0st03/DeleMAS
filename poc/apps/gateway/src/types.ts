@@ -302,6 +302,7 @@ export type AuditEvent =
       operations?:{tool:string;operation:string;resource_uri:string}[];
       started_operations?:number;completed_operations?:number;failed_operation_index?:number;
       pinned_revision:string;
+      verification_ms?:number;opa_ms?:number;provider_ms?:number;total_ms?:number;vp_size_bytes?:number;
     } & Partial<VerifiedAttribution>);
 
 export interface AuditSink {

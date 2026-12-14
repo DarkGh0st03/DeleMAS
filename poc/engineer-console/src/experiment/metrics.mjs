@@ -114,10 +114,15 @@ export function authorizationRows(session) {
     composite: !!d.composite, permission_count: d.permission_count ?? null,
     verification_ms: d.verification_ms ?? null, opa_ms: d.opa_ms ?? null,
     reverification_ms: d.reverification_ms ?? null, provider_ms: d.provider_ms ?? d.gateway_timing?.provider_ms ?? null,
-    total_ms: d.gateway_timing?.total_ms ?? null, batch_verification: d.batch_verification ?? null,
+    // A composite Planning read carries its timings on the record itself
+    // (since 15/12/2026; null in older exports): one verification for all its
+    // reads, opa_ms and provider_ms summed over the reads, total inclusive.
+    total_ms: d.gateway_timing?.total_ms ?? (d.composite ? d.total_ms : null) ?? null,
+    batch_verification: d.batch_verification ?? null,
     read_batch: !!d.read_batch_id, write_batch: !!d.write_batch_id,
-    vp_size_bytes: d.gateway_timing?.vp_size_bytes ?? null, chain_depth: d.chain_depth ?? d.gateway_timing?.chain_depth ?? null,
-    disclosed_permissions: d.gateway_timing?.disclosed_permission_count ?? null
+    vp_size_bytes: d.gateway_timing?.vp_size_bytes ?? (d.composite ? d.vp_size_bytes : null) ?? null,
+    chain_depth: d.chain_depth ?? d.gateway_timing?.chain_depth ?? null,
+    disclosed_permissions: d.gateway_timing?.disclosed_permission_count ?? (d.composite ? d.permission_count : null) ?? null
   }));
 }
 
@@ -163,7 +168,9 @@ function authorizationSummary(session, rows) {
     opa_groups: {
       individual: describe(rows.filter(r => !r.batch_verification && !r.composite).map(r => r.opa_ms)),
       batch_initial: describe(rows.filter(r => r.batch_verification === "performed").map(r => r.opa_ms)),
-      batch_reused: describe(rows.filter(r => r.batch_verification === "reused").map(r => r.opa_ms))
+      batch_reused: describe(rows.filter(r => r.batch_verification === "reused").map(r => r.opa_ms)),
+      // sum of the OPA evaluations of the reads of one composite (one per read)
+      composite_planning_reads: describe(rows.filter(r => r.composite).map(r => r.opa_ms))
     },
     provider_ms: describe(rows.map(r => r.provider_ms)),
     inclusive_gateway_ms: describe(rows.map(r => r.total_ms)),

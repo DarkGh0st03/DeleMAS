@@ -194,6 +194,14 @@ test("accountability: composite reads carry the verified attribution; provider f
     assert.equal(e.issuer_id, "did:example:engineer");
   }
   assert.equal(executed.execution_outcome, "executed");
+  // Measurement: one verification for the whole composite, OPA and provider
+  // summed over the reads, total inclusive of them; never on the prepare record.
+  for (const k of ["verification_ms", "opa_ms", "provider_ms", "total_ms"])
+    assert.ok(typeof executed[k] === "number" && (executed[k] as number) >= 0, k);
+  assert.ok((executed.total_ms as number) + 1e-9 >= (executed.verification_ms as number) +
+    (executed.opa_ms as number) + (executed.provider_ms as number) - 1);
+  assert.equal(executed.vp_size_bytes, Buffer.byteLength(JSON.stringify(authorization(prepared.request_id).signed_vp)) - 2);
+  assert.equal(verified.verification_ms, undefined);
   // Replay: an unverified attempt related to the original verified presentation.
   await rejected(executeReadCompositeAuthorization(authorization(prepared.request_id), d), 409, "replay_detected");
   const replay = events.at(-1)!;

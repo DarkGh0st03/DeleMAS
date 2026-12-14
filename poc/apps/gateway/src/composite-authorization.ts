@@ -249,6 +249,9 @@ async function verifyReadComposite(raw: unknown, deps: CompositeDependencies) {
   }
   let verified:VerifiedDelegation;
   const requirements=record.actions.map((a)=>a.permission);
+  // Measurement (same conventions as single executions): verification of the
+  // one presentation (mechanism verifier + coverage check), OPA of every read.
+  const verificationStarted=performance.now();
   try {
     verified=await deps.verifier.verifyMultiple({
       presenter:record.agent_role,
@@ -278,9 +281,11 @@ async function verifyReadComposite(raw: unknown, deps: CompositeDependencies) {
       "At least one required permission was not verified");
   }
 
+  const verification_ms=performance.now()-verificationStarted;
   // Authenticated attribution of this composite presentation.
   record.verified_attribution=verifiedAttribution(verified!);
   const policies: PolicyDecision[]=[];
+  const opaStarted=performance.now();
   for(const policyRecord of read.actions) {
     // OPA sees each read exactly as a single-operation execution would,
     // with the pinned Planning revision.
@@ -301,13 +306,15 @@ async function verifyReadComposite(raw: unknown, deps: CompositeDependencies) {
     }
     policies.push(decision);
   }
+  const opa_ms=performance.now()-opaStarted;
   // This record (verified attribution + every operation and resource) is
   // the authorization record of the reads: no read starts unless persisted.
   event(deps,record,"composite_authorization_verified","allow","verified_before_reads",now);
   if(!auditAvailable(deps.audit))
     throw new GatewayError(503,"audit_unavailable",
       "Composite authorization record could not be persisted; no read was executed");
-  return {record,read,policies};
+  return {record,read,policies,timing:{verification_ms,opa_ms,
+    vp_size_bytes:Buffer.byteLength(signed_vp!,"utf8")}};
 }
 
 /**
@@ -401,10 +408,11 @@ export async function executeReadCompositeAuthorization(raw:unknown,
 }
 
 async function executeReadCompositeOnce(raw:unknown,deps:CompositeDependencies){
-  const {record,read,policies}=await verifyReadComposite(raw,deps);
+  const totalStarted=performance.now();
+  const {record,read,policies,timing}=await verifyReadComposite(raw,deps);
   // Authorization (Rust VP + every OPA decision) already succeeded here.
   // Provider reads started and completed (index order); the failing one, if any.
-  let started=0,completed=0;
+  let started=0,completed=0,provider_ms=0;
   const audit=(decision:"allow"|"deny",reason:string,
     provider_result:"success"|"error"|"not_called")=>
     deps.audit.emit({event:"composite_read_executed",
@@ -413,6 +421,11 @@ async function executeReadCompositeOnce(raw:unknown,deps:CompositeDependencies){
       agent_role:record.agent_role,permission_count:read.actions.length,
       operations:operationsOf(record),started_operations:started,completed_operations:completed,
       ...(provider_result==="error"&&completed<read.actions.length?{failed_operation_index:completed}:{}),
+      // Measurement (15/12/2026): one verification of the whole presentation
+      // for all the reads, OPA summed over the reads, provider time summed
+      // over the reads, total inclusive of the three (never add them to it).
+      verification_ms:timing.verification_ms,opa_ms:timing.opa_ms,provider_ms,
+      total_ms:performance.now()-totalStarted,vp_size_bytes:timing.vp_size_bytes,
       decision,reason,provider_result,
       execution_outcome:provider_result==="success"?"executed":
         provider_result==="not_called"?"not_executed":"failed",
@@ -444,7 +457,8 @@ async function executeReadCompositeOnce(raw:unknown,deps:CompositeDependencies){
         throw new GatewayError(403,"composite_read_only",
           "Trusted read bundle has an invalid operation");
       started++;
-      const result=await deps.executor.execute(action,deps.signal);
+      const providerStarted=performance.now();
+      const result=await deps.executor.execute(action,deps.signal).finally(()=>{provider_ms+=performance.now()-providerStarted;});
       if(result.provider!=="gitea"||result.performed!==true||
          result.tool!==requested.tool||
          !("revision" in result)||result.revision!==read.pinned_revision||
