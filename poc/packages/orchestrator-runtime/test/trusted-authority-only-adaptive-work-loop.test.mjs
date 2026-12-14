@@ -1262,3 +1262,94 @@ test('Orchestrator receives JUnit-derived failed tests (file, name, location, me
  assert.match(context,/Location: tests\/frontend\/math\.test\.ts:3:36/u);
  assert.match(context,/expected 2 to be 3/u);
 });
+
+// Regression for a real session: the Runner passed every phase, but the
+// model saw only a completed run_tests Task and declared the work blocked.
+// The owner now derives an explicit PASS view; readiness is still re-proved.
+class Cautious extends BaseLlm{
+ calls=0;requests=[];
+ constructor(sequence){super({model:'cautious-offline-adk'});this.sequence=sequence;}
+ async *generateContentAsync(req){
+  this.requests.push(req);this.calls++;
+  const context=JSON.parse(req.contents.at(-1).parts[0].text);
+  const next=this.sequence.shift();
+  const pass=context.independently_verified_test_pass;
+  const out=next??(pass?.tests_current_head===true
+   ?{action:'ready_for_pr',reason:'Owner-verified PASS on the current HEAD'}
+   :{action:'blocked',reason:'No independently verified PASS on the current HEAD'});
+  yield {content:{role:'model',parts:[{text:JSON.stringify(out)}]}};
+ }
+ connect(){throw Error('Paid models forbidden');}
+}
+/** Host-equivalent PASS view: latest attested Test, its tested commit, current HEAD. */
+function withPassView(f,{forge}={}){
+ const original=f.hooks.readContext;
+ f.hooks.readContext=async()=>{
+  const ctx=await original();
+  const last=f.verified.filter(p=>p.agent_id==='test').at(-1);
+  if(last)ctx.verifiedTestPass={task_id:last.task_id,tested_commit_sha:last.tested,
+   tests_current_head:forge==='head-flag'?true:last.tested===ctx.executionProgress.current_head_sha};
+  return ctx;
+ };
+ return f;
+}
+test('verified PASS on the current HEAD lets a cautious model reach PR readiness',async()=>{
+ const f=withPassView(fixture());
+ const model=new Cautious([candidate('backend',0),candidate('test',1)]);
+ const result=await runTrustedAuthorityOnlyAdaptiveWorkLoop({model,hooks:f.hooks});
+ assert.equal(result.status,'owner_adaptive_work_ready_for_pr');
+ assert.equal(result.source_test_task_id,'task-1');
+ assert.equal(result.pr_created,false,'readiness is not PR authority');
+ assert.ok(f.events.includes('independent_current_test'),'the owner re-verifies the Test proof');
+ assert.equal(f.retired,false);
+ const context=JSON.parse(model.requests.at(-1).contents.at(-1).parts[0].text);
+ assert.deepEqual(context.independently_verified_test_pass,
+  {task_id:'task-1',tested_commit_sha:f.verified[1].tested,tests_current_head:true});
+ assert.match(JSON.stringify(model.requests.at(-1)),/independently_verified_test_pass, when present, is the owner-verified result/u);
+});
+test('without the PASS view the same cautious model blocks (the observed defect)',async()=>{
+ const f=fixture();
+ const model=new Cautious([candidate('backend',0),candidate('test',1)]);
+ const result=await runTrustedAuthorityOnlyAdaptiveWorkLoop({model,hooks:f.hooks});
+ assert.equal(result.status,'owner_adaptive_work_blocked');
+ assert.equal(f.retired,true,'a blocked loop retires the Root');
+});
+test('a change after the Test makes the PASS stale: no readiness without a new Test',async()=>{
+ const f=withPassView(fixture());
+ const model=new Cautious([candidate('test',0),candidate('backend',1)]);
+ const result=await runTrustedAuthorityOnlyAdaptiveWorkLoop({model,hooks:f.hooks});
+ assert.equal(result.status,'owner_adaptive_work_blocked');
+ const context=JSON.parse(model.requests.at(-1).contents.at(-1).parts[0].text);
+ assert.equal(context.independently_verified_test_pass.tests_current_head,false);
+ assert.equal(f.retired,true);
+});
+test('a forged PASS view is refused before any model turn; a model claim never replaces the owner proof',async()=>{
+ const f=withPassView(fixture(),{forge:'head-flag'});
+ const model=new Cautious([candidate('test',0),candidate('backend',1)]);
+ await assert.rejects(runTrustedAuthorityOnlyAdaptiveWorkLoop({model,hooks:f.hooks}));
+ assert.equal(model.calls,2,'the inconsistent PASS view is rejected when the proposer is built');
+ assert.equal(f.retired,true);
+ // Without any Test, ready_for_pr is still denied by the owner proof.
+ const g=fixture();
+ await assert.rejects(runTrustedAuthorityOnlyAdaptiveWorkLoop({hooks:g.hooks,
+  model:new Decisions([{action:'ready_for_pr',reason:'claimed'}])}),/independent/u);
+ assert.equal(g.retired,true);
+});
+test('after a verified FAIL, a later PASS is marked as superseding the recorded failures',async()=>{
+ const f=verifiedFailureFixture({failCount:1});
+ const read=f.hooks.readContext;
+ f.hooks.readContext=async()=>{
+  const ctx=await read();
+  const passed=ctx.executionProgress.completed_work.filter(w=>w.operation==='run_tests').at(-1);
+  if(passed)ctx.verifiedTestPass={task_id:passed.task_id,tested_commit_sha:ctx.executionProgress.current_head_sha,
+   tests_current_head:true,...(ctx.verifiedFailureHistory?.length?{later_than_recorded_failures:true}:{})};
+  return ctx;
+ };
+ const backend=candidate('backend',1);backend.task.depends_on=[];
+ const model=new Cautious([candidate('test',0),backend,candidate('test',2)]);
+ const result=await runTrustedAuthorityOnlyAdaptiveWorkLoop({model,hooks:f.hooks,maxSteps:6});
+ assert.equal(result.status,'owner_adaptive_work_ready_for_pr');
+ const context=JSON.parse(model.requests.at(-1).contents.at(-1).parts[0].text);
+ assert.equal(context.independently_verified_test_pass.later_than_recorded_failures,true);
+ assert.ok(context.independent_runner_failure,'the earlier failure stays visible as history');
+});

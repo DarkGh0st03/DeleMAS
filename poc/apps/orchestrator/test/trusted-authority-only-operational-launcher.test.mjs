@@ -129,7 +129,8 @@ test('readiness alone never issues PR, Child, root VP or provider effect',async(
 test('blocked adaptive result cannot fall through to PR',async()=>{
  const {owner,events}=fakeOwner('owner_adaptive_work_blocked');
  await assert.rejects(launch(canonicalConfig(owner,prConfig())),
-  /PR forbidden without latest independently completed Test/);
+  e=>/PR forbidden without latest independently completed Test \(adaptive work ended as owner_adaptive_work_blocked\)/u.test(e.message)&&
+   e.adaptive?.status==='owner_adaptive_work_blocked');
  assert.deepEqual(events,['a2a','adaptive']);
 });
 test('reject arbitrary Gateway signer/provider override before SDK startup',async()=>{

@@ -572,9 +572,15 @@ test("simulated Orchestrator asks for a PR only after a verified completed Test 
   // Runner unavailable: the Test Task never completed -> honest stop, no PR.
   assert.equal((await ask({contents: [{parts: [{text: JSON.stringify(
     {independently_gateway_completed_tasks: [{task_id: "branch"}]})}]}]})).action, "blocked");
-  assert.equal((await ask({contents: [{parts: [{text: JSON.stringify(
-    {independently_gateway_completed_tasks: [{task_id: "branch"}, {task_id: "t99-test"}]})}]}]})).action,
-    "ready_for_pr");
+  // A completed Test Task alone is not evidence of a PASS on the current HEAD
+  // (the incident of a real session): the stand-in stops like a cautious model.
+  const completedTest = extra => ({contents: [{parts: [{text: JSON.stringify(
+    {independently_gateway_completed_tasks: [{task_id: "branch"}, {task_id: "t99-test"}], ...extra})}]}]});
+  assert.equal((await ask(completedTest({}))).action, "blocked");
+  assert.equal((await ask(completedTest({independently_verified_test_pass:
+    {task_id: "t99-test", tested_commit_sha: "a".repeat(40), tests_current_head: false}}))).action, "blocked");
+  assert.equal((await ask(completedTest({independently_verified_test_pass:
+    {task_id: "t99-test", tested_commit_sha: "a".repeat(40), tests_current_head: true}}))).action, "ready_for_pr");
 });
 
 test("scripted planner understands Italian requirements against English paths", async () => {
@@ -747,7 +753,9 @@ test("simulated Orchestrator: depends on the last COMPLETED Task and reads the f
   const ask = async completed => {
     const request = {system: "independent_runner_failure.failed_tests lists each failed test",
       contents: [{parts: [{text: JSON.stringify({independently_gateway_completed_tasks:
-        completed.map(task_id => ({task_id}))})}]}]};
+        completed.map(task_id => ({task_id})),
+        ...(completed.includes("t99-test") ? {independently_verified_test_pass:
+          {task_id: "t99-test", tested_commit_sha: "a".repeat(40), tests_current_head: true}} : {})})}]}]};
     for await (const r of model.generateContentAsync(request)) return JSON.parse(r.content.parts[0].text);
   };
   assert.deepEqual((await ask(["branch"])).task.depends_on, ["branch"]);
@@ -945,4 +953,33 @@ test("composite Planning reads appear in the decisions projection with every ope
     reason: "policy_denied", operations: ops}).decision, "deny");
   assert.equal(compositeDecisionOf({event: "composite_authorization_verified", decision: "allow"}), undefined);
   assert.equal(compositeDecisionOf({event: "authorization_executed"}), undefined);
+});
+
+test("console tells an Orchestrator blockage after a PASS from a failed test run", async () => {
+  const {executionFailureMessage, friendlyExecutionError} = await import("../src/sessions.mjs");
+  const blocked = Object.assign(Error("Original operational launcher denied: PR forbidden without latest independently " +
+    "completed Test (adaptive work ended as owner_adaptive_work_blocked)"),
+  {adaptive: {status: "owner_adaptive_work_blocked", executed_tasks: 6,
+    reason: "Task-6 (run_tests) completed, but no independently verified PASS evidence\u0007 is present."}});
+  const log = [{text: "Tests started in the Runner on commit 63cd6e5b9565"}, {text: "Runner result: PASS"}];
+  const text = executionFailureMessage({error: blocked, log});
+  assert.match(text, /the Orchestrator declared the work blocked before the pull request/u);
+  assert.match(text, /this is the Orchestrator's decision, not a test failure/u);
+  assert.match(text, /Orchestrator reason \(model text\): "Task-6 \(run_tests\) completed, but no independently verified PASS evidence is present\."/u);
+  assert.match(text, /The last Runner result was PASS on the tested commit/u);
+  assert.doesNotMatch(text, /tests did not complete successfully/u);
+  // Blocked after a verified FAIL: the failed run stays the stated cause.
+  const afterFail = executionFailureMessage({error: blocked, log: [{text: "Runner result: FAIL (first failed phase: unit_tests)"},
+    {text: "Gateway: run_tests by test authorized, tests did not pass (verified Runner FAIL)"}]});
+  assert.match(afterFail, /Cause: Gateway: run_tests by test authorized, tests did not pass/u);
+  assert.doesNotMatch(afterFail, /not a test failure/u);
+  // A real failed run keeps its own message and cause.
+  const failed = executionFailureMessage({error: Error("Test run did not pass after the repair budget of 2 verified Test failures was used"),
+    log: [{text: "Runner result: FAIL (first failed phase: backend_tests)"}]});
+  assert.match(failed, /still fail after 2 repair attempts/u);
+  assert.match(friendlyExecutionError(Error("Authority-only adaptive work loop: independent current Test proof missing")),
+    /owner's independent check of the latest Test on the current HEAD rejected it/u);
+  assert.match(friendlyExecutionError(Error("Authority-only adaptive work loop: bounded decision budget exhausted without verified PR readiness")),
+    /decision budget was exhausted/u);
+  assert.match(friendlyExecutionError(Error("x: original Root retirement unconfirmed")), /could not be confirmed/u);
 });
