@@ -378,7 +378,12 @@ export class EngineerSessions {
       session.error = executionFailureMessage({error, log: session.log, providerFailure: session.provider_failure});
       this.#log(session, "Error: " + session.error);
       this.#mark(session, "revocation_started");
-      this.#shutdown(session.id).then(() => this.#mark(session, "revocation_done")).catch(() => {});
+      // Logged like the successful path, so the Engineer sees that the Root
+      // was retired after the stop (and finalization is measurable).
+      this.#shutdown(session.id).then(() => {
+        this.#mark(session, "revocation_done");
+        this.#log(session, "Operational Root revoked after the execution stopped");
+      }).catch(() => {});
     });
     return session;
   }
