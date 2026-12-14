@@ -302,6 +302,65 @@ k, depth, rep, value, unit`.
 Example exports, clearly labelled synthetic, are in
 [`reproducibility/measurement-examples/`](reproducibility/measurement-examples/).
 
+### 7.1 Additions after session s-ad3373c497bf (December 2026)
+
+**Outcome.** The console records a structured stop cause
+(`session.execution_stop.kind`: `orchestrator_blocked`, `readiness_rejected`,
+`decision_budget_exhausted`, `root_retirement_unconfirmed`, `choice_denied`,
+`runner_unavailable`, `test_failure`, `provider_failure`, `other`, with the
+last Runner result). New outcome categories `orchestrator_blocked`,
+`readiness_rejected` and `root_retirement_failure`; records written before
+the stop cause existed are classified `orchestrator_blocked` when the last
+stored Orchestrator decision is `"action":"blocked"` (`outcome.stop.inferred`).
+An Orchestrator blockage after a Runner PASS is never a test failure.
+
+**Gateway verification groups** (`summary.authorization.verification_groups`):
+`individual` (one decision, one verification), `batch_initial` (the decision
+that verified a read or write batch), `batch_reused` (later batch items: no new
+verification, near-zero times), `composite_planning_reads` (one presentation
+for several Planning reads) and `denied`. The historical `verification_ms`
+aggregate is kept but mixes these boundaries; compare groups, not the
+aggregate. `opa_groups`, `provider_ms` and `inclusive_gateway_ms` (verification
++ OPA + provider, never added to its parts) are reported alongside. All
+statistics carry count, missing, mean, median, SD, min, max, sum and, from 10
+samples on, nearest-rank `p90` and `p95`. Gateway `verification_ms` is
+verification through the native verifier plus binding checks; the native
+primitive alone is `vc_verification_timing` (credentials section).
+
+**Runner phases** (`summary.runner_phases`): one entry per Runner execution
+from the Runner's own timing line (container steps, each phase, total), matched
+to the session's Runner runs by tested commit (`runner_runs[].tested_commit_sha`
+is now recorded), and per-phase statistics. Needs the Runner container log
+(offline ingestion). Individual test counts are not reported by the Runner.
+
+**Model usage.** `logical_calls` and `reported_total_tokens` come from the
+provider usage summary when the session has one; otherwise they are derived
+from the per-attempt records (`*_source` says which).
+
+**Completeness** (`summary.completeness.categories`): instrumentation,
+in-process events, finalization, native verifier events, Runner events, model
+records, repository change, each `collected`, `persisted`, `pending`,
+`missing`, `not_collected`, `not_measured` or `not_applicable`.
+`complete` keeps its meaning (in-process stream without loss);
+`required_available` is true only when every category a Level-3 comparison
+needs is available. The console no longer says "complete" while the native
+verifier or Runner lines are missing. `repository_change` is measured from the
+Draft PR and is not applicable without one. The manifest `ended_at` is taken
+from the final measurement file. A stopped execution now logs the Root
+revocation, so `finalization_ms` exists for failed sessions too.
+
+Native verifier lines exist only with `DELEMAS_AUTH_TIMING=1` (in addition to
+`DELEMAS_EXPERIMENT_TIMING=1`); without it the category is `not_measured`.
+
+**Complete dataset in one command** (WSL, from `~/DeleMAS`, session `ID`): the
+app container has no Docker socket by design, so the native verifier (native
+stderr) and Runner (another container) lines are joined offline:
+
+    docker compose logs --timestamps --no-color app runner > /tmp/delemas-logs.txt && docker compose cp /tmp/delemas-logs.txt app:/tmp/delemas-logs.txt && docker compose exec -T app node deploy/analysis/experiment-export.mjs /state /tmp/delemas-export --log /tmp/delemas-logs.txt --session ID && docker compose cp app:/tmp/delemas-export ./delemas-export-ID
+
+Container logs are lost when a container is recreated: export before any
+`docker compose up --build` or `down`.
+
 ## 8. Model usage and cost
 
 Each physical attempt records role, provider, model, reasoning setting,

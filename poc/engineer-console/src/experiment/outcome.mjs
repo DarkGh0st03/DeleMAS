@@ -13,7 +13,9 @@ export const OUTCOME_CATEGORIES = Object.freeze([
   "completed_draft_pr", "completed_without_draft_pr", "in_progress",
   "planning_failure", "model_failure", "provider_failure", "authorization_refusal",
   "infrastructure_failure", "budget_exhaustion", "credential_expiry", "recovery_exhaustion", "runner_failure",
-  "user_rejected_proposal", "user_interruption", "console_restart", "other"
+  "user_rejected_proposal", "user_interruption", "console_restart",
+  // From the structured stop cause (session.execution_stop), when recorded.
+  "orchestrator_blocked", "readiness_rejected", "root_retirement_failure", "other"
 ]);
 const LIVE = new Set(["planning", "awaiting_review", "approving", "executing", "stopping"]);
 
@@ -55,6 +57,33 @@ export function classifyOutcome(session) {
   // failed (or unknown terminal phase)
   if (session.provider_failure)
     return {...base, category: "provider_failure", evidence: `${session.provider_failure.category} (${session.provider_failure.phase})`};
+  // Structured stop cause first: an Orchestrator blockage after a Runner PASS
+  // is not a test failure and must not fall into "other".
+  const stop = session.execution_stop;
+  if (stop?.kind === "orchestrator_blocked")
+    return {...base, category: "orchestrator_blocked",
+      evidence: `Orchestrator declared the work blocked (last Runner result: ${stop.last_runner_result ?? "none"})`,
+      stop: {kind: stop.kind, last_runner_result: stop.last_runner_result ?? null, reason: stop.reason ?? null}};
+  if (stop?.kind === "readiness_rejected")
+    return {...base, category: "readiness_rejected", evidence: "owner readiness proof rejected the PR request",
+      stop: {kind: stop.kind, last_runner_result: stop.last_runner_result ?? null}};
+  if (stop?.kind === "root_retirement_unconfirmed")
+    return {...base, category: "root_retirement_failure", evidence: "operational Root revocation not confirmed",
+      stop: {kind: stop.kind}};
+  if (stop?.kind === "decision_budget_exhausted")
+    return {...base, category: "budget_exhaustion", evidence: "Orchestrator decision budget exhausted", stop: {kind: stop.kind}};
+  if (stop?.kind === "choice_denied")
+    return {...base, category: "authorization_refusal", evidence: "owner refused an Orchestrator Task choice", stop: {kind: stop.kind}};
+  // Records written before execution_stop existed: the last adaptive
+  // Orchestrator decision (stored preview) shows a declared blockage.
+  if (!stop) {
+    const lastDecision = [...(session.model_calls ?? [])].reverse()
+      .find(c => c.phase === "adaptive-execution" && typeof c.preview === "string");
+    if (lastDecision && /"action"\s*:\s*"blocked"/u.test(lastDecision.preview))
+      return {...base, category: "orchestrator_blocked",
+        evidence: "inferred from the last stored Orchestrator decision (record without execution_stop)",
+        stop: {kind: "orchestrator_blocked", last_runner_result: workflow.runner_final_status, reason: null, inferred: true}};
+  }
   const text = [session.error ?? "", ...(session.log ?? []).slice(-12).map(l => l.text ?? "")].join("\n");
   if (/request budget NO-GO|safety limit discarded/u.test(text)) {
     const truncated = (session.model_calls ?? []).some(c => ["MAX_TOKENS", "SAFETY", "OTHER"].includes(c.finish));

@@ -268,8 +268,13 @@ test("export: versioned bundle, integrity verified, tampering detected, secrets 
 });
 
 test("descriptive statistics: missing values are reported, not zero", () => {
-  assert.deepEqual(stats([1, 2, 3, null, 4]), {count: 4, missing: 1, mean: 2.5, median: 2.5, sd: 1.291, min: 1, max: 4, sum: 10});
-  assert.deepEqual(stats([null]), {count: 0, missing: 1, mean: null, median: null, sd: null, min: null, max: null, sum: null});
+  assert.deepEqual(stats([1, 2, 3, null, 4]), {count: 4, missing: 1, mean: 2.5, median: 2.5, sd: 1.291, min: 1, max: 4, sum: 10,
+    p90: null, p95: null});
+  assert.deepEqual(stats([null]), {count: 0, missing: 1, mean: null, median: null, sd: null, min: null, max: null, sum: null,
+    p90: null, p95: null});
+  // Nearest-rank percentiles from 10 samples on.
+  const twenty = stats(Array.from({length: 20}, (_, i) => i + 1));
+  assert.equal(twenty.p90, 18); assert.equal(twenty.p95, 19);
 });
 
 test("session manager: manifest at start, failed Planning still finalized, exported and acceptable", async () => {
@@ -342,4 +347,73 @@ test("export v2: DeleMAS evidence metrics reported, null for CapAgent, v1 bundle
   v1.schema = "delemas-session-export/v1";
   assert.deepEqual(validateExportShape(v1), []);
   assert.equal(verifyExport(v1).ok, false, "bundle digest covers the schema field");
+});
+
+test("outcome: an Orchestrator blockage after a Runner PASS is not a test failure nor 'other'", async () => {
+  const {classifyOutcome, OUTCOME_CATEGORIES} = await import("../src/experiment/outcome.mjs");
+  for (const c of ["orchestrator_blocked", "readiness_rejected", "root_retirement_failure"]) assert.ok(OUTCOME_CATEGORIES.includes(c));
+  const log = [{text: "Tests started in the Runner on commit 63cd6e5b9565"}, {text: "Runner result: PASS"},
+    {text: "Error: Execution stopped: the tests did not complete successfully, so the Draft PR was not created and the Root has been revoked"}];
+  const base = {phase: "failed", approval: {at: "x"}, proposal: {permissions: []}, log, runner_runs: [{status: "pass"}],
+    error: log.at(-1).text.slice(7)};
+  // New records: structured stop cause.
+  const now = classifyOutcome({...base, execution_stop: {kind: "orchestrator_blocked", last_runner_result: "pass", reason: "no PASS evidence"}});
+  assert.equal(now.category, "orchestrator_blocked");
+  assert.equal(now.stop.last_runner_result, "pass");
+  assert.equal(now.workflow.runner_final_status, "pass");
+  // Historical record (like the observed session): inferred from the last decision.
+  const old = classifyOutcome({...base, model_calls: [{phase: "adaptive-execution", preview: '{"action":"blocked","reason":"Task-6 (run_tests) completed, but no independently'}]});
+  assert.equal(old.category, "orchestrator_blocked");
+  assert.equal(old.stop.inferred, true);
+  assert.equal(classifyOutcome({...base, execution_stop: {kind: "readiness_rejected"}}).category, "readiness_rejected");
+  assert.equal(classifyOutcome({...base, execution_stop: {kind: "root_retirement_unconfirmed"}}).category, "root_retirement_failure");
+});
+
+test("execution stop cause distinguishes blockage, readiness rejection and test failure", async () => {
+  const {executionStopOf} = await import("../src/sessions.mjs");
+  const blocked = Object.assign(Error("PR forbidden without latest independently completed Test (adaptive work ended as owner_adaptive_work_blocked)"),
+    {adaptive: {status: "owner_adaptive_work_blocked", reason: "x"}});
+  assert.deepEqual(executionStopOf({error: blocked, log: [{text: "Runner result: PASS"}]}),
+    {kind: "orchestrator_blocked", last_runner_result: "pass", runner_runs: 1, reason: "x"});
+  assert.equal(executionStopOf({error: Error("Authority-only adaptive work loop: independent current Test proof missing"), log: []}).kind,
+    "readiness_rejected");
+  assert.equal(executionStopOf({error: Error("Test run did not pass after the repair budget of 2 verified Test failures was used"),
+    log: [{text: "Runner result: FAIL (first failed phase: unit_tests)"}]}).kind, "test_failure");
+  assert.equal(executionStopOf({error: Error("x"), log: [], providerFailure: {category: "overloaded"}}).kind, "provider_failure");
+});
+
+test("verification groups keep batch reuse apart from real verifications; Runner phases and completeness per category", async () => {
+  const {summarizeSession, runnerPhaseSummary} = await import("../src/experiment/metrics.mjs");
+  const at = "2026-12-14T16:05:00.000Z";
+  const session = {id: "s-000000000001", phase: "failed", mode: "real", delegation_mechanism: "delemas",
+    created_at: "2026-12-14T16:02:00.000Z", approval: {at: "2026-12-14T16:02:52.000Z", permission_count: 3},
+    log: [{at, text: "Runner result: PASS"}],
+    runner_runs: [{at, status: "pass", tested_commit_sha: "a".repeat(40)}],
+    model_calls: [{at, layer: "provider", ok: true, input_tokens: 10, output_tokens: 5, total_tokens: 15, ms: 100},
+      {at, layer: "provider", ok: true, input_tokens: 20, output_tokens: 5, total_tokens: 25, ms: 100}],
+    gateway_decisions: [
+      {at, decision: "allow", tool: "read_file", verification_ms: 120},
+      {at, decision: "allow", tool: "update_file", verification_ms: 900, batch_verification: "performed", write_batch_id: "w"},
+      {at, decision: "allow", tool: "update_file", verification_ms: 0.1, batch_verification: "reused", write_batch_id: "w"},
+      {at, decision: "allow", tool: "update_file", verification_ms: 0.12, batch_verification: "reused", write_batch_id: "w"}],
+    experiment_manifest: {instrumentation: {experiment_timing: true}, timestamps: {created_at: "x", ended_at: null}}};
+  const events = [{event: "runner_phase_timing", tested_commit_sha: "a".repeat(40), status: "pass", ingested: true,
+    phases: [{phase: "dependency_install", command_ms: 6000}, {phase: "unit_tests", command_ms: 2000}], total_ms: 9000}];
+  const s = summarizeSession(session, {events, collected: true, dropped_events: 0, ambiguous_events: 0});
+  const g = s.authorization.verification_groups;
+  assert.equal(g.individual.count, 1); assert.equal(g.individual.median, 120);
+  assert.equal(g.batch_initial.count, 1); assert.equal(g.batch_initial.median, 900);
+  assert.equal(g.batch_reused.count, 2);
+  assert.equal(s.authorization.verification_ms.count, 4, "the historical aggregate is kept");
+  assert.equal(s.model.logical_calls, 2); assert.match(s.model.logical_calls_source, /derived/u);
+  assert.equal(s.model.reported_total_tokens, 40);
+  assert.equal(s.runner_phases.executions, 1);
+  assert.equal(s.runner_phases.per_phase_ms.dependency_install.median, 6000);
+  assert.equal(s.runner_phases.per_execution[0].matched_run, true);
+  const c = s.completeness.categories;
+  assert.equal(c.runner_events.status, "collected");
+  assert.equal(c.native_verifier_events.status, "not_collected");
+  assert.equal(c.repository_change.status, "not_applicable");
+  assert.equal(s.completeness.required_available, false, "the native verifier lines are still missing");
+  assert.equal(runnerPhaseSummary([], []).executions, 0);
 });

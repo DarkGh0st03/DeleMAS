@@ -149,7 +149,14 @@ export function sessionRow(bundle) {
     membership_checks_median: s.credentials.verification_membership_checks?.total?.median ?? null,
     ancestor_coverage_us_median: s.credentials.verification_membership_checks?.ancestor_coverage_us?.median ?? null,
     ancestor_selection_ms_median: s.credentials.issuance_ancestor_selection_ms?.median ?? null,
-    measurement_complete: s.completeness.complete
+    measurement_complete: s.completeness.complete,
+    // Trailing columns (same semantic boundaries only; see verification_groups).
+    verification_individual_ms_median: s.authorization.verification_groups?.individual?.median ?? null,
+    verification_batch_initial_ms_median: s.authorization.verification_groups?.batch_initial?.median ?? null,
+    verification_batch_reused: s.authorization.verification_groups?.batch_reused?.count ?? null,
+    stop_kind: s.outcome?.stop?.kind ?? null, last_runner_result: s.outcome?.stop?.last_runner_result ?? null,
+    runner_total_ms_median: s.runner_phases?.total_ms?.median ?? null,
+    required_measurements_available: s.completeness.required_available ?? null
   };
 }
 

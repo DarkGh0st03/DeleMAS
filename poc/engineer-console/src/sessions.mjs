@@ -216,6 +216,34 @@ export function recordProviderEvent(session, entry) {
  * provider ended the session, otherwise the friendly error plus the last
  * Gateway/Runner cause from the activity log. A Runner PASS is never a cause.
  */
+/**
+ * Structured cause of a stopped execution, for experimental classification.
+ * Derived from the error the owner raised and the activity log; never used by
+ * a trusted decision. kind: orchestrator_blocked | readiness_rejected |
+ * decision_budget_exhausted | root_retirement_unconfirmed | provider_failure |
+ * choice_denied | runner_unavailable | test_failure | other.
+ */
+export function executionStopOf({error, log = [], providerFailure}) {
+  const text = String(error?.message ?? error ?? "");
+  const lastRunner = [...log].reverse().find(l => /^Runner result: /u.test(l.text ?? ""))?.text ?? null;
+  const last_runner_result = !lastRunner ? null : /^Runner result: PASS\b/u.test(lastRunner) ? "pass" : "fail";
+  const base = {last_runner_result, runner_runs: log.filter(l => /^Runner result: /u.test(l.text ?? "")).length};
+  if (providerFailure) return {kind: "provider_failure", ...base};
+  if (error?.adaptive?.status === "owner_adaptive_work_blocked")
+    return {kind: "orchestrator_blocked", ...base,
+      reason: typeof error.adaptive.reason === "string" ? quoteModelText(error.adaptive.reason) : null};
+  if (error?.adaptive?.status) return {kind: "other", adaptive_status: String(error.adaptive.status).slice(0, 80), ...base};
+  if (/adaptive work loop: independent current Test proof/u.test(text)) return {kind: "readiness_rejected", ...base};
+  if (/adaptive work loop: bounded decision budget exhausted/u.test(text)) return {kind: "decision_budget_exhausted", ...base};
+  if (/Root retirement unconfirmed/u.test(text)) return {kind: "root_retirement_unconfirmed", ...base};
+  if (choiceDenialOf(error)) return {kind: "choice_denied", ...base};
+  if (/not independently actionable|Runner did not (return|give)|runnerFailureReceipts/iu.test(text))
+    return {kind: "runner_unavailable", ...base};
+  if (/repair budget of \d+ verified Test failures|PR forbidden without latest independently completed Test/u.test(text) &&
+      last_runner_result === "fail") return {kind: "test_failure", ...base};
+  return {kind: "other", ...base};
+}
+
 export function executionFailureMessage({error, log = [], providerFailure}) {
   if (providerFailure) return providerFailureMessage(providerFailure, "Execution");
   // The latest Gateway/Runner line only: after a PASS, an earlier repaired
@@ -446,9 +474,16 @@ export class EngineerSessions {
       // "PR forbidden" after a failed test): show the recorded cause too. A
       // model provider failure is reported as such; a PASS is never a cause.
       session.error = executionFailureMessage({error, log: session.log, providerFailure: session.provider_failure});
+      // Structured stop cause for measurement (the error text stays for people).
+      session.execution_stop = executionStopOf({error, log: session.log, providerFailure: session.provider_failure});
       this.#log(session, "Error: " + session.error);
       this.#mark(session, "revocation_started");
-      this.#shutdown(session.id).then(() => this.#mark(session, "revocation_done")).catch(() => {});
+      // Logged like the successful path, so finalization is measurable and the
+      // Engineer sees that the Root was retired after the stop.
+      this.#shutdown(session.id).then(() => {
+        this.#mark(session, "revocation_done");
+        this.#log(session, "Operational Root revoked after the execution stopped");
+      }).catch(() => {});
     });
     return session;
   }
@@ -605,6 +640,8 @@ export class EngineerSessions {
         // Structured Runner observation (counts and status only).
         (session.runner_runs ??= []).length < 64 && session.runner_runs.push({at: new Date().toISOString(),
           status: result.status === "pass" ? "pass" : "fail", failed_phase: failed ?? null,
+          ...(typeof result.tested_commit_sha === "string" && /^[a-f0-9]{40}$/u.test(result.tested_commit_sha)
+            ? {tested_commit_sha: result.tested_commit_sha} : {}),
           duration_ms: Math.round((monotonicMs() - started) * 1000) / 1000, clock: "monotonic (console, inclusive of the Runner request)",
           phases: (result.phases ?? []).slice(0, 16).map(p => ({phase: p.phase, status: p.status,
             passed: p.passed ?? null, failed: p.failed ?? null, errors: p.errors ?? null}))});
@@ -788,7 +825,13 @@ export class EngineerSessions {
     const events = read("experiment-events.json");
     const final = read("experiment-final.json");
     if (final?.repository_change) session.repository_change = final.repository_change;
-    return {session, eventsBundle: events ?? {events: [], collected: false}};
+    // The manifest is written at session start; its end time comes from the
+    // final measurement file (a copy: session.json is not modified here).
+    const ended = final?.ended_at ?? events?.ended_at ?? null;
+    const view = ended && session.experiment_manifest && !session.experiment_manifest.timestamps?.ended_at
+      ? {...session, experiment_manifest: {...session.experiment_manifest,
+          timestamps: {...session.experiment_manifest.timestamps, ended_at: ended}}} : session;
+    return {session: view, eventsBundle: events ?? {events: [], collected: false}};
   }
 
   /** Session-level experimental summary (console card). */

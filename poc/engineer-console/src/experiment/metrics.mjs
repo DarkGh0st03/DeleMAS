@@ -87,13 +87,20 @@ function modelSummary(session, rows) {
   const tokens = k => knownSum(ok.map(r => r[k]));
   return {
     usage_source: session.scripted_provider ? "synthetic" : session.mode === "scripted" ? "none (no model)" : "provider_reported",
-    logical_calls: s?.calls_started ?? null,
+    // Provider summary when the session has one; otherwise derived from the
+    // per-attempt records (attempts minus provider retries), with its source.
+    logical_calls: s?.calls_started ?? (attempts.length ? attempts.length - retries.length : null),
+    logical_calls_source: s?.calls_started != null ? "provider usage summary"
+      : attempts.length ? "derived: physical attempts minus provider retries" : null,
     physical_attempts: attempts.length, successful_attempts: ok.length, failed_attempts: attempts.length - ok.length,
     budget_refusals: rows.filter(r => r.layer === "budget" && !r.provider_category).length,
     retries: retries.length, retry_delay_ms: knownSum(retries.map(e => e.delay_ms ?? null)).sum,
     records_truncated: s ? (s.provider_attempts ?? attempts.length) > attempts.length : null,
     input_tokens: tokens("input_tokens"), output_tokens: tokens("output_tokens"), cached_tokens: tokens("cached_tokens"),
-    thinking_tokens: tokens("thinking_tokens"), reported_total_tokens: s?.reported_total_tokens ?? null,
+    thinking_tokens: tokens("thinking_tokens"),
+    reported_total_tokens: s?.reported_total_tokens ?? tokens("total_tokens").sum,
+    reported_total_tokens_source: s?.reported_total_tokens != null ? "provider usage summary"
+      : tokens("total_tokens").sum !== null ? "sum of per-attempt provider-reported totals" : null,
     model_wait_ms: describe(attempts.map(r => r.duration_ms)),
     cost: summarizeCosts(attempts.map(r => ({status: r.cost_status, cost_usd: r.estimated_cost_usd})))
   };
@@ -141,11 +148,29 @@ function authorizationSummary(session, rows) {
     planning_decisions: rows.filter(r => r.phase === "planning").length, decisions_by_tool: byTool,
     rejections_before_decision: (session.gateway_rejections ?? []).length,
     verification_ms: describe(allowed.map(r => r.verification_ms)),
+    // The aggregate above mixes decisions with different boundaries: a batch
+    // verifies once and later items reuse it (near-zero), a composite Planning
+    // read verifies one presentation for several files. Compare like with like.
+    verification_groups: {
+      individual: describe(allowed.filter(r => !r.batch_verification && !r.composite).map(r => r.verification_ms)),
+      batch_initial: describe(allowed.filter(r => r.batch_verification === "performed").map(r => r.verification_ms)),
+      batch_reused: describe(allowed.filter(r => r.batch_verification === "reused").map(r => r.verification_ms)),
+      composite_planning_reads: describe(allowed.filter(r => r.composite).map(r => r.verification_ms)),
+      denied: describe(denied.map(r => r.verification_ms)),
+      note: "Gateway verification_ms per decision: presentation verification through the native verifier plus its binding checks (not the native primitive alone, see credentials). batch_reused decisions perform no new verification."
+    },
     opa_ms: describe(rows.map(r => r.opa_ms)),
+    opa_groups: {
+      individual: describe(rows.filter(r => !r.batch_verification && !r.composite).map(r => r.opa_ms)),
+      batch_initial: describe(rows.filter(r => r.batch_verification === "performed").map(r => r.opa_ms)),
+      batch_reused: describe(rows.filter(r => r.batch_verification === "reused").map(r => r.opa_ms))
+    },
+    provider_ms: describe(rows.map(r => r.provider_ms)),
+    inclusive_gateway_ms: describe(rows.map(r => r.total_ms)),
     revalidation_ms: describe(rows.map(r => r.reverification_ms).filter(v => v !== null)),
     revalidations: rows.filter(r => r.reverification_ms !== null).length,
     batch_verifications: rows.filter(r => r.batch_verification).length,
-    timing_note: "verification_ms and opa_ms are inclusive Gateway timings per decision; a batch shares one verification"
+    timing_note: "verification_ms and opa_ms are Gateway timings per decision; a batch shares one verification (see verification_groups); inclusive_gateway_ms contains verification, OPA and provider time and must not be added to them"
   };
 }
 
@@ -257,6 +282,64 @@ export function taskRows(session) {
       repair: firstFail !== null && l.at > firstFail}));
 }
 
+/**
+ * Runner phase durations from the Runner's own timing lines (ingested from its
+ * container log). One entry per Runner execution, matched to the session's
+ * Runner runs by tested commit; per-phase statistics across executions.
+ */
+export function runnerPhaseSummary(events, runs = []) {
+  const lines = (events ?? []).filter(e => e.event === "runner_phase_timing");
+  const executions = lines.map(e => ({
+    at: e.at ?? e.log_at ?? null, tested_commit_sha: e.tested_commit_sha ?? null, status: e.status ?? null,
+    matched_run: runs.some(r => r.tested_commit_sha && r.tested_commit_sha === e.tested_commit_sha) || null,
+    container_ms: {download: e.download_ms ?? null, create: e.create_ms ?? null, start: e.start_ms ?? null,
+      copy: e.copy_ms ?? null, extract: e.extract_ms ?? null, remove_archive: e.remove_archive_ms ?? null},
+    phases: Array.isArray(e.phases) ? e.phases.map(p => ({phase: p.phase, ms: p.command_ms ?? null})) : [],
+    phases_ms: e.phases_ms ?? null, total_ms: e.total_ms ?? null
+  }));
+  const names = [...new Set(executions.flatMap(x => x.phases.map(p => p.phase)))];
+  return {executions: executions.length, source: lines.length ? "Runner timing lines (ingested container log)" : null,
+    per_execution: executions,
+    per_phase_ms: Object.fromEntries(names.map(n => [n, describe(executions.map(x => x.phases.find(p => p.phase === n)?.ms ?? null)
+      .filter(v => v !== null))])),
+    total_ms: describe(executions.map(x => x.total_ms)),
+    note: "total_ms contains the container steps and every phase; phases skipped after a failure have no entry"};
+}
+
+/**
+ * Measurement completeness per category: what was enabled, collected and
+ * available. "complete" keeps its historical meaning (in-process stream
+ * collected without loss); "required_available" adds the categories a
+ * Level-3 comparison needs.
+ */
+export function completenessOf(session, eventsBundle, events, manifest, {runs, models}) {
+  const timing = manifest?.instrumentation?.experiment_timing === true || !!session.timeline;
+  const terminal = !["planning", "awaiting_review", "approving", "executing", "stopping"].includes(session.phase);
+  const has = name => events.some(e => e.event === name);
+  const mechanism = session.delegation_mechanism ?? "delemas";
+  const category = (status, detail) => ({status, ...(detail ? {detail} : {})});
+  const categories = {
+    instrumentation: category(timing ? "enabled" : "disabled"),
+    in_process_events: category(eventsBundle.collected ? "collected" : timing ? "missing" : "not_measured",
+      eventsBundle.collected ? `${events.filter(e => !e.ingested).length} events, ${eventsBundle.dropped_events ?? 0} dropped, ${eventsBundle.ambiguous_events ?? 0} ambiguous` : null),
+    finalization: category(terminal ? (eventsBundle.ended_at || eventsBundle.collected ? "persisted" : "pending") : "not_applicable"),
+    native_verifier_events: mechanism !== "delemas"
+      ? category(has("capagent_verification_timing") ? "collected" : "not_collected")
+      : has("vc_verification_timing") ? category("collected")
+        : manifest?.instrumentation?.auth_timing === false
+          ? category("not_measured", "needs DELEMAS_AUTH_TIMING=1 (native verifier timing lines are off)")
+          : category("not_collected", "needs offline ingestion of the app container log"),
+    runner_events: category(!runs.length ? "not_applicable" : has("runner_phase_timing") ? "collected" : "not_collected",
+      runs.length && !has("runner_phase_timing") ? "needs offline ingestion of the runner container log" : null),
+    model_records: category(models.length ? "collected" : session.mode === "scripted" ? "not_applicable" : "missing"),
+    repository_change: category(session.repository_change ? "collected" : session.pull_request?.number ? "missing" : "not_applicable",
+      session.pull_request?.number ? null : "measured from the Draft PR; no PR in this session")
+  };
+  const required = ["in_process_events", "finalization", "native_verifier_events", "runner_events", "model_records"];
+  return {categories,
+    required_available: required.every(k => ["collected", "persisted", "not_applicable"].includes(categories[k].status))};
+}
+
 /** Full summary of one session (Level 3 with Level 1–2 aggregates). */
 export function summarizeSession(session, eventsBundle = {}, pricing = trustedPricing()) {
   // Events count as collected only if the collector hooked the streams and the manifest records timing on
@@ -291,8 +374,11 @@ export function summarizeSession(session, eventsBundle = {}, pricing = trustedPr
       manifest: !!manifest, timeline: !!session.timeline, timing_events: eventsBundle.collected ?? false,
       dropped_events: eventsBundle.dropped_events ?? 0, ambiguous_events: eventsBundle.ambiguous_events ?? 0,
       model_records_truncated: modelSummary(session, models).records_truncated,
-      complete: !!manifest && (eventsBundle.collected ?? false) && !(eventsBundle.dropped_events || eventsBundle.ambiguous_events)
+      complete: !!manifest && (eventsBundle.collected ?? false) && !(eventsBundle.dropped_events || eventsBundle.ambiguous_events),
+      ...completenessOf(session, eventsBundle, events, manifest, {runs, models}),
+      complete_note: "complete = in-process events collected without loss; required_available = every category a Level-3 comparison needs (native verifier and Runner lines need offline ingestion)"
     },
+    runner_phases: runnerPhaseSummary(events, runs),
     tables: {model_invocations: models, authorization_decisions: auth, credential_operations: creds, tasks, runner_runs: runs}
   };
 }

@@ -984,8 +984,16 @@ async function renderExperiment(s) {
   stat(dl, "Verification", x.authorization.verification_ms.median == null ? "—"
     : x.authorization.verification_ms.median + " ms median (" + x.authorization.verification_ms.count + ")");
   stat(dl, "Acceptance", x.acceptance?.verdict ?? "not_assessed");
-  $("sv-exp-complete").textContent = x.completeness.complete ? "Measurements complete."
-    : "Measurements incomplete" + (x.completeness.timing_events ? "" : " (fine-grained timing was not enabled)") + ".";
+  // In-process completeness is not dataset completeness: name what is still
+  // missing (native verifier and Runner lines need offline ingestion).
+  const cats = x.completeness.categories ?? {};
+  const missing = Object.entries(cats).filter(([, c]) => ["missing", "not_collected", "pending"].includes(c.status))
+    .map(([k, c]) => k.replace(/_/gu, " ") + (c.status === "pending" ? " (finalizing)" : ""));
+  $("sv-exp-complete").textContent = !x.completeness.complete
+    ? "Measurements incomplete" + (x.completeness.timing_events ? "" : " (fine-grained timing was not enabled)") + "."
+    : missing.length ? "In-process measurements complete; not yet in this summary: " + missing.join(", ") +
+        ". Use the offline export with container logs for the full dataset."
+      : "Measurements complete (every required category available).";
   $("sv-exp-export").href = "/api/sessions/" + s.id + "/export";
 }
 $("sv-exp-verdict").addEventListener("change", async () => {

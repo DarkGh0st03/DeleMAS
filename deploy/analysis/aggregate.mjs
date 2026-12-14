@@ -41,7 +41,9 @@ export const METRICS = [
   ["logical_model_calls", "calls"], ["physical_attempts", "attempts"], ["retries", "retries"],
   ["input_tokens", "provider tokens"], ["output_tokens", "provider tokens"], ["estimated_cost_usd", "USD (estimate)"],
   ["approved_permissions", "permissions"], ["exercised_permissions", "permissions"], ["gateway_decisions", "decisions"],
-  ["gateway_denied", "decisions"], ["verification_ms_median", "ms (per-session median)"], ["opa_ms_median", "ms (per-session median)"],
+  ["gateway_denied", "decisions"], ["verification_ms_median", "ms (per-session median)"],
+  ["verification_individual_ms_median", "ms (per-session median)"], ["verification_batch_initial_ms_median", "ms (per-session median)"],
+  ["opa_ms_median", "ms (per-session median)"],
   ["tasks", "Tasks"], ["repair_tasks", "Tasks"], ["recovery_attempts", "Runner runs"], ["runner_runs", "Runner runs"],
   ["children_issued", "credentials"], ["presentations_created", "presentations"]
 ];

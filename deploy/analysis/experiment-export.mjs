@@ -41,6 +41,9 @@ const records = ids.map(id => {
   const final = read(join(root, id, "experiment-final.json"));
   if (final?.repository_change) session.repository_change = final.repository_change;
   const end = final?.ended_at ?? session.log?.at(-1)?.at ?? null;
+  if (final?.ended_at && session.experiment_manifest && !session.experiment_manifest.timestamps?.ended_at)
+    session.experiment_manifest = {...session.experiment_manifest,
+      timestamps: {...session.experiment_manifest.timestamps, ended_at: final.ended_at}};
   return {id, session, events: events ?? {events: [], collected: false}, window: {id, start: session.created_at, end}};
 }).filter(Boolean);
 
