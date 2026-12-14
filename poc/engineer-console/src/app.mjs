@@ -22,6 +22,7 @@ const STATIC = Object.freeze({
   "/": ["index.html", "text/html; charset=utf-8"],
   "/index.html": ["index.html", "text/html; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
+  "/review-tree.js": ["review-tree.js", "text/javascript; charset=utf-8"],
   "/style.css": ["style.css", "text/css; charset=utf-8"],
   // Bundled IBM Plex fonts (SIL OFL 1.1, see public/fonts/OFL-LICENSE.txt).
   ...Object.fromEntries(["ibm-plex-sans-400", "ibm-plex-sans-500", "ibm-plex-sans-600",
