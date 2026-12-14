@@ -24,6 +24,8 @@
  *           uid?, request_expires_at?, leaf_expires_at?,  (from the request already parsed)
  *           deserialize_ns, cap_verify_ns}   measurement: C deserialization; cap_verify() alone
  *   loadCapability(capJson) -> External<cap_t>         parsed, immutable capability handle
+ *   releaseCapability(handle) -> undefined              frees the handle now (idempotent);
+ *                                                       a released handle is rejected as invalid
  *   inspect(capOrReqJson, isRequest) -> {depth, expires_at[], sid, uid?, request_expires_at?}
  *   lastTimings() -> {operation, parse_ns, core_ns, serialize_ns}   measurement of the last call
  *   statusName(code) -> string
@@ -122,11 +124,27 @@ static void req_release(cap_verify_t *r) {
     memset(r, 0, sizeof *r);
 }
 
-/* Capability handle (loadCapability): owns one parsed cap_t. */
+/* Capability handle (loadCapability): owns one parsed cap_t until it is
+ * released explicitly (releaseCapability) or by the finalizer, whichever comes
+ * first. The native size is reported to V8 (napi_adjust_external_memory) so
+ * that the garbage collector accounts for it (defect D-1, 14/12/2026: without
+ * it, handles of ~60-200 KB each were freed only when unrelated JavaScript
+ * allocation triggered a collection). */
+typedef struct { cap_t *cap; } cap_handle_t;
+
+static void cap_handle_free(napi_env env, cap_handle_t *h) {
+    if (h && h->cap) {
+        cap_release(h->cap); free(h->cap); h->cap = NULL;
+        int64_t adjusted;
+        if (env) napi_adjust_external_memory(env, -(int64_t)sizeof(cap_t), &adjusted);
+    }
+}
+
 static void cap_finalize(napi_env env, void *data, void *hint) {
-    (void)env; (void)hint;
-    cap_t *c = (cap_t *)data;
-    if (c) { cap_release(c); free(c); }
+    (void)hint;
+    cap_handle_t *h = (cap_handle_t *)data;
+    cap_handle_free(env, h);
+    free(h);
 }
 
 /* Resolves a capability argument: a handle (borrowed, *owned = 0) or capability
@@ -140,7 +158,9 @@ static int cap_arg(napi_env env, napi_value v, cap_t *tmp, cap_t **out, int *own
         void *data = NULL;
         if (napi_check_object_type_tag(env, v, &CAP_TAG, &tagged) != napi_ok || !tagged) return -1;
         if (napi_get_value_external(env, v, &data) != napi_ok || !data) return -1;
-        *out = (cap_t *)data;
+        cap_handle_t *h = (cap_handle_t *)data;
+        if (!h->cap) return -1; /* released handle: fail closed */
+        *out = h->cap;
         return 0;
     }
     if (t != napi_string) return -1;
@@ -415,17 +435,36 @@ static napi_value js_load_capability(napi_env env, napi_callback_info cbinfo) {
     napi_valuetype t;
     if (napi_typeof(env, argv[0], &t) != napi_ok || t != napi_string) return throw_err(env, "capagent: invalid capability");
     cap_t *c = calloc(1, sizeof(cap_t));
-    if (!c) return throw_err(env, "capagent: out of memory");
+    cap_handle_t *h = calloc(1, sizeof(cap_handle_t));
+    if (!c || !h) { free(c); free(h); return throw_err(env, "capagent: out of memory"); }
     cap_t *parsed = NULL; int owned = 0;
-    if (cap_arg(env, argv[0], c, &parsed, &owned) != 0) { free(c); return throw_err(env, "capagent: invalid capability"); }
+    if (cap_arg(env, argv[0], c, &parsed, &owned) != 0) { free(c); free(h); return throw_err(env, "capagent: invalid capability"); }
+    h->cap = c;
     napi_value ext;
-    if (napi_create_external(env, c, cap_finalize, NULL, &ext) != napi_ok) {
-        cap_release(c); free(c);
+    if (napi_create_external(env, h, cap_finalize, NULL, &ext) != napi_ok) {
+        cap_release(c); free(c); free(h);
         return throw_err(env, "capagent: capability handle failed");
     }
+    int64_t adjusted;
+    napi_adjust_external_memory(env, (int64_t)sizeof(cap_t), &adjusted);
     if (napi_type_tag_object(env, ext, &CAP_TAG) != napi_ok) return throw_err(env, "capagent: capability handle failed");
     last_t.parse_ns = now_ns() - t0;
     return ext;
+}
+
+/* Frees a capability handle immediately (idempotent). Later use of the handle
+ * is rejected as an invalid capability; the finalizer frees only the holder. */
+static napi_value js_release_capability(napi_env env, napi_callback_info cbinfo) {
+    size_t argc = 1; napi_value argv[1];
+    napi_get_cb_info(env, cbinfo, &argc, argv, NULL, NULL);
+    napi_valuetype t; bool tagged = false; void *data = NULL;
+    if (argc != 1 || napi_typeof(env, argv[0], &t) != napi_ok || t != napi_external ||
+        napi_check_object_type_tag(env, argv[0], &CAP_TAG, &tagged) != napi_ok || !tagged ||
+        napi_get_value_external(env, argv[0], &data) != napi_ok || !data)
+        return throw_err(env, "capagent.releaseCapability(handle)");
+    cap_handle_free(env, (cap_handle_t *)data);
+    napi_value undef; napi_get_undefined(env, &undef);
+    return undef;
 }
 
 static napi_value js_last_timings(napi_env env, napi_callback_info cbinfo) {
@@ -511,6 +550,7 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("verify", js_verify);
     EXPORT("inspect", js_inspect);
     EXPORT("loadCapability", js_load_capability);
+    EXPORT("releaseCapability", js_release_capability);
     EXPORT("lastTimings", js_last_timings);
     EXPORT("statusName", js_status_name);
     napi_value v = make_string(env, CAPAGENT_COMMIT);

@@ -35,6 +35,14 @@ platform; see [`docs/CAPAGENT_INTEGRATION.md`](../../docs/CAPAGENT_INTEGRATION.m
   also returns the `uid` and expiries of the request it parsed;
   `lastTimings()` reports the native parse/core/serialize time of the last
   call (measurement only).
+- Handle memory (defect D-1, 14/12/2026): a handle owns a parsed `cap_t`
+  (tens to hundreds of KB). `releaseCapability(handle)` frees it at once
+  (idempotent; a released handle is then rejected as an invalid capability,
+  so it fails closed); otherwise the finalizer frees it after a garbage
+  collection. The native size is reported to V8
+  (`napi_adjust_external_memory`). Node-API finalizers are deferred to the
+  event loop, so code that loads many handles in a synchronous loop must
+  release them explicitly.
 
 Tests (they also document behaviours of the public artifact, for example
 that absent parameters are not checked):

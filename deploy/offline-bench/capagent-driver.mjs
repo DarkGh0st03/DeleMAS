@@ -169,6 +169,11 @@ async function adapterPoint(binding, point, granularity, out, samples) {
     leaf0.createPresentation({credential_id: c0cred.id, credential: d ? c0cred : undefined,
       disclosed_permissions: requested, audience: AUD, challenge: challenge + "-l0"});
     const accPresent = structuredClone(ins.acc);
+    // One event-loop turn outside the timed sections: the handles that the
+    // mechanism objects parsed in this repetition are freed by deferred
+    // Node-API finalizers, which never run while the loop only awaits settled
+    // promises (defect D-1).
+    await new Promise(resolve => setImmediate(resolve));
     if (rep < 0) continue;
     if (rep === 0) {
       writeFileSync(join(samples, `${point.id}.${conf}.evidence.json`), vp);
@@ -208,6 +213,11 @@ async function adapterPoint(binding, point, granularity, out, samples) {
 
 /* ----------------------------------------------- native chain (any d) */
 
+/** Frees a capability handle now when the binding supports it (defect D-1:
+ * otherwise the native memory waits for a garbage collection, and handles
+ * parsed later get fresh pages, which inflated loadCapability timings). */
+const release = (binding, h) => { if (typeof binding.releaseCapability === "function" && h && typeof h === "object") binding.releaseCapability(h); };
+
 const chainRestrictions = (group, parentGroup) => {
   if (!parentGroup) return [{key: KEY.op, mode: "lock", value: group.op},
     group.kind === "exact" ? {key: KEY.rid, mode: "whitelist", value: group.tokens.join(";")} : {key: KEY.res, mode: "prefix", value: group.prefix}];
@@ -236,6 +246,7 @@ function nativeChainPoint(binding, point, granularity, out) {
     let failed = null;
     for (let j = 0; j <= d && !failed; j++) {
       const flags = j < d ? ["derivable", "verifyable"] : ["verifyable"];
+      const parents = []; // parent handles parsed for this level (released after timing; defect D-1)
       try {
         t = nowUs();
         if (j === 0) {
@@ -244,8 +255,12 @@ function nativeChainPoint(binding, point, granularity, out) {
           kinds = groups.map(g => g.kind === "exact");
         } else {
           const plan = planChild(bundle, levels[j]);
-          const next = plan.map(({parentIndex, group}) => ({...group, exactChain: kinds[parentIndex] && group.kind === "exact",
-            cap: binding.derive(keys[j + 1], binding.loadCapability(bundle[parentIndex].cap), spec(chainRestrictions(group, bundle[parentIndex]), flags))}));
+          const next = plan.map(({parentIndex, group}) => {
+            const parent = binding.loadCapability(bundle[parentIndex].cap);
+            parents.push(parent);
+            return {...group, exactChain: kinds[parentIndex] && group.kind === "exact",
+              cap: binding.derive(keys[j + 1], parent, spec(chainRestrictions(group, bundle[parentIndex]), flags))};
+          });
           kinds = next.map(x => x.exactChain);
           bundle = next;
         }
@@ -253,8 +268,10 @@ function nativeChainPoint(binding, point, granularity, out) {
         levelBytes.push(bundle.reduce((s, x) => s + bytes(x.cap), 0));
         levelCaps.push(bundle.length);
       } catch (e) { failed = e?.message ?? String(e); }
+      finally { for (const h of parents) release(binding, h); }
     }
     if (failed) {
+      release(binding, h0);
       if (rep >= 0) out.row(point.id, conf, "L1", "native-chain", "point", "status", rep, null, "", "failed", failed);
       continue;
     }
@@ -289,6 +306,9 @@ function nativeChainPoint(binding, point, granularity, out) {
       if (v.status !== 0 || v.depth !== d + 2) st = "failed";
     }
     const verify = nowUs() - t;
+    // Handles of this repetition are freed outside the timed sections (defect D-1).
+    for (const h of leafHandles.values()) release(binding, h);
+    release(binding, h0);
     if (rep < 0) continue;
     out.row(point.id, conf, "L1", "native-chain", "generate_c0", "time", rep, gen, "us");
     levelUs.forEach((v, j) => {
