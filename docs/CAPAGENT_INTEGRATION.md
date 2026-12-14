@@ -58,7 +58,7 @@ The choice is a property of the **session**, not of the installation.
 | Root issuance and revocation | Engineer Rust core (`createTrustedEngineerCredentialPort`) | `createCapAgentEngineerPort`, derived from the provider's reference root C0 |
 | Child issuance | Orchestrator's Rust wallet (`issue_child`) | Orchestrator's CapAgent wallet (`issue_child`) |
 | Wallets | one Rust wallet process per role, socket `wallet-<role>.sock` | one CapAgent wallet process per role, socket `capagent-wallet-<role>.sock` |
-| Presentation | signed VP (`create_presentation`) | one CapAgent request per required permission (`create_presentation`) |
+| Presentation | signed VP (`create_presentation`) | one CapAgent request per required permission (`create_presentation`); with `DELEMAS_CAPAGENT_REQUESTS=grouped`, one request per group of exact permissions of one exact-only capability |
 | Gateway verifier | `DirectCoreRustVerifier` (mode `core-rust`) | `CapAgentVerifier` (mode `capagent`), built by the trusted owner |
 | Revocation / lifecycle | Bitstring Status List, per credential | provider withdraws the Root's C0; Children expire |
 | Diagnostics | `vc_verification_timing` | `capagent_verification_timing`, `DELEMAS_CAPAGENT_DEBUG` (status codes only) |
@@ -96,7 +96,9 @@ The choice is a property of the **session**, not of the installation.
 | `CapAgentProvider`, `createCapAgentEngineerPort`, `CapAgentWallet` | 3. Integration adapter | Provider-side root keys (paper §4), Engineer Root derivation, the same wallet wire as DeleMAS |
 | Credential envelope (`id`, `issuer`, `credentialSubject.per`, `capagent.capabilities`) | 3. Integration adapter | Lets journals and admissions stay unchanged; only the capabilities carry authority |
 | Credential ids and holder names locked in the capability (`rcid`, `rsub`, `ccid`, `csub`) | 3. Integration adapter | Identification with CapAgent's native `lock`; **not** holder authentication |
-| `CapAgentVerifier` | 3. Integration adapter around the original `cap_verify` | One `cap_verify` per required permission; depth equality; result mapped to the Gateway's verified attribution |
+| `CapAgentVerifier` | 3. Integration adapter around the original `cap_verify` | One `cap_verify` per presented request (per permission, or per grouped request in the `grouped` variant); depth equality; result mapped to the Gateway's verified attribution |
+| Parsed capability handles (`loadCapability`), uid/expiry returned by `verify()`, one request binding per presentation | 3. Integration adapter (binding efficiency, 15/12/2026) | The library receives the same `cap_t`; no second parse of C0 or of a request ([`EFFICIENCY_REVIEW.md`](EFFICIENCY_REVIEW.md) C1-C4) |
+| Request granularity `DELEMAS_CAPAGENT_REQUESTS` (`per-permission` reference, `grouped` variant) | 3. Integration adapter (sensitivity variant) | [`CAPAGENT_REQUEST_GRANULARITY.md`](CAPAGENT_REQUEST_GRANULARITY.md); recorded per session (`delegation_mechanism_variant`) |
 | Request-uid replay rejection | 3. Integration adapter | Same behaviour as the authors' MCP adapter; their REST adapter has none |
 | `revalidateAdmittedMultiple` (strict second check of write-sets) | 3. Integration adapter | Same presentation, same context, once, before the requests expire; does not consume uids again |
 | Exact disclosure of Planning reads | 3. Integration adapter (mechanism-dependent) | A CapAgent request carries the actual access; the DeleMAS directory-grant disclosure is unchanged |

@@ -25,6 +25,7 @@ and the cryptographic primitives are the same in every configuration.
 | `DELEMAS_MCP_LIFECYCLE` | `per-operation`, `session` | `per-operation` | performance | [`MCP_SESSION_LIFECYCLE.md`](MCP_SESSION_LIFECYCLE.md) |
 | `DELEMAS_A2A_POLL_INITIAL_MS`, `DELEMAS_A2A_POLL_MAX_MS` | 50 ≤ initial ≤ max ≤ 5000 | unset (500 / 3000) | performance | below |
 | `DELEMAS_BATCH_READS`, `DELEMAS_BATCH_WRITES` | `0`, `1` | `1` | performance (pre-existing) | [`BATCH_READ_DESIGN.md`](BATCH_READ_DESIGN.md), [`WRITE_SET_DESIGN.md`](WRITE_SET_DESIGN.md) |
+| `DELEMAS_CAPAGENT_REQUESTS` | `per-permission`, `grouped` | `per-permission` | CapAgent adapter sensitivity variant (comparison branch) | [`CAPAGENT_REQUEST_GRANULARITY.md`](CAPAGENT_REQUEST_GRANULARITY.md) |
 | `DELEMAS_AUTH_TIMING` | `0`, `1` | `0` | measurement | below |
 | `DELEMAS_EXPERIMENT_TIMING` | `0`, `1` | `0` | measurement | below |
 | `DELEMAS_SECRET_PROBE` | `0`, `1` | `0` | validation (scripted models only) | below |

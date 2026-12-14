@@ -361,6 +361,23 @@ stderr) and Runner (another container) lines are joined offline:
 Container logs are lost when a container is recreated: export before any
 `docker compose up --build` or `down`.
 
+### 7.2 Additions of 15/12/2026 (fairness corrections)
+
+- **Planning composite reads** (both mechanisms): the composite decision now
+  carries `verification_ms` (one verification for all its reads), `opa_ms`
+  and `provider_ms` (summed over its reads), the inclusive `total_ms` and
+  `vp_size_bytes`. `authorization_decisions.csv` fills `total_ms`,
+  `vp_size_bytes` and `disclosed_permissions` for these rows, and
+  `verification_groups.composite_planning_reads` / `opa_groups.composite_planning_reads`
+  are no longer all missing. Older exports keep `null`.
+- **Manifest**: `mechanism.variant` (`delemas`, `capagent-per-permission`,
+  `capagent-grouped`; `null` for sessions recorded before) and
+  `optimizations.capagent_requests`.
+- **CapAgent verifier samples** (`capagent_verification_timing`): `requests`
+  (native `cap_verify` calls) and `granularity`.
+- **Offline levels L0-L2**: see [`OFFLINE_EVALUATION.md`](OFFLINE_EVALUATION.md);
+  efficiency findings and open decisions: [`EFFICIENCY_REVIEW.md`](EFFICIENCY_REVIEW.md).
+
 ## 8. Model usage and cost
 
 Each physical attempt records role, provider, model, reasoning setting,
