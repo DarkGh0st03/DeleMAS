@@ -1,4 +1,5 @@
 import {SAMPLE_PROJECT_PROFILE} from "../../../packages/plan-contracts/test/fixtures/sample-project-profile.mjs";
+import {validateProjectProfile} from "../../../packages/plan-contracts/src/project-profile.mjs";
 import {projectProfileDigest} from "../../../packages/plan-contracts/src/project-profile.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -480,3 +481,76 @@ test("Docker subprocess allowlist ignores unknown keys, empty and control-charac
  });
 });
 
+
+// A JUnit phase: the profile command writes JUnit XML to $DELEMAS_TEST_REPORT.
+const JUNIT_PROFILE = validateProjectProfile({...JSON.parse(JSON.stringify(SAMPLE_PROJECT_PROFILE)),
+  phases: SAMPLE_PROJECT_PROFILE.phases.map(p => p.name === "playwright_e2e"
+    ? {name: p.name, command: "PLAYWRIGHT_JUNIT_OUTPUT_NAME=\"$DELEMAS_TEST_REPORT\" npm run test:e2e -- --reporter=line,junit",
+       failure_report: "junit"} : {...p}),
+  test_sources: {roots: ["tests/backend", "tests/frontend", "tests/e2e"], suffixes: [".test.ts", ".test.tsx", ".spec.ts"]}});
+const junitRequest = {...request, project_profile: JUNIT_PROFILE, project_profile_sha256: projectProfileDigest(JUNIT_PROFILE)};
+const E2E_REPORT = `<testsuites><testsuite name="access.spec.ts">
+<testcase name="admin sees the list" classname="access.spec.ts"><failure message="locator.click: Test timeout">
+<![CDATA[  access.spec.ts:7:1 › admin sees the list ──
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByText('Someone')
+      12 |   await page.getByText("Someone").click();
+        at /workspace/tests/e2e/access.spec.ts:12:39]]></failure></testcase>
+<testcase name="passes" classname="access.spec.ts"/></testsuite></testsuites>`;
+function junitWorker(opts:{exit:number;report?:{exit_code:number;stdout:string};timedOut?:boolean},calls:string[][]){
+  let fetched=0;
+  return new IsolatedDockerRunnerExecutor(config,{
+    fetch_fn:async()=>++fetched===1
+      ?new Response(JSON.stringify({commit:{id:request.commit_sha}}),{status:200})
+      :new Response(Buffer.from("test-archive"),{status:200}),
+    command_runner:async(_command,args)=>{
+      calls.push(args);
+      if(args[0]==="exec"&&args.includes("bash")&&String(args.at(-1)).includes("npm run test:e2e"))
+        return {exit_code:opts.exit,timed_out:opts.timedOut===true,stdout:"1 failed",stderr:"PRIVATE_STDERR"};
+      if(args[0]==="exec"&&args[2]==="head")
+        return {exit_code:opts.report?.exit_code??1,timed_out:false,stdout:opts.report?.stdout??"",stderr:""};
+      if(args[0]==="exec"&&args[2]==="find")
+        return {exit_code:0,timed_out:false,stdout:"./tests/e2e/access.spec.ts\n./tests/backend/a.test.ts\n",stderr:""};
+      return {exit_code:0,timed_out:false,stdout:"",stderr:""};
+    }
+  });
+}
+
+test("JUnit phase failure: failed tests with messages from the Runner-owned report path",async()=>{
+  const calls:string[][]=[];
+  const result=await junitWorker({exit:1,report:{exit_code:0,stdout:E2E_REPORT}},calls).run(junitRequest);
+  assert.equal(result.status,"fail");
+  assert.equal(result.tested_commit_sha,request.commit_sha);
+  const exec=calls.find(a=>a[0]==="exec"&&String(a.at(-1)).includes("npm run test:e2e"))!;
+  assert.deepEqual(exec.slice(1,3),["-e","DELEMAS_TEST_REPORT=/tmp/runner-playwright_e2e-junit.xml"]);
+  assert.deepEqual(calls.find(a=>a[2]==="head")?.slice(3),["-c",String(4*1024*1024+1),"/tmp/runner-playwright_e2e-junit.xml"]);
+  assert.deepEqual(calls.find(a=>a[2]==="find")?.slice(3),["./tests/backend","./tests/frontend","./tests/e2e","-type","f"]);
+  assert.deepEqual(result.failing_test_files,["tests/e2e/access.spec.ts"]);
+  assert.deepEqual(result.test_failures,[{file:"tests/e2e/access.spec.ts",test:"admin sees the list",
+    message:"Location: tests/e2e/access.spec.ts:12:39\nError: locator.click: Test timeout of 30000ms exceeded.\n    Call log:\n      - waiting for getByText('Someone')"}]);
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE_STDERR/u);
+  // Vitest phases keep their own reporter flags; no report variable for them.
+  assert.ok(calls.filter(a=>String(a.at(-1)).includes("vitest run")).every(a=>!a.includes("-e")));
+});
+
+test("JUnit phase: a missing, malformed or timed-out report keeps the FAIL with no messages",async()=>{
+  for(const opts of [{exit:1},{exit:1,report:{exit_code:0,stdout:"<html>not junit"}},
+    {exit:124,timedOut:true,report:{exit_code:0,stdout:E2E_REPORT}}]){
+    const calls:string[][]=[];
+    const result=await junitWorker(opts,calls).run(junitRequest);
+    assert.equal(result.status,"fail");
+    assert.equal(result.phases.find(p=>p.phase==="playwright_e2e")?.status,"fail");
+    assert.equal(result.failing_test_files,undefined);
+    assert.equal(result.test_failures,undefined);
+    if(opts.timedOut)assert.equal(calls.some(a=>a[2]==="head"),false,"no report read after a timeout");
+  }
+});
+
+test("JUnit phase PASS: the report is never read and cannot change the outcome",async()=>{
+  const calls:string[][]=[];
+  const result=await junitWorker({exit:0,report:{exit_code:0,stdout:E2E_REPORT}},calls).run(junitRequest);
+  assert.equal(result.status,"pass");
+  assert.equal(calls.some(a=>a[2]==="head"||a[2]==="find"),false);
+  assert.equal(result.test_failures,undefined);
+});

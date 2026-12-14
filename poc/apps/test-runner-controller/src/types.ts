@@ -6,7 +6,7 @@ export interface RunnerProjectProfile {
   readonly version: 1;
   readonly image: string;
   readonly phases: readonly {readonly name: string; readonly command: string;
-    readonly failure_report?: "vitest"}[];
+    readonly failure_report?: "vitest" | "junit"}[];
   /** Version 1: folders + file suffixes. Version 2: folders + structured
    * naming conventions (closed vocabulary). Validated by plan-contracts. */
   readonly test_sources:

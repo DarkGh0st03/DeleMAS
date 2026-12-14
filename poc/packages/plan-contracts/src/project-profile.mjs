@@ -24,7 +24,10 @@ export function isRunnerPhaseName(value) {
 }
 /** Reserved: the Runner's own bookkeeping. */
 const RESERVED_PHASES = new Set(["project_tests"]);
-const FAILURE_REPORTS = new Set(["vitest"]);
+/** Machine-readable failure report a phase produces: "vitest" (the Runner
+ * adds Vitest's JSON reporter) or "junit" (the phase command writes JUnit XML
+ * to the Runner-owned path in $DELEMAS_TEST_REPORT). Diagnostics only. */
+const FAILURE_REPORTS = new Set(["vitest", "junit"]);
 
 const fail = reason => { throw Error("Invalid project profile: " + reason); };
 const plain = (value, keys) => value && typeof value === "object" && !Array.isArray(value) &&
@@ -51,7 +54,7 @@ export function validateProjectProfile(raw) {
         /[\x00]/u.test(p.command))
       fail(`phase ${p.name} needs a shell command (at most 4000 characters)`);
     if (p.failure_report !== undefined && !FAILURE_REPORTS.has(p.failure_report))
-      fail(`phase ${p.name}: failure_report may only be "vitest"`);
+      fail(`phase ${p.name}: failure_report may only be "vitest" or "junit"`);
     return Object.freeze({name: p.name, command: p.command,
       ...(p.failure_report ? {failure_report: p.failure_report} : {})});
   });

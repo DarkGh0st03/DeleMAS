@@ -3,6 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BaseLlm} from '@google/adk';
+import {readFileSync} from 'node:fs';
+import {extractJunitFailures} from '../../../apps/test-runner-controller/src/junit-failure-report.ts';
 import {runTrustedAuthorityOnlyAdaptiveWorkLoop as runLoop} from '../src/trusted-authority-only-adaptive-work-loop.mjs';
 import {SAMPLE_TEST_SOURCES} from '../../plan-contracts/test/fixtures/test-sources.mjs';
 /** Test default: the sample repository test-source profile. */
@@ -1236,4 +1238,27 @@ test('several verified "no change needed" outcomes in one session; the Orchestra
  assert.match(lastContext,/independently_verified_specialist_no_changes/u);
  assert.match(lastContext,/task-0/u);assert.match(lastContext,/task-1/u);
  assert.match(lastContext,/You supervise these claims/u);
+});
+
+test('Orchestrator receives JUnit-derived failed tests (file, name, location, message) unchanged',async()=>{
+ // The real Vitest JUnit fixture of the Runner, moved under a profile test folder.
+ const xml=readFileSync(new URL('../../../apps/test-runner-controller/test/fixtures/junit/vitest.xml',import.meta.url),'utf8')
+  .replaceAll('tests/unit/','tests/frontend/');
+ const path='tests/frontend/math.test.ts';
+ const junit=extractJunitFailures(xml,[path]);
+ assert.deepEqual(junit.files,[path]);
+ const f=verifiedFailureFixture({failingTestFiles:junit.files,testFailures:junit.failures});
+ const read=f.hooks.readContext;
+ f.hooks.readContext=async()=>{
+  const ctx=await read();
+  ctx.rootPermissions.push({resource:grant('test').resource+'/files/'+path,operation:'read_file'});
+  return ctx;
+ };
+ const model=new Decisions([candidate('test',0),{action:'blocked',reason:'Stop after diagnosis'}]);
+ assert.equal((await runTrustedAuthorityOnlyAdaptiveWorkLoop({model,hooks:f.hooks})).status,'owner_adaptive_work_blocked');
+ const context=JSON.stringify(model.requests[1].contents);
+ assert.match(context,/failed_tests/u);
+ assert.match(context,/math > adds/u);
+ assert.match(context,/Location: tests\/frontend\/math\.test\.ts:3:36/u);
+ assert.match(context,/expected 2 to be 3/u);
 });
