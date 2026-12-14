@@ -503,7 +503,8 @@ test('read-only investigation before any failure informs the next model turn',as
  assert.ok(next.includes(excerpt),'model sees private independently attested read DATA');
  assert.ok(!JSON.stringify(model.requests[2]).includes(excerpt),
   'new HEAD invalidates prior source observation');
- assert.ok(!JSON.stringify(model.requests).includes('independently_verified_test_failures'),
+ // Context DATA only: the system instruction names the field to explain it.
+ assert.ok(!JSON.stringify(model.requests.map(r=>r.contents)).includes('independently_verified_test_failures'),
   'no failure can be fabricated to authorize an investigation');
 });
 test('pre-failure read outside signed Engineer root is denied',async()=>{
@@ -695,7 +696,8 @@ test('adaptive Test FAIL twice, two different corrections, final Test PASS',asyn
  assert.ok(second.includes('c'.repeat(64)));
  assert.ok(fourth.includes('d'.repeat(64)));
  assert.ok(fourth.includes('c'.repeat(64)),'prior failure remains visible in bounded history');
- assert.ok(fourth.includes('independently_verified_test_failures'));
+ // Context DATA only: the system instruction names the field to explain it.
+ assert.ok(JSON.stringify(model.requests[3].contents).includes('independently_verified_test_failures'));
  assert.equal(JSON.stringify(model.requests).includes('A2A Test FAILED'),false);
 });
 test('owner permits three verified FAILs, distinct repairs and latest-head retest',async()=>{
