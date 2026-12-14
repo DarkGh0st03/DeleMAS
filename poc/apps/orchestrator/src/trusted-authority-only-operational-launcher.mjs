@@ -167,10 +167,20 @@ export async function runTrustedAuthorityOnlyOperationalWorkflow(input){
   deny("protected original A2A startup was not attested");
  const adaptive=await owner.runAdaptiveWorkLoop(input.adaptive);
  if(adaptive.status!=="owner_adaptive_work_ready_for_pr"){
-  if(pr!==undefined)deny("PR forbidden without latest independently completed Test");
+  if(pr!==undefined){
+   // Still a hard stop (no PR authority), but the console must be able to tell
+   // an Orchestrator blockage from a failed test run: keep the loop outcome.
+   const error=Error("Original operational launcher denied: PR forbidden without latest "+
+    "independently completed Test (adaptive work ended as "+String(adaptive.status)+")");
+   error.adaptive=Object.freeze({status:String(adaptive.status),
+    executed_tasks:Number.isSafeInteger(adaptive.executed_tasks)?adaptive.executed_tasks:null,
+    reason:typeof adaptive.reason==="string"?adaptive.reason.slice(0,1000):null});
+   throw error;
+  }
   return Object.freeze({
    status:"owner_operational_work_finished_without_pr",
    adaptive_status:adaptive.status,executed_tasks:adaptive.executed_tasks,
+   ...(typeof adaptive.reason==="string"?{adaptive_reason:adaptive.reason.slice(0,1000)}:{}),
    ...(branchProof?{branch:branchProof}:{}),pr_created:false
   });
  }

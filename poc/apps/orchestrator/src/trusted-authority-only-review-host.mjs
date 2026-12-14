@@ -759,6 +759,24 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
         adaptiveSourceObservations.delete(taskId);
       }
       const sourceObservations=[...adaptiveSourceObservations.values()];
+      // Positive Test evidence for the model, derived by the owner: the
+      // latest run_tests Task counts only when the Gateway completed it, which
+      // happens only after an authenticated Runner PASS; its tested commit
+      // comes from the durable Runner intent journal. Model input only: PR
+      // readiness is still re-verified by confirmReady/inspectVerifiedPullRequestHead.
+      let verifiedTestPass;
+      const latestTest=[...stagedTaskIds.entries()]
+       .filter(([,p])=>p.agent_id==='test'&&p.operation==='run_tests').at(-1);
+      if(latestTest&&gatewayAttestedTaskIds.get(latestTest[1].task_id)?.agent_id==='test'){
+       if(!nativeEffectBinding?.runner)deny('verified Test PASS requires the installed Runner journal');
+       const {intent}=await nativeEffectBinding.runner.getCompletedIntentForOwnerTask(latestTest[0]);
+       if(intent.task_id!==latestTest[1].task_id||intent.runtime_task_id!==latestTest[0]||
+          intent.branch!==branch||!/^[a-f0-9]{40}$/u.test(intent.expected_head_sha??''))
+        deny('verified Test PASS differs from the original Runner intent');
+       verifiedTestPass={task_id:latestTest[1].task_id,tested_commit_sha:intent.expected_head_sha,
+        tests_current_head:intent.expected_head_sha===head.commit_sha,
+        ...(adaptiveVerifiedFailures.length?{later_than_recorded_failures:true}:{})};
+      }
       return {
        requirement,branch,rootPermissions:live.root_permissions,
        maxVerifiedFailures:adaptiveMaxVerifiedFailures,
@@ -772,6 +790,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
           operation:p.operation,instruction:adaptiveInstructions.get(p.task_id)??('Verified '+p.operation)})),
         ...(sourceObservations.length?{source_observations:sourceObservations}:{})},
        ...(adaptiveSpecialistNoChanges.length?{specialistNoChanges:[...adaptiveSpecialistNoChanges]}:{}),
+       ...(verifiedTestPass?{verifiedTestPass}:{}),
        ...(adaptiveVerifiedFailures.length?{verifiedFailure:{
         failed_phase:adaptiveVerifiedFailures.at(-1).failed_phase,
         source_evidence_sha256:adaptiveVerifiedFailures.at(-1).source_evidence_sha256,

@@ -599,6 +599,14 @@ export class ScriptedDecisionModel extends Scripted {
         instruction: `Correggi ${target.path} dopo il FAIL dei test (riparazione ${this.#repairs})`}}));
       return;
     }
+    // Like a cautious real model: readiness only on the explicit owner-derived
+    // PASS of the current HEAD (the context FIELD), never on a completed Task alone.
+    const passOnHead = /independently_verified_test_pass\\?"\s*:\s*\{[^}]*tests_current_head\\?"\s*:\s*true/u.test(context);
+    if (this.#retest && completed.has(this.#retest) && !passOnHead) {
+      yield say(JSON.stringify({action: "blocked",
+        reason: "Test completato ma nessun PASS verificato sull'HEAD corrente nel contesto"}));
+      return;
+    }
     if (this.#retest && completed.has(this.#retest)) {
       yield say(JSON.stringify({action: "ready_for_pr",
         reason: "Test PASS verificato dal Runner dopo la correzione"}));
@@ -614,6 +622,9 @@ export class ScriptedDecisionModel extends Scripted {
     else if (!completed.has("t99-test"))
       yield say(JSON.stringify({action: "blocked",
         reason: "Il Runner non ha restituito un esito di test verificabile: nessuna Draft PR"}));
+    else if (!passOnHead)
+      yield say(JSON.stringify({action: "blocked",
+        reason: "Test completato ma nessun PASS verificato sull'HEAD corrente nel contesto"}));
     else
       yield say(JSON.stringify({action: "ready_for_pr",
         reason: "Test PASS verificato dal Runner sul commit finale del branch"}));

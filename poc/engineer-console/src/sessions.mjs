@@ -117,8 +117,28 @@ export async function freePorts(count) {
 }
 
 /** Plain-language reason for the canonical fail-closed stops. */
+/** Orchestrator text shown as data: one line, no control characters, bounded. */
+const quoteModelText = text => String(text).replace(/[\u0000-\u001f\u007f-\u009f]/gu, " ")
+  .replace(/\s+/gu, " ").trim().slice(0, 400);
 export function friendlyExecutionError(error) {
   const text = String(error?.message ?? error);
+  const adaptive = error?.adaptive;
+  if (adaptive?.status === "owner_adaptive_work_blocked")
+    return "the Orchestrator declared the work blocked before the pull request, so no Draft PR was " +
+      "created and the Root has been revoked" +
+      (adaptive.reason ? ". Orchestrator reason (model text): \"" + quoteModelText(adaptive.reason) + "\"" : "");
+  if (adaptive?.status)
+    return "the adaptive work ended without verified pull-request readiness (" + quoteModelText(adaptive.status) +
+      "), so no Draft PR was created and the Root has been revoked";
+  if (/adaptive work loop: independent current Test proof/u.test(text))
+    return "the Orchestrator asked for the pull request, but the owner's independent check of the latest " +
+      "Test on the current HEAD rejected it, so no Draft PR was created and the Root has been revoked";
+  if (/Root retirement unconfirmed/u.test(text))
+    return "the execution stopped and the revocation of the operational Root could not be confirmed. " +
+      "Treat the Root as possibly still valid until its expiry and check the logs (docker compose logs app)";
+  if (/adaptive work loop: bounded decision budget exhausted/u.test(text))
+    return "the Orchestrator's decision budget was exhausted before verified pull-request readiness. " +
+      "No Draft PR was created and the Root has been revoked";
   const budget = /after the repair budget of (\d+) verified Test failures was used/u.exec(text);
   if (budget)
     return `the tests still fail after ${budget[1]} repair attempts, the session limit. ` +
@@ -203,7 +223,14 @@ export function executionFailureMessage({error, log = [], providerFailure}) {
   const latest = [...log].reverse()
     .find(l => /^(Gateway: |The Runner did not|Runner result)/u.test(l.text))?.text;
   const cause = latest && !/^Runner result: PASS\b/u.test(latest) ? latest : undefined;
-  return "Execution stopped: " + friendlyExecutionError(error) + (cause ? " — Cause: " + cause : "");
+  // An Orchestrator blockage names the last Runner outcome: after a PASS it is
+  // not a test failure; after a FAIL the failed run is the context.
+  const lastRunner = [...log].reverse().find(l => /^Runner result: /u.test(l.text))?.text;
+  const runnerNote = !error?.adaptive ? ""
+    : /^Runner result: PASS\b/u.test(lastRunner ?? "")
+      ? " — The last Runner result was PASS on the tested commit: this is the Orchestrator's decision, not a test failure"
+      : lastRunner ? "" : " — No test run had taken place";
+  return "Execution stopped: " + friendlyExecutionError(error) + (cause ? " — Cause: " + cause : "") + runnerNote;
 }
 
 /** Only non-secret status fields of the canonical workflow result. */
@@ -225,8 +252,10 @@ export function failedTestLines(result) {
 function summarizeResult(result) {
   const a = result?.adaptive ?? {};
   return {status: result?.status ?? null, pr_created: !!result?.pr_created,
-    executed_tasks: a.executed_tasks ?? null, adaptive_status: a.status ?? result?.adaptive_status ?? null,
-    reason: typeof a.reason === "string" ? a.reason.slice(0, 300) : null};
+    executed_tasks: a.executed_tasks ?? result?.executed_tasks ?? null,
+    adaptive_status: a.status ?? result?.adaptive_status ?? null,
+    reason: typeof a.reason === "string" ? a.reason.slice(0, 300)
+      : typeof result?.adaptive_reason === "string" ? result.adaptive_reason.slice(0, 300) : null};
 }
 
 function writeJson(path, value, mode = 0o600) {
@@ -714,7 +743,9 @@ export class EngineerSessions {
     session.phase = "completed";
     this.#log(session, result?.pr_created
       ? "Completed: Draft PR created. The merge remains a human decision."
-      : "Completed without a Draft PR: " + (session.result.reason ?? session.result.status));
+      : "Completed without a Draft PR: " + (session.result.reason
+        ? "the Orchestrator ended the work. Orchestrator reason (model text): \"" + quoteModelText(session.result.reason) + "\""
+        : session.result.status));
     // Retire the operational Root now: nothing else may run under it.
     this.#mark(session, "revocation_started");
     await this.#shutdown(session.id);
