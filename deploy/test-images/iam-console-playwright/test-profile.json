@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "image": "localhost/delemas-iam-console-runner:pw1.63.0-node22.15.0",
+  "phases": [
+    {
+      "name": "dependency_install",
+      "command": "npm ci && node -e \"const p=require('playwright-core').chromium.executablePath();require('fs').accessSync(p);console.log('Chromium: '+p)\""
+    },
+    {
+      "name": "typecheck",
+      "command": "npm run typecheck"
+    },
+    {
+      "name": "backend_tests",
+      "command": "npx vitest run tests/backend",
+      "failure_report": "vitest"
+    },
+    {
+      "name": "frontend_tests",
+      "command": "npx vitest run tests/frontend",
+      "failure_report": "vitest"
+    },
+    {
+      "name": "build",
+      "command": "npm run build"
+    },
+    {
+      "name": "playwright_e2e",
+      "command": "set -euo pipefail; npm run start -w @iam/backend >/tmp/runner-backend.log 2>&1 & backend_pid=$!; npm run dev -w @iam/frontend -- --host 127.0.0.1 >/tmp/runner-frontend.log 2>&1 & frontend_pid=$!; cleanup() { kill \"$backend_pid\" \"$frontend_pid\" 2>/dev/null || true; }; trap cleanup EXIT; wait_port() { for _ in $(seq 1 60); do (echo > /dev/tcp/127.0.0.1/\"$1\") >/dev/null 2>&1 && return 0; sleep 0.5; done; echo \"Timed out waiting for port $1\" >&2; return 1; }; wait_port 3000; wait_port 5173; PLAYWRIGHT_JUNIT_OUTPUT_NAME=\"$DELEMAS_TEST_REPORT\" npm run test:e2e -- --workers=1 --reporter=line,junit",
+      "failure_report": "junit"
+    }
+  ],
+  "test_sources": {
+    "roots": [
+      "tests/backend",
+      "tests/frontend",
+      "tests/e2e"
+    ],
+    "suffixes": [
+      ".test.ts",
+      ".test.tsx",
+      ".spec.ts"
+    ]
+  }
+}
