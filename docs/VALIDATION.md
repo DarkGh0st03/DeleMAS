@@ -697,3 +697,32 @@ Solidity) on `4166193`, `07ab449` and `11874d0`; this record is the final
 documentation commit of the integration. The experimental branch
 `experiment/capagent-comparison` receives the same implementation
 (`docs/reproducibility/ancestor-evidence-dedup/PROPAGATION_PLAN.md`).
+
+## 14. Fairness corrections and offline campaign (15/12/2026)
+
+Branch `experiment/capagent-comparison`, from `6c87c51`; see
+[`EFFICIENCY_REVIEW.md`](EFFICIENCY_REVIEW.md),
+[`CAPAGENT_REQUEST_GRANULARITY.md`](CAPAGENT_REQUEST_GRANULARITY.md) and
+[`OFFLINE_EVALUATION.md`](OFFLINE_EVALUATION.md).
+
+- **Suites** (CapAgent binding rebuilt from `b335d83`): Rust 161, Gateway
+  320 (+3 skipped), console 170, orchestrator runtime 468, agent runtime 260,
+  mcp-shared 43, Runner 63, plan contracts 53, Orchestrator 81, OPA 52/52,
+  binding 8; new `capagent-request-granularity.test.ts` (8).
+- **Scripted E2E** (no model provider; `DELEMAS_SCRIPTED_PLANNER_READS=composite`,
+  timing on): DeleMAS, CapAgent `per-permission` and CapAgent `grouped`
+  sessions of the account-suspension requirement each completed with a
+  Draft PR, 28 Gateway decisions and 0 denials; the decision sequences
+  (agent, tool, resource, decision, reason) are identical apart from the
+  session branch name. The composite Planning read now carries
+  `verification_ms` (DeleMAS 922 ms, CapAgent 2.5 / 2.3 ms for 12 reads),
+  `opa_ms`, `total_ms` and `vp_size_bytes`; the manifests record
+  `mechanism.variant`. The grouped session's Planning composite used 12
+  requests (directory grants of the preliminary Root: not groupable, as
+  specified).
+- **Offline smoke** (3 repetitions, labelled smoke): E1-E9 and E11, 36,783
+  observations, 0 failed, unsupported combinations listed; E10 on a fresh
+  local Anvil with both DID resolvers. Figures F01-F12 and F14 generated
+  from the data (F13 from the E10 breakdown).
+- **Batch witness probe**: accepts every valid set and rejects a wrong
+  element and a wrong witness for k = 1..130.
