@@ -830,3 +830,38 @@ the batch is selected only explicitly.
   2663 byte groups; four sessions completed with the same 28 decisions and a
   pull request; a revocation in batch mode stopped the session at the next
   verification.
+
+## 18. Defect D-1: memory of CapAgent capability handles (14/12/2026)
+
+Found when the first run of the definitive offline Campaign A was killed by
+the kernel for lack of memory (runner at 13.9 GB resident on a 16 GB VM).
+Cause, in the project's Node-API binding (`services/capagent-node`), not in
+the original CapAgent library: every `loadCapability` handle owns a parsed
+`cap_t` (about 60-200 KB) that was freed only by its finalizer; Node-API
+finalizers are deferred to the event loop and the binding did not report the
+native size to V8, so in the benchmark loops memory grew until the process was
+killed. It also biased measurements against CapAgent: a handle parsed into
+fresh memory took a median 61 us instead of 21 us when released memory is
+reused.
+
+Fix (approved by the student before any change): the binding adds
+`releaseCapability(handle)` (immediate and idempotent; a released handle is
+rejected as an invalid capability) and reports the native size to V8; the
+offline driver releases the handles of the native chain after each
+repetition, outside the timed sections, and gives the event loop one turn
+after each adapter repetition (also outside the timed sections) so that the
+handles of the mechanism objects can be finalized. The mechanism code and the
+original library are unchanged; production code caches one handle per Root.
+
+Validation: binding tests 9/9 (new test: release, idempotence, released
+handle rejected by `verify`, `request` and `derive`, JSON form unaffected,
+keys and JSON refused); 20 000 handles with explicit release keep resident
+memory flat (40 -> 50 MB) at a median 20.6 us per `loadCapability`; the full
+CapAgent schedule of the campaign (100 repetitions, 10 warm-up, 4 rounds, all
+campaigns) peaks at 2.4 GB instead of exceeding 16 GB. `native-core`
+timings are unchanged; adapter and Gateway-verifier timings decrease where
+fresh-memory parsing dominated (e.g. E9 n = 8 grouped, Gateway verifier
+208 -> 139 us). Adapter-path handles are still released by the garbage
+collector, as in the deployed integration, so their parse time includes the
+allocation behaviour of the integration. All smoke and validation data
+collected before this record carry the bias and are superseded for timing.

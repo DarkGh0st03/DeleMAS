@@ -140,3 +140,21 @@ test("artifact semantics used by the grouped-request variant", {skip}, () => {
   const sentinel = "op=read_file;rid=AAAA;res=-;chal=g3";
   assert.equal(cap.verify(c0, cap.request(null, dir, sentinel), sentinel, true).status, 103);
 });
+
+test("capability handles: explicit release frees them and a released handle fails closed (defect D-1)", {skip}, () => {
+  const {c0, c2, orchestrator} = chain();
+  const p = "op=read_file;rid=BBBB;res=x;chal=r1";
+  const h0 = cap.loadCapability(c0), h2 = cap.loadCapability(c2);
+  const r = cap.request(null, h2, p);
+  assert.equal(cap.verify(h0, r, p, true).status, 0);
+  cap.releaseCapability(h0);
+  cap.releaseCapability(h0); // idempotent
+  assert.throws(() => cap.verify(h0, r, p, true), /invalid root capability/u);
+  cap.releaseCapability(h2);
+  assert.throws(() => cap.request(null, h2, p), /invalid/u);
+  assert.throws(() => cap.derive(orchestrator, h2, spec([])), /invalid parent capability/u);
+  assert.throws(() => cap.releaseCapability(c0), /releaseCapability/u); // JSON is not a handle
+  assert.throws(() => cap.releaseCapability(orchestrator), /releaseCapability/u); // keys carry another tag
+  // The JSON form is unaffected and still verifies.
+  assert.equal(cap.verify(c0, cap.request(null, c2, p), p, true).status, 0);
+});
