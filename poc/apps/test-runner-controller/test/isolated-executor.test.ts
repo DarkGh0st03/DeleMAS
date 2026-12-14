@@ -554,3 +554,14 @@ test("JUnit phase PASS: the report is never read and cannot change the outcome",
   assert.equal(calls.some(a=>a[2]==="head"||a[2]==="find"),false);
   assert.equal(result.test_failures,undefined);
 });
+
+test("JUnit phase with a version-2 test-source profile resolves files with its conventions",async()=>{
+  const v2=validateProjectProfile({...JSON.parse(JSON.stringify(JUNIT_PROFILE)),
+    test_sources:{version:2,roots:["tests/e2e"],conventions:[{suffix:".spec",extension:".ts"}]}});
+  const calls:string[][]=[];
+  const result=await junitWorker({exit:1,report:{exit_code:0,stdout:E2E_REPORT}},calls)
+    .run({...junitRequest,project_profile:v2,project_profile_sha256:projectProfileDigest(v2)});
+  assert.deepEqual(calls.find(a=>a[2]==="find")?.slice(3),["./tests/e2e","-type","f"]);
+  assert.deepEqual(result.failing_test_files,["tests/e2e/access.spec.ts"]);
+  assert.equal(result.test_failures?.[0]?.test,"admin sees the list");
+});
