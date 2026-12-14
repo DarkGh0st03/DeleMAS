@@ -27,8 +27,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 # so that identity never depends on colour alone.
 STYLE = {
     "delemas": dict(color="#0072B2", marker="o", linestyle="-", label="DeleMAS"),
-    "capagent-per-permission": dict(color="#D55E00", marker="s", linestyle="--", label="CapAgent, one request per permission"),
-    "capagent-grouped": dict(color="#009E73", marker="^", linestyle=":", label="CapAgent, grouped requests (sensitivity)"),
+    "capagent-per-permission": dict(color="#D55E00", marker="s", linestyle="--", label="CapAgent, one request per permission (sensitivity)"),
+    "capagent-grouped": dict(color="#009E73", marker="^", linestyle=":", label="CapAgent, grouped requests (primary reference)"),
 }
 LAYER_DASH = {"native": "-", "native-core": (0, (1, 1)), "binding": "--", "adapter": "-.", "gateway-verifier": (0, (5, 1)),
               "native-chain": "--", "legacy-binding": (0, (3, 1, 1, 1))}

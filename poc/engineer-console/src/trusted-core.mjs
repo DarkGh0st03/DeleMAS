@@ -256,7 +256,7 @@ async function startCapAgentMechanism({local, config}) {
     const {CapAgentProvider, createCapAgentEngineerPort, loadCapAgentBinding, NATIVE_ADDON} =
       await import("../../packages/capagent-mechanism/src/mechanism.mjs");
     const {parseRequestGranularity} = await import("../../packages/capagent-mechanism/src/encoding.mjs");
-    // Trusted owner configuration (adapter sensitivity variant); an unknown value
+    // Trusted owner configuration (adapter request granularity); an unknown value
     // disables the CapAgent option instead of falling back to another variant.
     const requestGranularity = parseRequestGranularity(process.env.DELEMAS_CAPAGENT_REQUESTS);
     if (!existsSync(NATIVE_ADDON)) {

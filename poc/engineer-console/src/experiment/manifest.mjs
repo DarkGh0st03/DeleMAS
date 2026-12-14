@@ -143,7 +143,7 @@ export function effectiveSwitches(e = process.env) {
       evm_receipt_poll_ms: env("DELEMAS_EVM_RECEIPT_POLL_MS", e),
       a2a_poll_initial_ms: env("DELEMAS_A2A_POLL_INITIAL_MS", e),
       a2a_poll_max_ms: env("DELEMAS_A2A_POLL_MAX_MS", e),
-      // CapAgent adapter sensitivity variant (installation-wide trusted setting;
+      // CapAgent adapter request granularity (installation-wide trusted setting;
       // the session's own value is mechanism.variant).
       capagent_requests: env("DELEMAS_CAPAGENT_REQUESTS", e) ?? "per-permission"
     },

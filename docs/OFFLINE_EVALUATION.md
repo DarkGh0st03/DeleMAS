@@ -41,8 +41,8 @@ components), never DeleMAS `native` with CapAgent `gateway-verifier`.
 | Configuration | Meaning |
 |---|---|
 | `delemas` | one holder-signed VP per presentation |
-| `capagent-per-permission` | **reference** CapAgent integration: one request per permission |
-| `capagent-grouped` | **adapter sensitivity variant**: one request per group of exact permissions of one exact-only capability chain ([`CAPAGENT_REQUEST_GRANULARITY.md`](CAPAGENT_REQUEST_GRANULARITY.md)) |
+| `capagent-per-permission` | CapAgent integration with one request per permission (the original adapter behaviour and the Compose default); **sensitivity configuration** of the campaign |
+| `capagent-grouped` | **primary CapAgent reference** of the campaign (proposed 14/12/2026, `deploy/experiment/reference.env`): one request per group of exact permissions of one exact-only capability chain ([`CAPAGENT_REQUEST_GRANULARITY.md`](CAPAGENT_REQUEST_GRANULARITY.md)) |
 
 Unsupported combinations are recorded (`unsupported.csv`, status
 `unsupported`) and never replaced by another configuration: the CapAgent
