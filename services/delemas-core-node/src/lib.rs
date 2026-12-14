@@ -5,6 +5,17 @@
 //! N-API's AsyncTask runs the synchronous Rust/EVM/DID resolvers outside
 //! the Node event loop and creates per-call Rc state, so no Rc crosses
 //! JavaScript threads or awaits. All errors are fail-closed and redacted.
+//!
+//! Connection reuse (15/12/2026, `CORE_RUST_REGISTRY_READER=reuse`, the
+//! default; `per-verification` restores the original behaviour): the EVM
+//! registry reader, i.e. its Tokio runtime and RPC connection, is kept per
+//! libuv worker thread (thread-local, never shared across threads) and reused
+//! by later verifications on that thread with the same configuration. It
+//! holds no chain data: every identity status, trust anchor, accumulator
+//! anchor and Status List anchor is read again by every verification, the
+//! chain id is checked again at the start of every verification, and DID
+//! documents, keys, artifacts and Status Lists are resolved and read per
+//! verification as before. Any verification error drops the reused reader.
 
 use ark_bn254::Bn254;
 use delegation::delegation::authorization::authorization_context::AuthorizationContext;
@@ -101,6 +112,52 @@ impl Config {
         })
     }
 
+    /// Identity of the registry connection: a reused reader serves only the
+    /// same endpoint, chain and contracts.
+    fn registry_key(&self) -> String {
+        format!(
+            "{}|{}|{}|{}|{}",
+            self.rpc_url, self.chain_id, self.did_registry, self.enterprise_trust_registry, self.issuer_registry
+        )
+    }
+
+    fn connect_registry(&self) -> std::result::Result<EvmRegistryReader, String> {
+        EvmRegistryReader::connect(
+            &self.rpc_url,
+            &self.did_registry,
+            &self.enterprise_trust_registry,
+            &self.issuer_registry,
+            self.chain_id,
+        )
+    }
+
+    /// The registry reader of this verification: a new one per verification
+    /// (`per-verification`), or this thread's reused one after a fresh chain-id
+    /// check (`reuse`). A failed check drops the reused reader.
+    fn registry_reader(&self) -> std::result::Result<Rc<EvmRegistryReader>, String> {
+        self.registry_reader_with(registry_reuse()?)
+    }
+
+    fn registry_reader_with(&self, reuse: bool) -> std::result::Result<Rc<EvmRegistryReader>, String> {
+        if !reuse {
+            return Ok(Rc::new(self.connect_registry()?));
+        }
+        let key = self.registry_key();
+        let reused = REGISTRY.with(|cell| {
+            cell.borrow().as_ref().filter(|(k, _)| *k == key).map(|(_, reader)| reader.clone())
+        });
+        if let Some(reader) = reused {
+            if let Err(err) = reader.verify_chain_id() {
+                drop_reused_registry();
+                return Err(err);
+            }
+            return Ok(reader);
+        }
+        let reader = Rc::new(self.connect_registry()?);
+        REGISTRY.with(|cell| *cell.borrow_mut() = Some((key, reader.clone())));
+        Ok(reader)
+    }
+
     fn open_readers(
         &self,
     ) -> std::result::Result<
@@ -116,13 +173,7 @@ impl Config {
         let public_artifacts = Rc::new(FilePublicArtifactStore::<Bn254>::open_read_only(
             &self.artifact_dir,
         )?);
-        let chain = Rc::new(EvmRegistryReader::connect(
-            &self.rpc_url,
-            &self.did_registry,
-            &self.enterprise_trust_registry,
-            &self.issuer_registry,
-            self.chain_id,
-        )?);
+        let chain = self.registry_reader()?;
         // Persistent resolver service when the trusted owner configured it
         // (CORE_RUST_DID_RESOLVER_SOCKET/TOKEN); otherwise the one-shot script.
         let did_keys = Rc::new(
@@ -138,7 +189,21 @@ impl Config {
     }
 }
 
+/// Every failure, including invalid input rejected before any network access,
+/// drops this thread's reused registry reader (connection reuse).
 fn verify_real(
+    context_json: &str,
+    signed_vp: &str,
+    depth_policy_json: &str,
+) -> std::result::Result<String, String> {
+    let result = verify_checked(context_json, signed_vp, depth_policy_json);
+    if result.is_err() {
+        drop_reused_registry();
+    }
+    result
+}
+
+fn verify_checked(
     context_json: &str,
     signed_vp: &str,
     depth_policy_json: &str,
@@ -169,6 +234,26 @@ fn verify_real(
 
 thread_local! {
     static SETUP_NS: std::cell::Cell<u128> = const { std::cell::Cell::new(0) };
+    /// Reused registry reader of this worker thread (connection reuse).
+    static REGISTRY: RefCell<Option<(String, Rc<EvmRegistryReader>)>> = const { RefCell::new(None) };
+}
+
+fn drop_reused_registry() {
+    REGISTRY.with(|cell| *cell.borrow_mut() = None);
+}
+
+/// Trusted configuration `CORE_RUST_REGISTRY_READER`: `reuse` (default) or
+/// `per-verification` (the original behaviour); any other value fails closed.
+fn registry_reuse() -> std::result::Result<bool, String> {
+    parse_registry_reader(env::var("CORE_RUST_REGISTRY_READER").ok().as_deref())
+}
+
+fn parse_registry_reader(value: Option<&str>) -> std::result::Result<bool, String> {
+    match value {
+        None | Some("reuse") => Ok(true),
+        Some("per-verification") => Ok(false),
+        Some(_) => Err(String::from("Invalid CORE_RUST_REGISTRY_READER")),
+    }
 }
 
 fn verify_inner(
@@ -199,7 +284,9 @@ fn verify_inner(
         None => did_keys.clone(),
     };
     // Verification-scoped key reuse: created here, dropped when this
-    // verification returns (every reader is built per verification). The
+    // verification returns (every source of chain data, keys, artifacts and
+    // Status Lists is read per verification; only the registry connection
+    // may be reused, see the module header). The
     // issuer key that authenticates an accumulator commitment is reused for
     // that issuer's Status List JWT within the same verification.
     let scoped_keys = Rc::new(VerificationScopedKeyProvider::new(resolving_keys));
@@ -344,5 +431,149 @@ mod tests {
             // The policy is checked before any input or network access.
             assert_eq!(verify_real("{}", "a.b.c", &bad).unwrap_err(), refused);
         }
+    }
+}
+
+#[cfg(test)]
+mod registry_reuse_tests {
+    //! Connection reuse against a minimal local JSON-RPC endpoint that answers
+    //! only eth_chainId (the reader keeps no chain data, so nothing else is
+    //! needed to observe what is reused and what is checked again).
+    use super::*;
+    use std::io::{BufRead, BufReader, Read, Write as _};
+    use std::net::TcpListener;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+
+    struct Stub {
+        url: String,
+        chain: Arc<AtomicU64>,
+        requests: Arc<AtomicUsize>,
+    }
+
+    fn stub(chain_id: u64) -> Stub {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let url = format!("http://{}", listener.local_addr().expect("addr"));
+        let chain = Arc::new(AtomicU64::new(chain_id));
+        let requests = Arc::new(AtomicUsize::new(0));
+        let (c, r) = (chain.clone(), requests.clone());
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let (c, r) = (c.clone(), r.clone());
+                std::thread::spawn(move || {
+                    let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+                    let mut stream = stream;
+                    loop {
+                        let mut length = 0usize;
+                        let mut line = String::new();
+                        loop {
+                            line.clear();
+                            if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                                return;
+                            }
+                            let lower = line.to_ascii_lowercase();
+                            if let Some(v) = lower.strip_prefix("content-length:") {
+                                length = v.trim().parse().unwrap_or(0);
+                            }
+                            if line == "\r\n" {
+                                break;
+                            }
+                        }
+                        let mut body = vec![0u8; length];
+                        if reader.read_exact(&mut body).is_err() {
+                            return;
+                        }
+                        r.fetch_add(1, Ordering::SeqCst);
+                        let request: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+                        let answer = serde_json::json!({"jsonrpc": "2.0", "id": request["id"],
+                            "result": format!("0x{:x}", c.load(Ordering::SeqCst))}).to_string();
+                        let response = format!(
+                            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{}",
+                            answer.len(), answer);
+                        if stream.write_all(response.as_bytes()).is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        Stub { url, chain, requests }
+    }
+
+    fn config(url: &str) -> Config {
+        Config {
+            rpc_url: url.to_string(),
+            chain_id: 31337,
+            did_registry: String::from("0x0000000000000000000000000000000000000001"),
+            enterprise_trust_registry: String::from("0x0000000000000000000000000000000000000002"),
+            issuer_registry: String::from("0x0000000000000000000000000000000000000003"),
+            artifact_dir: PathBuf::from("/nonexistent"),
+            did_resolver_script: PathBuf::from("/nonexistent"),
+        }
+    }
+
+    #[test]
+    fn setting_defaults_to_reuse_and_rejects_unknown_values() {
+        assert_eq!(parse_registry_reader(None), Ok(true));
+        assert_eq!(parse_registry_reader(Some("reuse")), Ok(true));
+        assert_eq!(parse_registry_reader(Some("per-verification")), Ok(false));
+        assert!(parse_registry_reader(Some("cache")).is_err());
+        assert!(parse_registry_reader(Some("")).is_err());
+    }
+
+    #[test]
+    fn reuse_keeps_one_connection_and_checks_the_chain_id_every_time() {
+        let s = stub(31337);
+        let cfg = config(&s.url);
+        let first = cfg.registry_reader_with(true).expect("connect");
+        let before = s.requests.load(Ordering::SeqCst);
+        let second = cfg.registry_reader_with(true).expect("reuse");
+        assert!(Rc::ptr_eq(&first, &second), "same reader on the same thread and configuration");
+        assert!(s.requests.load(Ordering::SeqCst) > before, "the chain id is read again on reuse");
+    }
+
+    #[test]
+    fn a_changed_chain_id_fails_closed_and_drops_the_reused_reader() {
+        let s = stub(31337);
+        let cfg = config(&s.url);
+        let first = cfg.registry_reader_with(true).expect("connect");
+        s.chain.store(1, Ordering::SeqCst);
+        assert!(cfg.registry_reader_with(true).is_err());
+        assert!(REGISTRY.with(|c| c.borrow().is_none()), "reader dropped after the failed check");
+        assert!(cfg.registry_reader_with(true).is_err(), "a new connection is checked as well");
+        s.chain.store(31337, Ordering::SeqCst);
+        let again = cfg.registry_reader_with(true).expect("reconnect");
+        assert!(!Rc::ptr_eq(&first, &again));
+    }
+
+    #[test]
+    fn per_verification_builds_a_new_reader_and_keeps_nothing() {
+        let s = stub(31337);
+        let cfg = config(&s.url);
+        let a = cfg.registry_reader_with(false).expect("connect");
+        let b = cfg.registry_reader_with(false).expect("connect");
+        assert!(!Rc::ptr_eq(&a, &b));
+        assert!(REGISTRY.with(|c| c.borrow().is_none()));
+    }
+
+    #[test]
+    fn another_endpoint_never_receives_a_reused_reader() {
+        let (s1, s2) = (stub(31337), stub(31337));
+        let a = config(&s1.url).registry_reader_with(true).expect("connect 1");
+        let b = config(&s2.url).registry_reader_with(true).expect("connect 2");
+        assert!(!Rc::ptr_eq(&a, &b));
+        let c = config(&s1.url).registry_reader_with(true).expect("connect 1 again");
+        assert!(!Rc::ptr_eq(&a, &c), "only the last configuration is kept");
+    }
+
+    #[test]
+    fn a_failed_verification_drops_the_reused_reader() {
+        let s = stub(31337);
+        let cfg = config(&s.url);
+        cfg.registry_reader_with(true).expect("connect");
+        assert!(REGISTRY.with(|c| c.borrow().is_some()));
+        // Invalid input: verify_real fails before any network access and drops it.
+        assert!(verify_real("", "", "{}").is_err());
+        assert!(REGISTRY.with(|c| c.borrow().is_none()));
     }
 }

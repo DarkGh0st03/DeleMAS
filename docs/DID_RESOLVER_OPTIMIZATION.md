@@ -1,7 +1,9 @@
 # DID resolution: persistent resolver service
 
-Optional optimization, selected with `DELEMAS_DID_RESOLVER` (default
-`process`, the original path). Goal: make did:ethr resolution cheaper **without changing what is resolved,
+Selected with `DELEMAS_DID_RESOLVER`. Since 15/12/2026 the default is
+`persistent` (approved as the reference configuration; see §10); `process`,
+the original path, remains selectable for reproducibility and sensitivity
+analysis. Goal: make did:ethr resolution cheaper **without changing what is resolved,
 against what, or how fresh it is**. The original path stays the default and
 can be selected at any time.
 
@@ -251,7 +253,7 @@ Runner, and show the order of magnitude only.
 
 | Variable | Values | Default | Effect |
 |---|---|---|---|
-| `DELEMAS_DID_RESOLVER` | `process`, `persistent` | `process` | `persistent` starts the supervised service; any other value refuses to start |
+| `DELEMAS_DID_RESOLVER` | `persistent`, `process` | `persistent` | `persistent` starts the supervised service; `process` the original one-shot script; any other value refuses to start |
 
 Selection is trusted owner configuration read once when the trusted core
 starts (`compose.yaml` passes it through). Agents and requests cannot select
@@ -262,3 +264,28 @@ Rust verifier applies the same mandatory depth policy in both modes.
 The optimization acts only on DID resolution (identification and
 authentication infrastructure). It does not change cryptographic primitives,
 the delegation mechanism, the Gateway, OPA or the executor.
+
+## 10. Adoption as the default (15/12/2026)
+
+Approved as the reference configuration of the definitive L2/L3 campaigns and
+adopted as the default of the Proof of Concept.
+
+* **Re-validated** on a fresh local Anvil with the same registry contracts:
+  `blockchain/did-client/test/resolver-equivalence.test.mjs` 5/5 (key
+  publication, rotation, removal and expiry seen at once by the running
+  service and byte-identical to the script; invalid requests; concurrent
+  isolation; crash and restart fail closed; unavailable RPC, silent RPC and
+  wrong chain id answered with errors within the limit).
+* **What is reused, what is not.** The service reuses its process, the loaded
+  libraries and the JSON-RPC connection. It does **not** reuse any resolved
+  information: every request reads `changed(identity)` at `latest` and replays
+  the event log; no DID Document, key, Status List or other authorization data
+  is cached, so key rotation, identity suspension and credential revocation are
+  visible to the next verification exactly as with the original path.
+* **Trusted computing base.** The service is a new long-lived process of the
+  trusted owner (same code as the script), reached over an owner-private Unix
+  socket with a per-boot random token (§5). Wallets reach it with their own
+  copy of the token; agents cannot.
+* **Original path.** `DELEMAS_DID_RESOLVER=process` restores the one-shot
+  resolver (historical pilots used it; their manifests record
+  `optimizations.did_resolver`).

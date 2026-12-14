@@ -31,14 +31,16 @@ const need = (source, key) => {
 
 /**
  * DID resolution mode, chosen once at boot by the owner:
- *   "process"    (default) one Node process per resolution (original);
- *   "persistent" one resolver service process, reached over an owner-private
- *                socket by the Gateway verifier, the Engineer core and every
- *                wallet. Same libraries and chain; no caching.
+ *   "persistent" (default since 15/12/2026) one resolver service process,
+ *                reached over an owner-private, token-authenticated socket by
+ *                the Gateway verifier, the Engineer core and every wallet.
+ *                Same libraries and chain; no caching of any resolution;
+ *   "process"    one Node process per resolution (original; kept for
+ *                reproducibility and sensitivity analysis).
  */
 export const DID_RESOLVER_SOCKET = join(OWNER_DIR, "did-resolver.sock");
 export function didResolverMode(env = process.env) {
-  const mode = env.DELEMAS_DID_RESOLVER ?? "process";
+  const mode = env.DELEMAS_DID_RESOLVER ?? "persistent";
   if (mode !== "process" && mode !== "persistent") throw Error("Unknown DELEMAS_DID_RESOLVER: " + mode);
   return mode;
 }
@@ -84,6 +86,21 @@ function publicEnvironment({local, trust, anvilUrl, chainId}) {
 }
 
 /**
+ * Registry connection of the Gateway's native verifier, chosen once at boot:
+ *   "reuse" (default) one Tokio runtime and RPC connection per verifier
+ *           thread, reused across verifications with the chain id checked
+ *           again every time; no chain data, key, document or Status List
+ *           is kept (services/delemas-core-node);
+ *   "per-verification" a new runtime and connection for every verification
+ *           (original).
+ */
+export function verifierConnections(env = process.env) {
+  const mode = env.DELEMAS_VERIFIER_CONNECTIONS ?? "reuse";
+  if (mode !== "reuse" && mode !== "per-verification") throw Error("Unknown DELEMAS_VERIFIER_CONNECTIONS: " + mode);
+  return mode;
+}
+
+/**
  * Environment of the Engineer core (pure function, testable). It signs ONLY
  * as the Engineer (Roots, revocation) and serves the Gateway's inspection;
  * it holds the platform governance key to admit every identity on-chain. It
@@ -105,7 +122,8 @@ export function nativeEnvironment({local, trust, anvilUrl, chainId = 31337}) {
     CORE_RUST_ENTERPRISE_REGISTRY_ADDRESS: need(trust, "ENTERPRISE_TRUST_REGISTRY_ADDRESS"),
     CORE_RUST_ISSUER_REGISTRY_ADDRESS: need(trust, "ISSUER_REGISTRY_ADDRESS"),
     CORE_RUST_DID_RESOLVER_SCRIPT: join(ROOT, "blockchain/did-client/resolve-did-json.mjs"),
-    CORE_RUST_PUBLIC_ARTIFACT_DIR: PUBLIC_ARTIFACT_DIR
+    CORE_RUST_PUBLIC_ARTIFACT_DIR: PUBLIC_ARTIFACT_DIR,
+    CORE_RUST_REGISTRY_READER: verifierConnections()
   };
   // Where the Orchestrator and each agent find THEIR wallet, per mechanism.
   for (const role of WALLET_ROLES) {

@@ -20,8 +20,9 @@ and the cryptographic primitives are the same in every configuration.
 
 | Variable | Values | Default | Kind | Documentation |
 |---|---|---|---|---|
-| `DELEMAS_DID_RESOLVER` | `process`, `persistent` | `process` | performance | [`DID_RESOLVER_OPTIMIZATION.md`](DID_RESOLVER_OPTIMIZATION.md) |
-| `DELEMAS_EVM_RECEIPT_POLL_MS` | integer 50–7000 | unset (library default) | performance | [`EVM_RECEIPT_POLLING.md`](EVM_RECEIPT_POLLING.md) |
+| `DELEMAS_DID_RESOLVER` | `persistent`, `process` | `persistent` (since 15/12/2026; `process` is the original) | performance | [`DID_RESOLVER_OPTIMIZATION.md`](DID_RESOLVER_OPTIMIZATION.md) |
+| `DELEMAS_VERIFIER_CONNECTIONS` | `reuse`, `per-verification` | `reuse` (since 15/12/2026; `per-verification` is the original) | performance | [`VERIFIER_CONNECTION_REUSE.md`](VERIFIER_CONNECTION_REUSE.md) |
+| `DELEMAS_EVM_RECEIPT_POLL_MS` | integer 50–7000 | `250` in the Compose stack (local Anvil) since 15/12/2026; unset outside it (library default; 7000 ms for a non-loopback host) | performance | [`EVM_RECEIPT_POLLING.md`](EVM_RECEIPT_POLLING.md) |
 | `DELEMAS_MCP_LIFECYCLE` | `per-operation`, `session` | `per-operation` | performance | [`MCP_SESSION_LIFECYCLE.md`](MCP_SESSION_LIFECYCLE.md) |
 | `DELEMAS_A2A_POLL_INITIAL_MS`, `DELEMAS_A2A_POLL_MAX_MS` | 50 ≤ initial ≤ max ≤ 5000 | unset (500 / 3000) | performance | below |
 | `DELEMAS_BATCH_READS`, `DELEMAS_BATCH_WRITES` | `0`, `1` | `1` | performance (pre-existing) | [`BATCH_READ_DESIGN.md`](BATCH_READ_DESIGN.md), [`WRITE_SET_DESIGN.md`](WRITE_SET_DESIGN.md) |

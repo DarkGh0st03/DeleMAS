@@ -135,7 +135,10 @@ export function effectiveSwitches(e = process.env) {
     optimizations: {
       batch_writes: (e.DELEMAS_BATCH_WRITES ?? e.DELEGATION_BATCH_WRITES ?? "1") !== "0",
       batch_reads: (e.DELEMAS_BATCH_READS ?? e.DELEGATION_BATCH_READS ?? "1") !== "0",
-      did_resolver: env("DELEMAS_DID_RESOLVER", e) ?? "process",
+      // Defaults follow trusted-core.mjs and compose.yaml (15/12/2026: persistent,
+      // reuse, 250 ms in the local stack). Exports made before record their own values.
+      did_resolver: env("DELEMAS_DID_RESOLVER", e) ?? "persistent",
+      verifier_connections: env("DELEMAS_VERIFIER_CONNECTIONS", e) ?? "reuse",
       mcp_lifecycle: env("DELEMAS_MCP_LIFECYCLE", e) ?? "per-operation",
       evm_receipt_poll_ms: env("DELEMAS_EVM_RECEIPT_POLL_MS", e),
       a2a_poll_initial_ms: env("DELEMAS_A2A_POLL_INITIAL_MS", e),
