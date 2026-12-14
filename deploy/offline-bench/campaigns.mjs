@@ -85,6 +85,21 @@ export const CAMPAIGNS = {
     question: "How much do bindings, adapters and the Gateway verifier add to the native mechanism?",
     points: () => [P("E9", "n8", {n: 8, k: 8, d: 1}, {layers: "all"}), P("E9", "n1", {n: 1, k: 1, d: 1}, {layers: "all"})]
   },
+  E11: {
+    title: "Scenarios of the base construction's evaluation (paper level L = depth L-1; 10 permissions)",
+    question: "Replicates the three published scenarios on both mechanisms: retain-one attenuation, permission count at the deepest level, least/maximum disclosure along the chain.",
+    points: () => [
+      // retain one, delegate the rest: level L holds 11-L permissions and presents all of them
+      ...Array.from({length: 10}, (_, d) => {
+        const chain = Array.from({length: d + 1}, (_, j) => 10 - j);
+        return P("E11", `retain-d${d}`, {n: chain[d], k: chain[d], d, chain});
+      }),
+      // chain of 10 levels (depth 9), every level forwards all n permissions, the last presents all
+      ...[1, 2, 4, 6, 8, 10].map(n => P("E11", `perms-n${n}`, {n, k: n, d: 9})),
+      // 10 permissions at every level, disclose 1 (least privilege) or 10 (maximum)
+      ...[0, 1, 2, 4, 6, 9].flatMap(d => [1, 10].map(k => P("E11", `disclose-k${k}-d${d}`, {n: 10, k, d})))
+    ]
+  },
   E10: {
     title: "Infrastructure (DeleMAS): in-memory trust vs Anvil with process / persistent DID resolver",
     question: "Which share of the deployed verification time is identity and status infrastructure?",

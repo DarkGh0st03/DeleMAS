@@ -62,7 +62,7 @@ for (const c of campaigns) for (const p of CAMPAIGNS[c].points()) {
   const workload = buildWorkload(p.params);
   checkWorkload(workload);
   points.push({...p, workload, reps: reps / rounds, warmup,
-    nativeChain: ["E3", "E5", "E9"].includes(c),
+    nativeChain: ["E3", "E5", "E9", "E11"].includes(c),
     configurations: p.configurations ?? configurations});
 }
 

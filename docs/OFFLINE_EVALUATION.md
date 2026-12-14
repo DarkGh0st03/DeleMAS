@@ -89,6 +89,7 @@ lists the permissions of every level and the requested set, checks coverage
 | E8 | r = 64..1024 | n = k = 8, d = 1 | plaintext URIs vs hashed tokens |
 | E9 | layers | n = k = 8 and 1 | binding, adapter, Gateway-verifier overhead; legacy CapAgent path |
 | E10 | trust layer | n = 8, k = 1 and 8, d = 1 | in-memory vs Anvil with `process` / `persistent` DID resolver (DeleMAS only) |
+| E11 | the three scenarios of the base construction's evaluation (level L = depth L-1): retain one permission per level from 10 (d = 0..9, all presented); depth 9 with n = 1..10 forwarded and presented; n = 10 at every level with k = 1 or 10 for d = 0..9 | as published | replication on both mechanisms (means were published; medians and CIs are reported here as well) |
 
 Revocation and retirement are **not** offline operations of either mechanism
 and are reported separately from the session data: DeleMAS revokes with a
