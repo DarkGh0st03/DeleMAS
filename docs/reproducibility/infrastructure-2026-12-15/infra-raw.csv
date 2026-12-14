@@ -1,0 +1,1208 @@
+configuration,event,component,value_ms
+original,evm_tx:publish_accumulator,receipt_wait,7002.765
+original,evm_tx:publish_accumulator,total,7007.740
+original,evm_tx:publish_accumulator,build_sign_submit,2.340
+original,evm_tx:publish_accumulator,poll_interval,7000.000
+original,evm_tx:publish_accumulator,receipt_wait,7001.567
+original,evm_tx:publish_accumulator,total,7006.608
+original,evm_tx:publish_accumulator,build_sign_submit,2.333
+original,evm_tx:publish_accumulator,poll_interval,7000.000
+original,evm_tx:publish_accumulator,receipt_wait,7002.448
+original,evm_tx:publish_accumulator,total,7007.460
+original,evm_tx:publish_accumulator,build_sign_submit,2.477
+original,evm_tx:publish_accumulator,poll_interval,7000.000
+original,evm_tx:publish_accumulator,receipt_wait,7003.194
+original,evm_tx:publish_accumulator,total,7009.151
+original,evm_tx:publish_accumulator,build_sign_submit,3.400
+original,evm_tx:publish_accumulator,poll_interval,7000.000
+original,evm_tx:publish_accumulator,receipt_wait,7008.710
+original,evm_tx:publish_accumulator,total,7016.007
+original,evm_tx:publish_accumulator,build_sign_submit,4.796
+original,evm_tx:publish_accumulator,poll_interval,7000.000
+original,evm_tx:publish_accumulator,receipt_wait,7005.063
+original,evm_tx:publish_accumulator,total,7010.165
+original,evm_tx:publish_accumulator,build_sign_submit,2.627
+original,evm_tx:publish_accumulator,poll_interval,7000.000
+original,evm_tx:publish_accumulator,receipt_wait,7002.673
+original,evm_tx:publish_accumulator,total,7007.846
+original,evm_tx:publish_accumulator,build_sign_submit,2.645
+original,evm_tx:publish_accumulator,poll_interval,7000.000
+original,evm_tx:register_status_list,receipt_wait,7002.970
+original,evm_tx:register_status_list,total,7008.269
+original,evm_tx:register_status_list,build_sign_submit,2.692
+original,evm_tx:register_status_list,poll_interval,7000.000
+original,lifecycle:issue_root,total,7027.718
+original,lifecycle:deliver_root,total,2.995
+original,vc_verification_k1,total,1078.681
+original,vc_verification_k1,setup (config + readers),4.399
+original,vc_verification_k1,did_resolution,1060.862
+original,vc_verification_k1,trust_registry,3.311
+original,vc_verification_k1,status_anchor,1.115
+original,vc_verification_k1,accumulator_material + status_list_fetch,1.002
+original,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),5.630
+original,evm_tx:update_status_list,receipt_wait,7007.671
+original,evm_tx:update_status_list,total,7022.064
+original,evm_tx:update_status_list,build_sign_submit,11.489
+original,evm_tx:update_status_list,poll_interval,7000.000
+original,lifecycle:revoke_root,total,7034.493
+original,lifecycle:issue_root,total,16.953
+original,lifecycle:deliver_root,total,10.918
+original,vc_verification_k1,total,1282.493
+original,vc_verification_k1,setup (config + readers),14.361
+original,vc_verification_k1,did_resolution,1250.490
+original,vc_verification_k1,trust_registry,5.677
+original,vc_verification_k1,status_anchor,5.982
+original,vc_verification_k1,accumulator_material + status_list_fetch,1.103
+original,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.313
+original,evm_tx:register_status_list,receipt_wait,7002.315
+original,evm_tx:register_status_list,total,7015.166
+original,evm_tx:register_status_list,build_sign_submit,10.188
+original,evm_tx:register_status_list,poll_interval,7000.000
+original,vc_verification_k>1,total,1641.558
+original,vc_verification_k>1,setup (config + readers),8.129
+original,vc_verification_k>1,did_resolution,1590.718
+original,vc_verification_k>1,trust_registry,5.561
+original,vc_verification_k>1,status_anchor,2.385
+original,vc_verification_k>1,accumulator_material + status_list_fetch,2.216
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),30.260
+original,vc_verification_k>1,total,1614.207
+original,vc_verification_k>1,setup (config + readers),7.195
+original,vc_verification_k>1,did_resolution,1565.753
+original,vc_verification_k>1,trust_registry,8.677
+original,vc_verification_k>1,status_anchor,5.011
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.422
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),19.714
+original,vc_verification_k>1,total,1655.883
+original,vc_verification_k>1,setup (config + readers),4.715
+original,vc_verification_k>1,did_resolution,1612.407
+original,vc_verification_k>1,trust_registry,11.748
+original,vc_verification_k>1,status_anchor,3.527
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.437
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),20.056
+original,vc_verification_k>1,total,1821.417
+original,vc_verification_k>1,setup (config + readers),9.112
+original,vc_verification_k>1,did_resolution,1780.198
+original,vc_verification_k>1,trust_registry,3.589
+original,vc_verification_k>1,status_anchor,1.664
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.411
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),23.466
+original,vc_verification_k>1,total,1611.173
+original,vc_verification_k>1,setup (config + readers),4.438
+original,vc_verification_k>1,did_resolution,1574.670
+original,vc_verification_k>1,trust_registry,5.477
+original,vc_verification_k>1,status_anchor,2.037
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.462
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),21.203
+original,vc_verification_k>1,total,1656.527
+original,vc_verification_k>1,setup (config + readers),14.323
+original,vc_verification_k>1,did_resolution,1593.536
+original,vc_verification_k>1,trust_registry,9.916
+original,vc_verification_k>1,status_anchor,7.207
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.695
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),27.863
+original,vc_verification_k>1,total,1662.143
+original,vc_verification_k>1,setup (config + readers),5.000
+original,vc_verification_k>1,did_resolution,1629.845
+original,vc_verification_k>1,trust_registry,7.699
+original,vc_verification_k>1,status_anchor,6.700
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.400
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),9.534
+original,vc_verification_k>1,total,1674.369
+original,vc_verification_k>1,setup (config + readers),7.455
+original,vc_verification_k>1,did_resolution,1642.117
+original,vc_verification_k>1,trust_registry,8.566
+original,vc_verification_k>1,status_anchor,3.627
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.440
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),9.238
+original,vc_verification_k>1,total,1547.886
+original,vc_verification_k>1,setup (config + readers),4.225
+original,vc_verification_k>1,did_resolution,1519.646
+original,vc_verification_k>1,trust_registry,5.249
+original,vc_verification_k>1,status_anchor,1.808
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.475
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),13.618
+original,vc_verification_k1,total,1670.155
+original,vc_verification_k1,setup (config + readers),12.165
+original,vc_verification_k1,did_resolution,1641.433
+original,vc_verification_k1,trust_registry,4.969
+original,vc_verification_k1,status_anchor,1.788
+original,vc_verification_k1,accumulator_material + status_list_fetch,1.425
+original,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),6.533
+original,vc_verification_k1,total,1014.056
+original,vc_verification_k1,setup (config + readers),5.324
+original,vc_verification_k1,did_resolution,999.759
+original,vc_verification_k1,trust_registry,2.964
+original,vc_verification_k1,status_anchor,0.767
+original,vc_verification_k1,accumulator_material + status_list_fetch,0.744
+original,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.219
+original,evm_tx:update_status_list,receipt_wait,7003.067
+original,evm_tx:update_status_list,total,7009.638
+original,evm_tx:update_status_list,build_sign_submit,3.596
+original,evm_tx:update_status_list,poll_interval,7000.000
+original,lifecycle:revoke_root,total,7021.128
+original,lifecycle:issue_root,total,5006.702
+original,lifecycle:deliver_root,total,9.961
+original,vc_verification_k1,total,1107.884
+original,vc_verification_k1,setup (config + readers),5.895
+original,vc_verification_k1,did_resolution,1088.922
+original,vc_verification_k1,trust_registry,4.720
+original,vc_verification_k1,status_anchor,1.342
+original,vc_verification_k1,accumulator_material + status_list_fetch,0.731
+original,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),4.527
+original,evm_tx:update_status_list,receipt_wait,7003.020
+original,evm_tx:update_status_list,total,7008.627
+original,evm_tx:update_status_list,build_sign_submit,2.894
+original,evm_tx:update_status_list,poll_interval,7000.000
+original,lifecycle:revoke_root,total,7020.065
+original,lifecycle:issue_root,total,12.888
+original,lifecycle:deliver_root,total,10.086
+original,vc_verification_k1,total,1189.863
+original,vc_verification_k1,setup (config + readers),4.552
+original,vc_verification_k1,did_resolution,1172.435
+original,vc_verification_k1,trust_registry,3.541
+original,vc_verification_k1,status_anchor,3.936
+original,vc_verification_k1,accumulator_material + status_list_fetch,0.767
+original,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.336
+original,vc_verification_k>1,total,1847.363
+original,vc_verification_k>1,setup (config + readers),6.482
+original,vc_verification_k>1,did_resolution,1795.207
+original,vc_verification_k>1,trust_registry,6.861
+original,vc_verification_k>1,status_anchor,4.298
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.411
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),31.426
+original,vc_verification_k>1,total,1699.168
+original,vc_verification_k>1,setup (config + readers),8.538
+original,vc_verification_k>1,did_resolution,1657.435
+original,vc_verification_k>1,trust_registry,5.162
+original,vc_verification_k>1,status_anchor,2.181
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.485
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),22.291
+original,vc_verification_k>1,total,1796.967
+original,vc_verification_k>1,setup (config + readers),6.717
+original,vc_verification_k>1,did_resolution,1752.017
+original,vc_verification_k>1,trust_registry,8.020
+original,vc_verification_k>1,status_anchor,5.918
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.743
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),20.360
+original,vc_verification_k>1,total,1768.015
+original,vc_verification_k>1,setup (config + readers),10.898
+original,vc_verification_k>1,did_resolution,1722.750
+original,vc_verification_k>1,trust_registry,9.417
+original,vc_verification_k>1,status_anchor,1.488
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.503
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),20.170
+original,vc_verification_k>1,total,1407.811
+original,vc_verification_k>1,setup (config + readers),5.022
+original,vc_verification_k>1,did_resolution,1373.421
+original,vc_verification_k>1,trust_registry,5.052
+original,vc_verification_k>1,status_anchor,1.626
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.422
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),19.527
+original,vc_verification_k>1,total,1480.658
+original,vc_verification_k>1,setup (config + readers),4.876
+original,vc_verification_k>1,did_resolution,1446.537
+original,vc_verification_k>1,trust_registry,5.658
+original,vc_verification_k>1,status_anchor,2.029
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.389
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),18.196
+original,vc_verification_k>1,total,1400.832
+original,vc_verification_k>1,setup (config + readers),4.876
+original,vc_verification_k>1,did_resolution,1376.808
+original,vc_verification_k>1,trust_registry,4.997
+original,vc_verification_k>1,status_anchor,1.825
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.356
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),9.209
+original,vc_verification_k>1,total,1390.396
+original,vc_verification_k>1,setup (config + readers),4.699
+original,vc_verification_k>1,did_resolution,1365.702
+original,vc_verification_k>1,trust_registry,5.172
+original,vc_verification_k>1,status_anchor,1.688
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.663
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),9.768
+original,vc_verification_k>1,total,1423.315
+original,vc_verification_k>1,setup (config + readers),4.946
+original,vc_verification_k>1,did_resolution,1399.156
+original,vc_verification_k>1,trust_registry,4.824
+original,vc_verification_k>1,status_anchor,1.661
+original,vc_verification_k>1,accumulator_material + status_list_fetch,1.423
+original,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),9.425
+original,vc_verification_k1,total,1397.497
+original,vc_verification_k1,setup (config + readers),5.032
+original,vc_verification_k1,did_resolution,1374.612
+original,vc_verification_k1,trust_registry,5.566
+original,vc_verification_k1,status_anchor,1.986
+original,vc_verification_k1,accumulator_material + status_list_fetch,1.647
+original,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),6.701
+original,vc_verification_k1,total,950.139
+original,vc_verification_k1,setup (config + readers),4.853
+original,vc_verification_k1,did_resolution,934.473
+original,vc_verification_k1,trust_registry,4.205
+original,vc_verification_k1,status_anchor,1.088
+original,vc_verification_k1,accumulator_material + status_list_fetch,0.706
+original,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.283
+d1,evm_tx:publish_accumulator,receipt_wait,7002.599
+d1,evm_tx:publish_accumulator,total,7009.156
+d1,evm_tx:publish_accumulator,build_sign_submit,2.710
+d1,evm_tx:publish_accumulator,poll_interval,7000.000
+d1,evm_tx:publish_accumulator,receipt_wait,2.899
+d1,evm_tx:publish_accumulator,total,10.080
+d1,evm_tx:publish_accumulator,build_sign_submit,3.244
+d1,evm_tx:publish_accumulator,poll_interval,7000.000
+d1,evm_tx:publish_accumulator,receipt_wait,7001.944
+d1,evm_tx:publish_accumulator,total,7007.490
+d1,evm_tx:publish_accumulator,build_sign_submit,2.768
+d1,evm_tx:publish_accumulator,poll_interval,7000.000
+d1,evm_tx:publish_accumulator,receipt_wait,7001.569
+d1,evm_tx:publish_accumulator,total,7006.887
+d1,evm_tx:publish_accumulator,build_sign_submit,2.183
+d1,evm_tx:publish_accumulator,poll_interval,7000.000
+d1,evm_tx:publish_accumulator,receipt_wait,7002.673
+d1,evm_tx:publish_accumulator,total,7008.659
+d1,evm_tx:publish_accumulator,build_sign_submit,3.398
+d1,evm_tx:publish_accumulator,poll_interval,7000.000
+d1,evm_tx:publish_accumulator,receipt_wait,7004.265
+d1,evm_tx:publish_accumulator,total,7009.485
+d1,evm_tx:publish_accumulator,build_sign_submit,2.648
+d1,evm_tx:publish_accumulator,poll_interval,7000.000
+d1,evm_tx:publish_accumulator,receipt_wait,7004.751
+d1,evm_tx:publish_accumulator,total,7013.109
+d1,evm_tx:publish_accumulator,build_sign_submit,5.091
+d1,evm_tx:publish_accumulator,poll_interval,7000.000
+d1,evm_tx:publish_accumulator,receipt_wait,7005.764
+d1,evm_tx:publish_accumulator,total,7011.245
+d1,evm_tx:publish_accumulator,build_sign_submit,3.102
+d1,evm_tx:publish_accumulator,poll_interval,7000.000
+d1,evm_tx:register_status_list,receipt_wait,7002.206
+d1,evm_tx:register_status_list,total,7017.015
+d1,evm_tx:register_status_list,build_sign_submit,10.932
+d1,evm_tx:register_status_list,poll_interval,7000.000
+d1,lifecycle:issue_root,total,7034.427
+d1,lifecycle:deliver_root,total,9.795
+d1,vc_verification_k1,total,50.952
+d1,vc_verification_k1,setup (config + readers),8.066
+d1,vc_verification_k1,did_resolution,28.096
+d1,vc_verification_k1,trust_registry,6.455
+d1,vc_verification_k1,status_anchor,0.502
+d1,vc_verification_k1,accumulator_material + status_list_fetch,0.724
+d1,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.304
+d1,evm_tx:update_status_list,receipt_wait,7002.859
+d1,evm_tx:update_status_list,total,7013.283
+d1,evm_tx:update_status_list,build_sign_submit,6.775
+d1,evm_tx:update_status_list,poll_interval,7000.000
+d1,lifecycle:revoke_root,total,7023.242
+d1,lifecycle:issue_root,total,14.269
+d1,lifecycle:deliver_root,total,9.732
+d1,vc_verification_k1,total,68.840
+d1,vc_verification_k1,setup (config + readers),9.361
+d1,vc_verification_k1,did_resolution,44.611
+d1,vc_verification_k1,trust_registry,3.014
+d1,vc_verification_k1,status_anchor,1.347
+d1,vc_verification_k1,accumulator_material + status_list_fetch,0.672
+d1,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),4.540
+d1,evm_tx:register_status_list,receipt_wait,7004.815
+d1,evm_tx:register_status_list,total,7015.705
+d1,evm_tx:register_status_list,build_sign_submit,6.008
+d1,evm_tx:register_status_list,poll_interval,7000.000
+d1,vc_verification_k>1,total,81.792
+d1,vc_verification_k>1,setup (config + readers),8.760
+d1,vc_verification_k>1,did_resolution,36.815
+d1,vc_verification_k>1,trust_registry,9.229
+d1,vc_verification_k>1,status_anchor,0.775
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.353
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),23.029
+d1,vc_verification_k>1,total,94.945
+d1,vc_verification_k>1,setup (config + readers),8.017
+d1,vc_verification_k>1,did_resolution,41.484
+d1,vc_verification_k>1,trust_registry,6.536
+d1,vc_verification_k>1,status_anchor,1.708
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,2.179
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),28.180
+d1,vc_verification_k>1,total,79.732
+d1,vc_verification_k>1,setup (config + readers),8.740
+d1,vc_verification_k>1,did_resolution,41.315
+d1,vc_verification_k>1,trust_registry,3.769
+d1,vc_verification_k>1,status_anchor,0.866
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.369
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),22.206
+d1,vc_verification_k>1,total,91.746
+d1,vc_verification_k>1,setup (config + readers),11.577
+d1,vc_verification_k>1,did_resolution,38.444
+d1,vc_verification_k>1,trust_registry,6.464
+d1,vc_verification_k>1,status_anchor,1.055
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.380
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),31.098
+d1,vc_verification_k>1,total,114.327
+d1,vc_verification_k>1,setup (config + readers),16.461
+d1,vc_verification_k>1,did_resolution,54.341
+d1,vc_verification_k>1,trust_registry,9.494
+d1,vc_verification_k>1,status_anchor,4.448
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.435
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),26.263
+d1,vc_verification_k>1,total,83.376
+d1,vc_verification_k>1,setup (config + readers),7.673
+d1,vc_verification_k>1,did_resolution,48.595
+d1,vc_verification_k>1,trust_registry,3.705
+d1,vc_verification_k>1,status_anchor,0.843
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.580
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),19.203
+d1,vc_verification_k>1,total,73.362
+d1,vc_verification_k>1,setup (config + readers),7.108
+d1,vc_verification_k>1,did_resolution,38.553
+d1,vc_verification_k>1,trust_registry,6.277
+d1,vc_verification_k>1,status_anchor,0.960
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.363
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),17.602
+d1,vc_verification_k>1,total,69.821
+d1,vc_verification_k>1,setup (config + readers),6.059
+d1,vc_verification_k>1,did_resolution,36.637
+d1,vc_verification_k>1,trust_registry,5.131
+d1,vc_verification_k>1,status_anchor,1.482
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.418
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),17.436
+d1,vc_verification_k>1,total,87.686
+d1,vc_verification_k>1,setup (config + readers),4.304
+d1,vc_verification_k>1,did_resolution,57.431
+d1,vc_verification_k>1,trust_registry,10.146
+d1,vc_verification_k>1,status_anchor,1.510
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.410
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),11.066
+d1,vc_verification_k1,total,48.466
+d1,vc_verification_k1,setup (config + readers),4.660
+d1,vc_verification_k1,did_resolution,29.058
+d1,vc_verification_k1,trust_registry,4.164
+d1,vc_verification_k1,status_anchor,1.268
+d1,vc_verification_k1,accumulator_material + status_list_fetch,1.383
+d1,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),6.288
+d1,vc_verification_k1,total,38.056
+d1,vc_verification_k1,setup (config + readers),4.864
+d1,vc_verification_k1,did_resolution,23.650
+d1,vc_verification_k1,trust_registry,3.344
+d1,vc_verification_k1,status_anchor,0.803
+d1,vc_verification_k1,accumulator_material + status_list_fetch,0.751
+d1,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.267
+d1,evm_tx:update_status_list,receipt_wait,7001.911
+d1,evm_tx:update_status_list,total,7007.426
+d1,evm_tx:update_status_list,build_sign_submit,2.777
+d1,evm_tx:update_status_list,poll_interval,7000.000
+d1,lifecycle:revoke_root,total,7021.039
+d1,lifecycle:issue_root,total,4687.806
+d1,lifecycle:deliver_root,total,7.120
+d1,vc_verification_k1,total,40.487
+d1,vc_verification_k1,setup (config + readers),4.726
+d1,vc_verification_k1,did_resolution,26.823
+d1,vc_verification_k1,trust_registry,2.877
+d1,vc_verification_k1,status_anchor,0.429
+d1,vc_verification_k1,accumulator_material + status_list_fetch,0.656
+d1,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.195
+d1,evm_tx:update_status_list,receipt_wait,7002.664
+d1,evm_tx:update_status_list,total,7008.979
+d1,evm_tx:update_status_list,build_sign_submit,3.472
+d1,evm_tx:update_status_list,poll_interval,7000.000
+d1,lifecycle:revoke_root,total,7012.900
+d1,lifecycle:issue_root,total,13.164
+d1,lifecycle:deliver_root,total,7.138
+d1,vc_verification_k1,total,32.901
+d1,vc_verification_k1,setup (config + readers),4.355
+d1,vc_verification_k1,did_resolution,20.228
+d1,vc_verification_k1,trust_registry,2.712
+d1,vc_verification_k1,status_anchor,0.689
+d1,vc_verification_k1,accumulator_material + status_list_fetch,0.693
+d1,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.212
+d1,vc_verification_k>1,total,60.187
+d1,vc_verification_k>1,setup (config + readers),4.473
+d1,vc_verification_k>1,did_resolution,29.907
+d1,vc_verification_k>1,trust_registry,4.086
+d1,vc_verification_k>1,status_anchor,1.098
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.341
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),17.677
+d1,vc_verification_k>1,total,64.885
+d1,vc_verification_k>1,setup (config + readers),4.841
+d1,vc_verification_k>1,did_resolution,32.099
+d1,vc_verification_k>1,trust_registry,4.692
+d1,vc_verification_k>1,status_anchor,1.311
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.415
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),18.813
+d1,vc_verification_k>1,total,64.668
+d1,vc_verification_k>1,setup (config + readers),4.795
+d1,vc_verification_k>1,did_resolution,30.744
+d1,vc_verification_k>1,trust_registry,5.114
+d1,vc_verification_k>1,status_anchor,1.541
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.764
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),18.864
+d1,vc_verification_k>1,total,73.238
+d1,vc_verification_k>1,setup (config + readers),6.180
+d1,vc_verification_k>1,did_resolution,33.531
+d1,vc_verification_k>1,trust_registry,6.325
+d1,vc_verification_k>1,status_anchor,1.468
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.996
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),21.372
+d1,vc_verification_k>1,total,65.764
+d1,vc_verification_k>1,setup (config + readers),4.375
+d1,vc_verification_k>1,did_resolution,26.311
+d1,vc_verification_k>1,trust_registry,10.687
+d1,vc_verification_k>1,status_anchor,2.381
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.385
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),19.050
+d1,vc_verification_k>1,total,79.071
+d1,vc_verification_k>1,setup (config + readers),5.067
+d1,vc_verification_k>1,did_resolution,43.108
+d1,vc_verification_k>1,trust_registry,4.422
+d1,vc_verification_k>1,status_anchor,0.971
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.357
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),22.616
+d1,vc_verification_k>1,total,71.453
+d1,vc_verification_k>1,setup (config + readers),7.628
+d1,vc_verification_k>1,did_resolution,35.101
+d1,vc_verification_k>1,trust_registry,7.198
+d1,vc_verification_k>1,status_anchor,0.975
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.591
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),17.263
+d1,vc_verification_k>1,total,77.635
+d1,vc_verification_k>1,setup (config + readers),6.073
+d1,vc_verification_k>1,did_resolution,44.455
+d1,vc_verification_k>1,trust_registry,8.418
+d1,vc_verification_k>1,status_anchor,1.016
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.377
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),14.627
+d1,vc_verification_k>1,total,80.444
+d1,vc_verification_k>1,setup (config + readers),4.022
+d1,vc_verification_k>1,did_resolution,46.207
+d1,vc_verification_k>1,trust_registry,9.480
+d1,vc_verification_k>1,status_anchor,2.942
+d1,vc_verification_k>1,accumulator_material + status_list_fetch,1.493
+d1,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),14.602
+d1,vc_verification_k1,total,58.714
+d1,vc_verification_k1,setup (config + readers),9.710
+d1,vc_verification_k1,did_resolution,32.664
+d1,vc_verification_k1,trust_registry,5.107
+d1,vc_verification_k1,status_anchor,1.407
+d1,vc_verification_k1,accumulator_material + status_list_fetch,1.443
+d1,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),6.515
+d1,vc_verification_k1,total,51.956
+d1,vc_verification_k1,setup (config + readers),4.914
+d1,vc_verification_k1,did_resolution,30.927
+d1,vc_verification_k1,trust_registry,5.434
+d1,vc_verification_k1,status_anchor,3.792
+d1,vc_verification_k1,accumulator_material + status_list_fetch,0.718
+d1,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),4.966
+d3,evm_tx:publish_accumulator,receipt_wait,252.555
+d3,evm_tx:publish_accumulator,total,257.889
+d3,evm_tx:publish_accumulator,build_sign_submit,2.494
+d3,evm_tx:publish_accumulator,poll_interval,250.000
+d3,evm_tx:publish_accumulator,receipt_wait,1.162
+d3,evm_tx:publish_accumulator,total,6.058
+d3,evm_tx:publish_accumulator,build_sign_submit,2.216
+d3,evm_tx:publish_accumulator,poll_interval,250.000
+d3,evm_tx:publish_accumulator,receipt_wait,252.815
+d3,evm_tx:publish_accumulator,total,262.416
+d3,evm_tx:publish_accumulator,build_sign_submit,5.637
+d3,evm_tx:publish_accumulator,poll_interval,250.000
+d3,evm_tx:publish_accumulator,receipt_wait,252.125
+d3,evm_tx:publish_accumulator,total,258.930
+d3,evm_tx:publish_accumulator,build_sign_submit,4.529
+d3,evm_tx:publish_accumulator,poll_interval,250.000
+d3,evm_tx:publish_accumulator,receipt_wait,252.302
+d3,evm_tx:publish_accumulator,total,257.048
+d3,evm_tx:publish_accumulator,build_sign_submit,2.369
+d3,evm_tx:publish_accumulator,poll_interval,250.000
+d3,evm_tx:publish_accumulator,receipt_wait,252.656
+d3,evm_tx:publish_accumulator,total,257.220
+d3,evm_tx:publish_accumulator,build_sign_submit,2.300
+d3,evm_tx:publish_accumulator,poll_interval,250.000
+d3,evm_tx:publish_accumulator,receipt_wait,252.609
+d3,evm_tx:publish_accumulator,total,257.753
+d3,evm_tx:publish_accumulator,build_sign_submit,2.770
+d3,evm_tx:publish_accumulator,poll_interval,250.000
+d3,evm_tx:register_status_list,receipt_wait,251.705
+d3,evm_tx:register_status_list,total,258.542
+d3,evm_tx:register_status_list,build_sign_submit,3.084
+d3,evm_tx:register_status_list,poll_interval,250.000
+d3,lifecycle:issue_root,total,275.853
+d3,lifecycle:deliver_root,total,8.508
+d3,vc_verification_k1,total,1150.640
+d3,vc_verification_k1,setup (config + readers),7.155
+d3,vc_verification_k1,did_resolution,1129.728
+d3,vc_verification_k1,trust_registry,4.762
+d3,vc_verification_k1,status_anchor,1.191
+d3,vc_verification_k1,accumulator_material + status_list_fetch,1.236
+d3,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),5.038
+d3,evm_tx:update_status_list,receipt_wait,252.161
+d3,evm_tx:update_status_list,total,260.089
+d3,evm_tx:update_status_list,build_sign_submit,3.643
+d3,evm_tx:update_status_list,poll_interval,250.000
+d3,lifecycle:revoke_root,total,270.039
+d3,lifecycle:issue_root,total,14.489
+d3,lifecycle:deliver_root,total,3.405
+d3,vc_verification_k1,total,1033.938
+d3,vc_verification_k1,setup (config + readers),7.443
+d3,vc_verification_k1,did_resolution,1016.294
+d3,vc_verification_k1,trust_registry,3.906
+d3,vc_verification_k1,status_anchor,1.045
+d3,vc_verification_k1,accumulator_material + status_list_fetch,0.737
+d3,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.286
+d3,evm_tx:register_status_list,receipt_wait,253.310
+d3,evm_tx:register_status_list,total,261.589
+d3,evm_tx:register_status_list,build_sign_submit,3.923
+d3,evm_tx:register_status_list,poll_interval,250.000
+d3,vc_verification_k>1,total,1658.222
+d3,vc_verification_k>1,setup (config + readers),6.837
+d3,vc_verification_k>1,did_resolution,1616.364
+d3,vc_verification_k>1,trust_registry,6.600
+d3,vc_verification_k>1,status_anchor,2.284
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,1.760
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),22.301
+d3,vc_verification_k>1,total,1448.402
+d3,vc_verification_k>1,setup (config + readers),6.916
+d3,vc_verification_k>1,did_resolution,1410.882
+d3,vc_verification_k>1,trust_registry,5.599
+d3,vc_verification_k>1,status_anchor,2.042
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,1.652
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),19.449
+d3,vc_verification_k>1,total,1752.989
+d3,vc_verification_k>1,setup (config + readers),12.040
+d3,vc_verification_k>1,did_resolution,1702.895
+d3,vc_verification_k>1,trust_registry,7.614
+d3,vc_verification_k>1,status_anchor,4.974
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,2.420
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),21.127
+d3,vc_verification_k>1,total,1782.945
+d3,vc_verification_k>1,setup (config + readers),5.231
+d3,vc_verification_k>1,did_resolution,1744.445
+d3,vc_verification_k>1,trust_registry,6.010
+d3,vc_verification_k>1,status_anchor,1.986
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,1.451
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),21.920
+d3,vc_verification_k>1,total,1518.251
+d3,vc_verification_k>1,setup (config + readers),5.778
+d3,vc_verification_k>1,did_resolution,1474.888
+d3,vc_verification_k>1,trust_registry,8.145
+d3,vc_verification_k>1,status_anchor,1.740
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,1.692
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),23.883
+d3,vc_verification_k>1,total,1540.561
+d3,vc_verification_k>1,setup (config + readers),6.253
+d3,vc_verification_k>1,did_resolution,1495.785
+d3,vc_verification_k>1,trust_registry,11.593
+d3,vc_verification_k>1,status_anchor,1.670
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,1.433
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),22.180
+d3,vc_verification_k>1,total,1357.438
+d3,vc_verification_k>1,setup (config + readers),4.327
+d3,vc_verification_k>1,did_resolution,1333.854
+d3,vc_verification_k>1,trust_registry,4.753
+d3,vc_verification_k>1,status_anchor,1.833
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,1.367
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),9.394
+d3,vc_verification_k>1,total,1420.856
+d3,vc_verification_k>1,setup (config + readers),4.615
+d3,vc_verification_k>1,did_resolution,1394.585
+d3,vc_verification_k>1,trust_registry,5.385
+d3,vc_verification_k>1,status_anchor,2.034
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,1.540
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),10.542
+d3,vc_verification_k>1,total,1363.689
+d3,vc_verification_k>1,setup (config + readers),4.641
+d3,vc_verification_k>1,did_resolution,1338.765
+d3,vc_verification_k>1,trust_registry,4.756
+d3,vc_verification_k>1,status_anchor,2.232
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,1.435
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),10.101
+d3,vc_verification_k1,total,1355.290
+d3,vc_verification_k1,setup (config + readers),4.242
+d3,vc_verification_k1,did_resolution,1335.653
+d3,vc_verification_k1,trust_registry,4.296
+d3,vc_verification_k1,status_anchor,1.607
+d3,vc_verification_k1,accumulator_material + status_list_fetch,1.327
+d3,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),6.386
+d3,vc_verification_k1,total,901.416
+d3,vc_verification_k1,setup (config + readers),4.293
+d3,vc_verification_k1,did_resolution,888.450
+d3,vc_verification_k1,trust_registry,2.779
+d3,vc_verification_k1,status_anchor,0.712
+d3,vc_verification_k1,accumulator_material + status_list_fetch,0.684
+d3,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.270
+d3,evm_tx:update_status_list,receipt_wait,252.368
+d3,evm_tx:update_status_list,total,256.876
+d3,evm_tx:update_status_list,build_sign_submit,2.026
+d3,evm_tx:update_status_list,poll_interval,250.000
+d3,lifecycle:revoke_root,total,270.153
+d3,lifecycle:issue_root,total,10.191
+d3,lifecycle:deliver_root,total,4.933
+d3,vc_verification_k1,total,910.267
+d3,vc_verification_k1,setup (config + readers),4.265
+d3,vc_verification_k1,did_resolution,896.683
+d3,vc_verification_k1,trust_registry,3.288
+d3,vc_verification_k1,status_anchor,0.730
+d3,vc_verification_k1,accumulator_material + status_list_fetch,0.793
+d3,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.189
+d3,evm_tx:update_status_list,receipt_wait,253.696
+d3,evm_tx:update_status_list,total,258.583
+d3,evm_tx:update_status_list,build_sign_submit,2.412
+d3,evm_tx:update_status_list,poll_interval,250.000
+d3,lifecycle:revoke_root,total,272.905
+d3,lifecycle:issue_root,total,12.954
+d3,lifecycle:deliver_root,total,6.892
+d3,vc_verification_k1,total,911.695
+d3,vc_verification_k1,setup (config + readers),5.416
+d3,vc_verification_k1,did_resolution,897.418
+d3,vc_verification_k1,trust_registry,2.862
+d3,vc_verification_k1,status_anchor,0.751
+d3,vc_verification_k1,accumulator_material + status_list_fetch,0.698
+d3,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.199
+d3,vc_verification_k>1,total,1437.022
+d3,vc_verification_k>1,setup (config + readers),6.368
+d3,vc_verification_k>1,did_resolution,1398.592
+d3,vc_verification_k>1,trust_registry,7.253
+d3,vc_verification_k>1,status_anchor,1.843
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,2.960
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),18.118
+d3,vc_verification_k>1,total,1418.426
+d3,vc_verification_k>1,setup (config + readers),8.795
+d3,vc_verification_k>1,did_resolution,1373.983
+d3,vc_verification_k>1,trust_registry,8.310
+d3,vc_verification_k>1,status_anchor,3.186
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,1.405
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),20.877
+d3,vc_verification_k>1,total,1424.523
+d3,vc_verification_k>1,setup (config + readers),4.362
+d3,vc_verification_k>1,did_resolution,1391.037
+d3,vc_verification_k>1,trust_registry,4.474
+d3,vc_verification_k>1,status_anchor,1.973
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,1.524
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),19.445
+d3,vc_verification_k>1,total,1458.388
+d3,vc_verification_k>1,setup (config + readers),6.364
+d3,vc_verification_k>1,did_resolution,1423.882
+d3,vc_verification_k>1,trust_registry,4.634
+d3,vc_verification_k>1,status_anchor,1.626
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,1.699
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),18.164
+d3,vc_verification_k>1,total,1654.597
+d3,vc_verification_k>1,setup (config + readers),6.343
+d3,vc_verification_k>1,did_resolution,1604.205
+d3,vc_verification_k>1,trust_registry,8.656
+d3,vc_verification_k>1,status_anchor,2.206
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,2.054
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),28.509
+d3,vc_verification_k>1,total,1709.630
+d3,vc_verification_k>1,setup (config + readers),7.153
+d3,vc_verification_k>1,did_resolution,1659.871
+d3,vc_verification_k>1,trust_registry,6.583
+d3,vc_verification_k>1,status_anchor,2.432
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,2.080
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),28.999
+d3,vc_verification_k>1,total,1414.811
+d3,vc_verification_k>1,setup (config + readers),4.602
+d3,vc_verification_k>1,did_resolution,1385.004
+d3,vc_verification_k>1,trust_registry,4.922
+d3,vc_verification_k>1,status_anchor,1.694
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,1.756
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),14.730
+d3,vc_verification_k>1,total,1418.836
+d3,vc_verification_k>1,setup (config + readers),6.673
+d3,vc_verification_k>1,did_resolution,1393.493
+d3,vc_verification_k>1,trust_registry,4.873
+d3,vc_verification_k>1,status_anchor,1.798
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,1.371
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),8.755
+d3,vc_verification_k>1,total,1394.527
+d3,vc_verification_k>1,setup (config + readers),5.667
+d3,vc_verification_k>1,did_resolution,1365.745
+d3,vc_verification_k>1,trust_registry,6.710
+d3,vc_verification_k>1,status_anchor,1.763
+d3,vc_verification_k>1,accumulator_material + status_list_fetch,1.615
+d3,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),11.059
+d3,vc_verification_k1,total,1546.375
+d3,vc_verification_k1,setup (config + readers),5.334
+d3,vc_verification_k1,did_resolution,1519.443
+d3,vc_verification_k1,trust_registry,9.863
+d3,vc_verification_k1,status_anchor,1.541
+d3,vc_verification_k1,accumulator_material + status_list_fetch,1.978
+d3,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),6.413
+d3,vc_verification_k1,total,1173.950
+d3,vc_verification_k1,setup (config + readers),11.295
+d3,vc_verification_k1,did_resolution,1151.259
+d3,vc_verification_k1,trust_registry,3.050
+d3,vc_verification_k1,status_anchor,3.387
+d3,vc_verification_k1,accumulator_material + status_list_fetch,0.655
+d3,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.181
+d3,evm_tx:update_status_list,receipt_wait,252.274
+d3,evm_tx:update_status_list,total,265.342
+d3,evm_tx:update_status_list,build_sign_submit,10.449
+d3,evm_tx:update_status_list,poll_interval,250.000
+d3,lifecycle:revoke_root,total,281.601
+d5,evm_tx:publish_accumulator,receipt_wait,7002.188
+d5,evm_tx:publish_accumulator,total,7007.338
+d5,evm_tx:publish_accumulator,build_sign_submit,2.478
+d5,evm_tx:publish_accumulator,poll_interval,7000.000
+d5,evm_tx:publish_accumulator,receipt_wait,7001.910
+d5,evm_tx:publish_accumulator,total,7008.116
+d5,evm_tx:publish_accumulator,build_sign_submit,3.081
+d5,evm_tx:publish_accumulator,poll_interval,7000.000
+d5,evm_tx:publish_accumulator,receipt_wait,7003.534
+d5,evm_tx:publish_accumulator,total,7008.761
+d5,evm_tx:publish_accumulator,build_sign_submit,2.551
+d5,evm_tx:publish_accumulator,poll_interval,7000.000
+d5,evm_tx:publish_accumulator,receipt_wait,7005.606
+d5,evm_tx:publish_accumulator,total,7010.595
+d5,evm_tx:publish_accumulator,build_sign_submit,2.567
+d5,evm_tx:publish_accumulator,poll_interval,7000.000
+d5,evm_tx:publish_accumulator,receipt_wait,7007.624
+d5,evm_tx:publish_accumulator,total,7013.490
+d5,evm_tx:publish_accumulator,build_sign_submit,2.598
+d5,evm_tx:publish_accumulator,poll_interval,7000.000
+d5,evm_tx:register_status_list,receipt_wait,7002.819
+d5,evm_tx:register_status_list,total,7009.821
+d5,evm_tx:register_status_list,build_sign_submit,3.351
+d5,evm_tx:register_status_list,poll_interval,7000.000
+d5,lifecycle:issue_root,total,7026.776
+d5,lifecycle:deliver_root,total,9.435
+d5,vc_verification_k1,total,1145.377
+d5,vc_verification_k1,setup (config + readers),10.678
+d5,vc_verification_k1,did_resolution,1120.964
+d5,vc_verification_k1,trust_registry,4.615
+d5,vc_verification_k1,status_anchor,1.189
+d5,vc_verification_k1,accumulator_material + status_list_fetch,1.064
+d5,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),5.384
+d5,evm_tx:update_status_list,receipt_wait,7002.346
+d5,evm_tx:update_status_list,total,7010.560
+d5,evm_tx:update_status_list,build_sign_submit,3.746
+d5,evm_tx:update_status_list,poll_interval,7000.000
+d5,lifecycle:revoke_root,total,7019.609
+d5,lifecycle:issue_root,total,12.822
+d5,lifecycle:deliver_root,total,3.950
+d5,vc_verification_k1,total,933.731
+d5,vc_verification_k1,setup (config + readers),5.091
+d5,vc_verification_k1,did_resolution,918.878
+d5,vc_verification_k1,trust_registry,3.608
+d5,vc_verification_k1,status_anchor,1.080
+d5,vc_verification_k1,accumulator_material + status_list_fetch,0.719
+d5,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.212
+d5,evm_tx:register_status_list,receipt_wait,7002.628
+d5,evm_tx:register_status_list,total,7008.431
+d5,evm_tx:register_status_list,build_sign_submit,2.830
+d5,evm_tx:register_status_list,poll_interval,7000.000
+d5,vc_verification_k>1,total,1394.813
+d5,vc_verification_k>1,setup (config + readers),0.633
+d5,vc_verification_k>1,did_resolution,1360.526
+d5,vc_verification_k>1,trust_registry,4.852
+d5,vc_verification_k>1,status_anchor,1.963
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.348
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),23.860
+d5,vc_verification_k>1,total,1541.263
+d5,vc_verification_k>1,setup (config + readers),0.804
+d5,vc_verification_k>1,did_resolution,1506.579
+d5,vc_verification_k>1,trust_registry,5.630
+d5,vc_verification_k>1,status_anchor,2.020
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.490
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),22.942
+d5,vc_verification_k>1,total,1376.978
+d5,vc_verification_k>1,setup (config + readers),0.689
+d5,vc_verification_k>1,did_resolution,1348.938
+d5,vc_verification_k>1,trust_registry,4.641
+d5,vc_verification_k>1,status_anchor,1.661
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.352
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),18.179
+d5,vc_verification_k>1,total,1393.163
+d5,vc_verification_k>1,setup (config + readers),0.663
+d5,vc_verification_k>1,did_resolution,1362.721
+d5,vc_verification_k>1,trust_registry,5.100
+d5,vc_verification_k>1,status_anchor,2.079
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.505
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),19.483
+d5,vc_verification_k>1,total,1615.137
+d5,vc_verification_k>1,setup (config + readers),1.109
+d5,vc_verification_k>1,did_resolution,1575.365
+d5,vc_verification_k>1,trust_registry,6.685
+d5,vc_verification_k>1,status_anchor,2.502
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.700
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),25.473
+d5,vc_verification_k>1,total,1642.054
+d5,vc_verification_k>1,setup (config + readers),0.856
+d5,vc_verification_k>1,did_resolution,1605.156
+d5,vc_verification_k>1,trust_registry,7.213
+d5,vc_verification_k>1,status_anchor,2.263
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,2.024
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),22.680
+d5,vc_verification_k>1,total,1375.687
+d5,vc_verification_k>1,setup (config + readers),0.690
+d5,vc_verification_k>1,did_resolution,1356.252
+d5,vc_verification_k>1,trust_registry,4.215
+d5,vc_verification_k>1,status_anchor,1.648
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.688
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),9.618
+d5,vc_verification_k>1,total,1326.116
+d5,vc_verification_k>1,setup (config + readers),4.140
+d5,vc_verification_k>1,did_resolution,1304.310
+d5,vc_verification_k>1,trust_registry,4.080
+d5,vc_verification_k>1,status_anchor,1.541
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.363
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),9.281
+d5,vc_verification_k>1,total,1365.892
+d5,vc_verification_k>1,setup (config + readers),0.662
+d5,vc_verification_k>1,did_resolution,1347.005
+d5,vc_verification_k>1,trust_registry,4.204
+d5,vc_verification_k>1,status_anchor,1.614
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.403
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),9.604
+d5,vc_verification_k1,total,1404.705
+d5,vc_verification_k1,setup (config + readers),0.878
+d5,vc_verification_k1,did_resolution,1386.917
+d5,vc_verification_k1,trust_registry,5.382
+d5,vc_verification_k1,status_anchor,1.809
+d5,vc_verification_k1,accumulator_material + status_list_fetch,1.422
+d5,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),6.403
+d5,vc_verification_k1,total,911.154
+d5,vc_verification_k1,setup (config + readers),0.646
+d5,vc_verification_k1,did_resolution,900.846
+d5,vc_verification_k1,trust_registry,3.300
+d5,vc_verification_k1,status_anchor,0.818
+d5,vc_verification_k1,accumulator_material + status_list_fetch,0.849
+d5,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.768
+d5,evm_tx:update_status_list,receipt_wait,7001.927
+d5,evm_tx:update_status_list,total,7008.583
+d5,evm_tx:update_status_list,build_sign_submit,2.933
+d5,evm_tx:update_status_list,poll_interval,7000.000
+d5,lifecycle:revoke_root,total,7020.910
+d5,lifecycle:issue_root,total,5085.016
+d5,lifecycle:deliver_root,total,9.427
+d5,vc_verification_k1,total,910.652
+d5,vc_verification_k1,setup (config + readers),0.718
+d5,vc_verification_k1,did_resolution,901.001
+d5,vc_verification_k1,trust_registry,3.051
+d5,vc_verification_k1,status_anchor,0.851
+d5,vc_verification_k1,accumulator_material + status_list_fetch,0.697
+d5,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.244
+d5,evm_tx:update_status_list,receipt_wait,7002.754
+d5,evm_tx:update_status_list,total,7008.403
+d5,evm_tx:update_status_list,build_sign_submit,2.367
+d5,evm_tx:update_status_list,poll_interval,7000.000
+d5,lifecycle:revoke_root,total,7020.492
+d5,lifecycle:issue_root,total,14.440
+d5,lifecycle:deliver_root,total,4.313
+d5,vc_verification_k1,total,940.254
+d5,vc_verification_k1,setup (config + readers),0.726
+d5,vc_verification_k1,did_resolution,930.461
+d5,vc_verification_k1,trust_registry,2.825
+d5,vc_verification_k1,status_anchor,0.816
+d5,vc_verification_k1,accumulator_material + status_list_fetch,0.752
+d5,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.664
+d5,vc_verification_k>1,total,1366.396
+d5,vc_verification_k>1,setup (config + readers),0.702
+d5,vc_verification_k>1,did_resolution,1334.446
+d5,vc_verification_k>1,trust_registry,4.399
+d5,vc_verification_k>1,status_anchor,2.626
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.456
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),21.076
+d5,vc_verification_k>1,total,1454.318
+d5,vc_verification_k>1,setup (config + readers),4.792
+d5,vc_verification_k>1,did_resolution,1416.207
+d5,vc_verification_k>1,trust_registry,6.951
+d5,vc_verification_k>1,status_anchor,1.943
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,3.218
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),19.193
+d5,vc_verification_k>1,total,1409.813
+d5,vc_verification_k>1,setup (config + readers),0.783
+d5,vc_verification_k>1,did_resolution,1374.739
+d5,vc_verification_k>1,trust_registry,6.955
+d5,vc_verification_k>1,status_anchor,1.702
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.485
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),22.551
+d5,vc_verification_k>1,total,1448.888
+d5,vc_verification_k>1,setup (config + readers),0.856
+d5,vc_verification_k>1,did_resolution,1420.254
+d5,vc_verification_k>1,trust_registry,5.027
+d5,vc_verification_k>1,status_anchor,1.859
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.433
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),18.011
+d5,vc_verification_k>1,total,1368.282
+d5,vc_verification_k>1,setup (config + readers),0.607
+d5,vc_verification_k>1,did_resolution,1338.007
+d5,vc_verification_k>1,trust_registry,5.388
+d5,vc_verification_k>1,status_anchor,2.259
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.572
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),18.781
+d5,vc_verification_k>1,total,1472.959
+d5,vc_verification_k>1,setup (config + readers),0.744
+d5,vc_verification_k>1,did_resolution,1439.119
+d5,vc_verification_k>1,trust_registry,5.635
+d5,vc_verification_k>1,status_anchor,2.296
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.654
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),21.651
+d5,vc_verification_k>1,total,1440.935
+d5,vc_verification_k>1,setup (config + readers),0.766
+d5,vc_verification_k>1,did_resolution,1417.341
+d5,vc_verification_k>1,trust_registry,5.746
+d5,vc_verification_k>1,status_anchor,1.833
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.390
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),12.024
+d5,vc_verification_k>1,total,1449.005
+d5,vc_verification_k>1,setup (config + readers),0.826
+d5,vc_verification_k>1,did_resolution,1423.789
+d5,vc_verification_k>1,trust_registry,8.053
+d5,vc_verification_k>1,status_anchor,2.003
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.472
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),11.264
+d5,vc_verification_k>1,total,1421.617
+d5,vc_verification_k>1,setup (config + readers),0.708
+d5,vc_verification_k>1,did_resolution,1400.820
+d5,vc_verification_k>1,trust_registry,5.479
+d5,vc_verification_k>1,status_anchor,1.951
+d5,vc_verification_k>1,accumulator_material + status_list_fetch,1.530
+d5,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),9.426
+d5,vc_verification_k1,total,1365.997
+d5,vc_verification_k1,setup (config + readers),0.701
+d5,vc_verification_k1,did_resolution,1349.295
+d5,vc_verification_k1,trust_registry,4.654
+d5,vc_verification_k1,status_anchor,1.810
+d5,vc_verification_k1,accumulator_material + status_list_fetch,1.397
+d5,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),6.731
+d5,vc_verification_k1,total,991.998
+d5,vc_verification_k1,setup (config + readers),0.714
+d5,vc_verification_k1,did_resolution,981.121
+d5,vc_verification_k1,trust_registry,4.322
+d5,vc_verification_k1,status_anchor,0.814
+d5,vc_verification_k1,accumulator_material + status_list_fetch,0.815
+d5,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.203
+combined,evm_tx:publish_accumulator,receipt_wait,252.377
+combined,evm_tx:publish_accumulator,total,258.931
+combined,evm_tx:publish_accumulator,build_sign_submit,3.574
+combined,evm_tx:publish_accumulator,poll_interval,250.000
+combined,evm_tx:publish_accumulator,receipt_wait,252.798
+combined,evm_tx:publish_accumulator,total,259.647
+combined,evm_tx:publish_accumulator,build_sign_submit,3.761
+combined,evm_tx:publish_accumulator,poll_interval,250.000
+combined,evm_tx:publish_accumulator,receipt_wait,253.119
+combined,evm_tx:publish_accumulator,total,263.923
+combined,evm_tx:publish_accumulator,build_sign_submit,7.754
+combined,evm_tx:publish_accumulator,poll_interval,250.000
+combined,evm_tx:publish_accumulator,receipt_wait,253.470
+combined,evm_tx:publish_accumulator,total,261.156
+combined,evm_tx:publish_accumulator,build_sign_submit,3.479
+combined,evm_tx:publish_accumulator,poll_interval,250.000
+combined,evm_tx:publish_accumulator,receipt_wait,252.157
+combined,evm_tx:publish_accumulator,total,261.398
+combined,evm_tx:publish_accumulator,build_sign_submit,3.747
+combined,evm_tx:publish_accumulator,poll_interval,250.000
+combined,evm_tx:publish_accumulator,receipt_wait,252.610
+combined,evm_tx:publish_accumulator,total,262.940
+combined,evm_tx:publish_accumulator,build_sign_submit,6.278
+combined,evm_tx:publish_accumulator,poll_interval,250.000
+combined,evm_tx:publish_accumulator,receipt_wait,251.900
+combined,evm_tx:publish_accumulator,total,260.293
+combined,evm_tx:publish_accumulator,build_sign_submit,4.768
+combined,evm_tx:publish_accumulator,poll_interval,250.000
+combined,evm_tx:register_status_list,receipt_wait,252.575
+combined,evm_tx:register_status_list,total,259.996
+combined,evm_tx:register_status_list,build_sign_submit,3.256
+combined,evm_tx:register_status_list,poll_interval,250.000
+combined,lifecycle:issue_root,total,276.631
+combined,lifecycle:deliver_root,total,7.483
+combined,vc_verification_k1,total,39.538
+combined,vc_verification_k1,setup (config + readers),4.687
+combined,vc_verification_k1,did_resolution,26.538
+combined,vc_verification_k1,trust_registry,2.904
+combined,vc_verification_k1,status_anchor,0.575
+combined,vc_verification_k1,accumulator_material + status_list_fetch,0.730
+combined,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.264
+combined,evm_tx:update_status_list,receipt_wait,253.369
+combined,evm_tx:update_status_list,total,261.589
+combined,evm_tx:update_status_list,build_sign_submit,3.515
+combined,evm_tx:update_status_list,poll_interval,250.000
+combined,lifecycle:revoke_root,total,268.347
+combined,lifecycle:issue_root,total,14.578
+combined,lifecycle:deliver_root,total,5.322
+combined,vc_verification_k1,total,44.724
+combined,vc_verification_k1,setup (config + readers),5.045
+combined,vc_verification_k1,did_resolution,27.497
+combined,vc_verification_k1,trust_registry,3.869
+combined,vc_verification_k1,status_anchor,0.795
+combined,vc_verification_k1,accumulator_material + status_list_fetch,1.094
+combined,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),5.176
+combined,vc_verification_k>1,total,82.288
+combined,vc_verification_k>1,setup (config + readers),7.661
+combined,vc_verification_k>1,did_resolution,44.505
+combined,vc_verification_k>1,trust_registry,6.660
+combined,vc_verification_k>1,status_anchor,1.577
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,1.722
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),18.439
+combined,vc_verification_k>1,total,77.041
+combined,vc_verification_k>1,setup (config + readers),6.390
+combined,vc_verification_k>1,did_resolution,38.568
+combined,vc_verification_k>1,trust_registry,6.201
+combined,vc_verification_k>1,status_anchor,1.653
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,1.786
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),20.620
+combined,vc_verification_k>1,total,58.539
+combined,vc_verification_k>1,setup (config + readers),0.622
+combined,vc_verification_k>1,did_resolution,30.449
+combined,vc_verification_k>1,trust_registry,5.388
+combined,vc_verification_k>1,status_anchor,1.428
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,1.403
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),18.088
+combined,vc_verification_k>1,total,66.752
+combined,vc_verification_k>1,setup (config + readers),0.945
+combined,vc_verification_k>1,did_resolution,32.546
+combined,vc_verification_k>1,trust_registry,5.293
+combined,vc_verification_k>1,status_anchor,1.295
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,1.999
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),22.817
+combined,vc_verification_k>1,total,85.935
+combined,vc_verification_k>1,setup (config + readers),0.937
+combined,vc_verification_k>1,did_resolution,42.838
+combined,vc_verification_k>1,trust_registry,7.073
+combined,vc_verification_k>1,status_anchor,3.022
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,2.120
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),27.748
+combined,vc_verification_k>1,total,74.792
+combined,vc_verification_k>1,setup (config + readers),1.067
+combined,vc_verification_k>1,did_resolution,36.108
+combined,vc_verification_k>1,trust_registry,7.129
+combined,vc_verification_k>1,status_anchor,1.892
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,2.074
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),24.618
+combined,vc_verification_k>1,total,59.822
+combined,vc_verification_k>1,setup (config + readers),0.984
+combined,vc_verification_k>1,did_resolution,35.407
+combined,vc_verification_k>1,trust_registry,6.848
+combined,vc_verification_k>1,status_anchor,1.593
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,1.783
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),11.527
+combined,vc_verification_k>1,total,52.611
+combined,vc_verification_k>1,setup (config + readers),0.678
+combined,vc_verification_k>1,did_resolution,32.777
+combined,vc_verification_k>1,trust_registry,5.229
+combined,vc_verification_k>1,status_anchor,1.476
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,1.425
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),9.621
+combined,vc_verification_k>1,total,62.169
+combined,vc_verification_k>1,setup (config + readers),0.913
+combined,vc_verification_k>1,did_resolution,36.085
+combined,vc_verification_k>1,trust_registry,6.221
+combined,vc_verification_k>1,status_anchor,1.634
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,1.819
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),13.464
+combined,vc_verification_k1,total,46.313
+combined,vc_verification_k1,setup (config + readers),0.896
+combined,vc_verification_k1,did_resolution,29.995
+combined,vc_verification_k1,trust_registry,4.725
+combined,vc_verification_k1,status_anchor,1.298
+combined,vc_verification_k1,accumulator_material + status_list_fetch,1.464
+combined,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),6.443
+combined,vc_verification_k1,total,35.359
+combined,vc_verification_k1,setup (config + readers),0.627
+combined,vc_verification_k1,did_resolution,23.773
+combined,vc_verification_k1,trust_registry,3.654
+combined,vc_verification_k1,status_anchor,1.033
+combined,vc_verification_k1,accumulator_material + status_list_fetch,0.684
+combined,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),4.870
+combined,evm_tx:update_status_list,receipt_wait,252.430
+combined,evm_tx:update_status_list,total,260.142
+combined,evm_tx:update_status_list,build_sign_submit,3.852
+combined,evm_tx:update_status_list,poll_interval,250.000
+combined,lifecycle:revoke_root,total,275.640
+combined,lifecycle:issue_root,total,8.522
+combined,lifecycle:deliver_root,total,5.246
+combined,vc_verification_k1,total,30.218
+combined,vc_verification_k1,setup (config + readers),0.698
+combined,vc_verification_k1,did_resolution,21.370
+combined,vc_verification_k1,trust_registry,2.869
+combined,vc_verification_k1,status_anchor,0.591
+combined,vc_verification_k1,accumulator_material + status_list_fetch,0.737
+combined,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),3.218
+combined,evm_tx:update_status_list,receipt_wait,252.173
+combined,evm_tx:update_status_list,total,259.132
+combined,evm_tx:update_status_list,build_sign_submit,3.707
+combined,evm_tx:update_status_list,poll_interval,250.000
+combined,lifecycle:revoke_root,total,270.526
+combined,lifecycle:issue_root,total,13.322
+combined,lifecycle:deliver_root,total,10.294
+combined,vc_verification_k1,total,32.367
+combined,vc_verification_k1,setup (config + readers),0.648
+combined,vc_verification_k1,did_resolution,21.838
+combined,vc_verification_k1,trust_registry,3.347
+combined,vc_verification_k1,status_anchor,0.677
+combined,vc_verification_k1,accumulator_material + status_list_fetch,0.745
+combined,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),4.213
+combined,vc_verification_k>1,total,78.575
+combined,vc_verification_k>1,setup (config + readers),0.953
+combined,vc_verification_k>1,did_resolution,36.536
+combined,vc_verification_k>1,trust_registry,7.107
+combined,vc_verification_k>1,status_anchor,1.752
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,2.104
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),28.053
+combined,vc_verification_k>1,total,75.885
+combined,vc_verification_k>1,setup (config + readers),0.928
+combined,vc_verification_k>1,did_resolution,33.879
+combined,vc_verification_k>1,trust_registry,6.656
+combined,vc_verification_k>1,status_anchor,1.672
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,2.016
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),28.759
+combined,vc_verification_k>1,total,79.427
+combined,vc_verification_k>1,setup (config + readers),0.849
+combined,vc_verification_k>1,did_resolution,38.218
+combined,vc_verification_k>1,trust_registry,6.312
+combined,vc_verification_k>1,status_anchor,1.825
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,1.961
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),28.209
+combined,vc_verification_k>1,total,50.303
+combined,vc_verification_k>1,setup (config + readers),0.590
+combined,vc_verification_k>1,did_resolution,24.306
+combined,vc_verification_k>1,trust_registry,3.625
+combined,vc_verification_k>1,status_anchor,1.100
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,1.324
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),18.070
+combined,vc_verification_k>1,total,61.143
+combined,vc_verification_k>1,setup (config + readers),1.037
+combined,vc_verification_k>1,did_resolution,29.521
+combined,vc_verification_k>1,trust_registry,5.277
+combined,vc_verification_k>1,status_anchor,1.690
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,1.573
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),20.413
+combined,vc_verification_k>1,total,69.769
+combined,vc_verification_k>1,setup (config + readers),0.974
+combined,vc_verification_k>1,did_resolution,33.924
+combined,vc_verification_k>1,trust_registry,5.890
+combined,vc_verification_k>1,status_anchor,1.634
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,2.175
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),23.879
+combined,vc_verification_k>1,total,55.708
+combined,vc_verification_k>1,setup (config + readers),1.008
+combined,vc_verification_k>1,did_resolution,30.142
+combined,vc_verification_k>1,trust_registry,5.336
+combined,vc_verification_k>1,status_anchor,1.480
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,1.956
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),13.790
+combined,vc_verification_k>1,total,55.136
+combined,vc_verification_k>1,setup (config + readers),0.759
+combined,vc_verification_k>1,did_resolution,31.599
+combined,vc_verification_k>1,trust_registry,4.577
+combined,vc_verification_k>1,status_anchor,1.292
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,1.655
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),13.575
+combined,vc_verification_k>1,total,66.040
+combined,vc_verification_k>1,setup (config + readers),0.945
+combined,vc_verification_k>1,did_resolution,38.778
+combined,vc_verification_k>1,trust_registry,6.617
+combined,vc_verification_k>1,status_anchor,1.768
+combined,vc_verification_k>1,accumulator_material + status_list_fetch,1.953
+combined,vc_verification_k>1,cryptography (commitment + signature + witnesses + coverage),14.107
+combined,vc_verification_k1,total,58.623
+combined,vc_verification_k1,setup (config + readers),0.930
+combined,vc_verification_k1,did_resolution,35.992
+combined,vc_verification_k1,trust_registry,6.282
+combined,vc_verification_k1,status_anchor,1.796
+combined,vc_verification_k1,accumulator_material + status_list_fetch,2.018
+combined,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),9.660
+combined,vc_verification_k1,total,38.722
+combined,vc_verification_k1,setup (config + readers),0.867
+combined,vc_verification_k1,did_resolution,25.151
+combined,vc_verification_k1,trust_registry,4.660
+combined,vc_verification_k1,status_anchor,0.872
+combined,vc_verification_k1,accumulator_material + status_list_fetch,1.045
+combined,vc_verification_k1,cryptography (commitment + signature + witnesses + coverage),4.786
+combined,evm_tx:update_status_list,receipt_wait,252.020
+combined,evm_tx:update_status_list,total,258.150
+combined,evm_tx:update_status_list,build_sign_submit,3.210
+combined,evm_tx:update_status_list,poll_interval,250.000
+combined,lifecycle:revoke_root,total,266.704
