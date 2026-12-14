@@ -726,3 +726,83 @@ Branch `experiment/capagent-comparison`, from `6c87c51`; see
   from the data (F13 from the E10 breakdown).
 - **Batch witness probe**: accepts every valid set and rejects a wrong
   element and a wrong witness for k = 1..130.
+
+## 15. Verification infrastructure defaults (14/12/2026)
+
+Three changes to the infrastructure around delegation verification, approved
+for adoption; none of them touches the credential, presentation, accumulator,
+verification procedure, trust model or revocation semantics
+(`docs/OPTIMIZATIONS.md`).
+
+- **Persistent DID resolver as the default** (`DELEMAS_DID_RESOLVER=persistent`;
+  `process` stays selectable). Same resolution code as the per-call process,
+  owner-private socket with a per-start token, no cache of resolved documents
+  or status data: every verification reads the registry again
+  (`docs/DID_RESOLVER_OPTIMIZATION.md` §10). `resolver-equivalence.test.mjs`
+  on Anvil: 5/5 (publication, rotation, removal and expiry give the same
+  results as the script; invalid requests rejected; concurrent requests
+  isolated; crash and restart fail closed; unavailable, silent and
+  wrong-chain RPC endpoints rejected).
+- **Receipt polling of 250 ms in the local Anvil stack**
+  (`DELEMAS_EVM_RECEIPT_POLL_MS=250`; 7000 reproduces the original
+  behaviour; not a value for external chains). Only the polling frequency
+  changes: the receipt is still awaited, its status checked, and the anchor
+  read back (existence, purpose, version, hash) before an operation reports
+  success (`services/delemas-adapter/src/evm_profile.rs`;
+  `docs/EVM_RECEIPT_POLLING.md`).
+- **Reuse of the registry connection between verifications**
+  (`DELEMAS_VERIFIER_CONNECTIONS=reuse`; `per-verification` keeps the
+  original behaviour). Only the connection to the configured endpoint is
+  kept; its chain id is read again before every reuse, and the reader is
+  dropped on a chain-id mismatch or after any failed verification. Nothing
+  read through it (identity documents, status lists, anchors, trust anchors)
+  is kept (`docs/VERIFIER_CONNECTION_REUSE.md`). Tests in
+  `services/delemas-core-node`: 8/8 (setting parsing, one connection reused
+  with the chain id re-read, chain-id change fails closed and drops the
+  reader, no reuse across endpoints, no reuse after a failure,
+  `per-verification` keeps nothing). Probe
+  `examples/verifier_setup_probe.rs` (local Anvil, 200 repetitions): opening
+  a connection per verification 1.29 ms median, reused reader with chain-id
+  check 0.22 ms.
+
+Regression on `06c7476`: Rust library 161/161; Node suites gateway 286,
+console 126, orchestrator-runtime 449, agent-runtime 250, mcp-shared 42,
+runner 62, plan-contracts 32, orchestrator 81, all passing; OPA policy tests
+PASS. Scripted end-to-end sessions with the five configurations (original,
+each change alone, all three) completed with the same 28 authorization
+decisions and a pull request; the measurements and the configuration files
+are archived in
+`docs/reproducibility/infrastructure-2026-12-14/`. A revocation of the
+operational Root under the new defaults stopped the session at the next
+verification (`VerificationRejectedError`), as before.
+
+## 16. Frozen reference configuration of the comparison (14/12/2026)
+
+The configuration of the definitive comparison campaign is
+`deploy/experiment/reference.env` (persistent DID resolver, 250 ms receipt
+polling on local Anvil, registry connection reuse, CapAgent grouped requests
+as the primary reference with per-permission requests as sensitivity,
+batched reads and writes, per-operation MCP lifecycle, authorization and
+experiment timing on). Start the stack with
+`set -a; . deploy/experiment/reference.env; set +a; docker compose up -d` and
+check the running application against it with
+`deploy/experiment/check-config.sh`, which also prints the commit (clean or
+dirty), the image, the CapAgent build information and the Node/OpenSSL
+versions. Data collected before this configuration (the pilots and the
+infrastructure "original" rows) are not combined with data collected under
+it.
+
+Recorded versions: CapAgent `b335d83` (cJSON v1.7.17, gcc Debian 12.2.0)
+inside the image, Node 22.15.0 / OpenSSL 3.0.16 in the application container;
+offline runner built with rustc 1.97.0, Node 22.23.5 and matplotlib 3.11.2 on
+the measurement host. Checks on the stack built from `e82675a`:
+`check-config.sh` exit 0 with every variable as in `reference.env`; one
+scripted CapAgent session (grouped) completed with a pull request; one
+revocation probe stopped the session at the next verification.
+
+Offline campaigns E1–E11 are executable on this configuration: smoke run of
+all campaigns from `f8f1056` (code identical to this commit) with 36 783
+observations and 0 failures, 15 797 aggregated groups, figures F01–F12 and
+F14 drawn (F13 needs the E10 infrastructure run, `run-infrastructure.sh`).
+The 65 rows of `unsupported.csv` are the E11 cases that CapAgent cannot
+express and are reported as such (`docs/OFFLINE_EVALUATION.md`).
