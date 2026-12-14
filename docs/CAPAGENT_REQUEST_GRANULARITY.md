@@ -1,7 +1,7 @@
-# CapAgent request granularity: reference configuration and grouped variant
+# CapAgent request granularity: per-permission and grouped requests
 
-Branch `experiment/capagent-comparison` only. An **integration sensitivity
-variant**, not a CapAgent mechanism: the library, Alg. 2 (request) and Alg. 3
+Branch `experiment/capagent-comparison` only. An **integration choice of the
+adapter**, not a CapAgent mechanism: the library, Alg. 2 (request) and Alg. 3
 (verification) are the same in both configurations.
 
 ## 1. Facts from the paper and the artifact (pinned `b335d83`)
@@ -33,8 +33,8 @@ invalid values disable the CapAgent option; recorded in the session record
 
 | Value | Presentation |
 |---|---|
-| `per-permission` (default, reference) | version 1: `requests[i]` is the request for required permission `i` |
-| `grouped` | version 2: `requests: [{covers: [indices], request}]` |
+| `per-permission` (Compose default; campaign sensitivity) | version 1: `requests[i]` is the request for required permission `i` |
+| `grouped` (proposed campaign reference) | version 2: `requests: [{covers: [indices], request}]` |
 
 The verifier accepts only the format of its configuration (no fallback).
 
@@ -92,6 +92,10 @@ campaign (E2, E7, E9) for both configurations.
 
 ## 5. Status
 
-Implemented, validated offline, **not** the default. Whether the definitive
-comparison uses it as the main CapAgent configuration or as a sensitivity
-analysis is a supervisor decision; both are reported either way.
+Implemented and validated offline. It is not the Compose default
+(`per-permission`, the original adapter behaviour), but it is the proposed
+**primary CapAgent reference** of the comparison campaign
+(`deploy/experiment/reference.env`, 14/12/2026): it is the most efficient
+validated configuration, and `per-permission` is reported as the sensitivity
+configuration. The final choice remains a supervisor decision; both are
+reported either way.

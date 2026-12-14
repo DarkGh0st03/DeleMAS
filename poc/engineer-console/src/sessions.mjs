@@ -1094,7 +1094,7 @@ export class EngineerSessions {
         scripted_usage: SCRIPTED_USAGE_NOTE} : {}),
       delegation_mechanism: mechanism,
       ...(mechanism === "capagent" ? {delegation_mechanism_revision: this.#core.capagent.revision,
-        // Adapter sensitivity variant in force for this session (trusted configuration).
+        // Adapter request granularity in force for this session (trusted configuration).
         delegation_mechanism_variant: "capagent-" + (this.#core.capagent.requestGranularity ?? "per-permission")}
         : {delegation_mechanism_variant: "delemas"}),
       request_id: request.id, requirement: request.requirement,

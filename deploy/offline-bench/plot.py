@@ -28,8 +28,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 STYLE = {
     "delemas-individual": dict(color="#0072B2", marker="o", linestyle="-", label="DeleMAS, individual membership checks (reference)"),
     "delemas-randomized-batch": dict(color="#CC79A7", marker="D", linestyle="-.", label="DeleMAS, randomized batch (experimental)"),
-    "capagent-per-permission": dict(color="#D55E00", marker="s", linestyle="--", label="CapAgent, one request per permission"),
-    "capagent-grouped": dict(color="#009E73", marker="^", linestyle=":", label="CapAgent, grouped requests (sensitivity)"),
+    "capagent-per-permission": dict(color="#D55E00", marker="s", linestyle="--", label="CapAgent, one request per permission (sensitivity)"),
+    "capagent-grouped": dict(color="#009E73", marker="^", linestyle=":", label="CapAgent, grouped requests (primary reference)"),
 }
 LAYER_DASH = {"native": "-", "native-core": (0, (1, 1)), "binding": "--", "adapter": "-.", "gateway-verifier": (0, (5, 1)),
               "native-chain": "--", "legacy-binding": (0, (3, 1, 1, 1))}
