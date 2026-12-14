@@ -573,3 +573,10 @@ a.btn { text-decoration: none; }
 .exp-label-row input, .exp-label-row select { width: auto; flex: 1 1 120px; padding: 4px 8px; font-size: .8rem; }
 .exp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
 .exp-actions select { width: auto; padding: 6px 10px; font-size: .84rem; }
+
+/* Read-only view of a recorded approval */
+.authz-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 12px; font-size: .92rem; }
+.authz-facts dt { font-weight: 600; }
+.authz-facts dd { margin: 0; overflow-wrap: anywhere; }
+#review-dialog.readonly input[type=checkbox] { cursor: default; }
+#review-dialog.readonly label.op-chip { cursor: default; }

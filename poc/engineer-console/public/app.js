@@ -804,6 +804,7 @@ function renderHeader(s) {
   $("sv-gateway-note").textContent = isCapAgent(s)
     ? "(CapAgent verification of the capability request + OPA)" : "(Rust verification of the VP + OPA)";
   $("sv-review").hidden = s.phase !== "awaiting_review";
+  $("sv-authz").hidden = !hasApproval(s);
   $("sv-stop").hidden = s.phase !== "executing";
 }
 
@@ -1072,6 +1073,7 @@ function renderGateway(s) {
 }
 
 $("sv-review").addEventListener("click", () => openReview(sessionData));
+$("sv-authz").addEventListener("click", () => openReview(sessionData, {readOnly: true}));
 $("sv-stop").addEventListener("click", async () => {
   if (!confirm("Stop the execution? The Root is revoked and the agents can no longer operate.")) return;
   try { await api("POST", "/api/sessions/" + currentSession + "/stop", {}); } catch (error) { alert(error.message); }
@@ -1090,8 +1092,11 @@ const WORKFLOW_GRANTS = [
 const MAX_APPROVED_PERMISSIONS = 128;
 // Hierarchical review state. Presentation only: the approval submits the
 // selected proposal ids, and the server signs exactly those pairs.
+// readOnly: view of a completed approval from the persisted session record;
+// nothing in it can select, sign, reject or stop (navigation and filter only).
 const review = {tree: null, selected: new Set(), visible: null, collapsed: new Set(), rows: new Map(),
-  chips: new Map(), filterTimer: 0};
+  chips: new Map(), filterTimer: 0, readOnly: false};
+const hasApproval = s => !!(s && s.proposal && s.approval && Array.isArray(s.approval.permission_ids));
 function updateCount() {
   const t = review.tree;
   if (!t) return;
@@ -1100,7 +1105,7 @@ function updateCount() {
     const st = states.get(id);
     row.box.checked = st.state === "checked";
     row.box.indeterminate = st.state === "indeterminate";
-    row.box.disabled = st.state === "empty";
+    row.box.disabled = review.readOnly || st.state === "empty";
     row.count.textContent = st.total ? st.selected + "/" + st.total : "";
     row.node.hidden = st.state === "empty";
     const open = review.visible ? true : !review.collapsed.has(id);
@@ -1112,12 +1117,22 @@ function updateCount() {
   }
   for (const [id, chip] of review.chips) {
     chip.input.checked = review.selected.has(id);
+    chip.input.disabled = review.readOnly;
     chip.label.classList.toggle("off", !chip.input.checked);
     chip.label.hidden = !!review.visible && !review.visible.has(id);
   }
   for (const row of document.querySelectorAll("#rv-tree .trow.scope"))
     row.hidden = [...row.querySelectorAll("label.op-chip")].every(l => l.hidden);
   const ids = ReviewTree.selectedIds(t, review.selected);
+  if (review.readOnly) {
+    message("rv-warnings", "");
+    $("rv-count").textContent = ids.length + " of " + t.total + " proposed permissions approved" +
+      (t.total > ids.length ? " (" + (t.total - ids.length) + " removed)" : "");
+    $("rv-filter-note").textContent = review.visible
+      ? "Showing " + (review.visible.size) + " of " + t.total + " permissions." : "";
+    renderAuthoritySummary();
+    return;
+  }
   const granted = new Set(ids.map(id => t.permissions.get(id).operation));
   const warnings = WORKFLOW_GRANTS.filter(([op]) => !granted.has(op)).map(([, text]) => "Warning: " + text + ".");
   const overCap = ids.length > MAX_APPROVED_PERMISSIONS;
@@ -1138,7 +1153,7 @@ function updateCount() {
 /** The exact (operation, resource) pairs that will be signed. */
 function renderAuthoritySummary() {
   const sum = ReviewTree.summary(review.tree, review.selected);
-  $("rv-summary-title").textContent = "Exact authority you will sign: " + sum.selected + " permission" +
+  $("rv-summary-title").textContent = (review.readOnly ? "Exact authority approved: " : "Exact authority you will sign: ") + sum.selected + " permission" +
     (sum.selected === 1 ? "" : "s") + (sum.removed ? " (" + sum.removed + " removed from the proposal)" : "") +
     (sum.directoryScoped ? " · " + sum.directoryScoped + " directory-scoped" : "");
   const box = $("rv-summary"); box.replaceChildren();
@@ -1163,6 +1178,7 @@ function permissionChip(p) {
   input.type = "checkbox"; input.value = p.id; input.dataset.operation = p.operation;
   input.setAttribute("aria-label", "Grant " + p.operation + " on " + p.label);
   input.addEventListener("change", () => {
+    if (review.readOnly) { updateCount(); return; }
     review.selected = ReviewTree.setPermission(review.tree, p.id, input.checked, review.selected); updateCount();
   });
   label.title = p.operation + " — " + p.resource;
@@ -1188,6 +1204,7 @@ function treeNode(n, depth) {
   const box = el("input"); box.type = "checkbox"; box.className = "tbox";
   box.setAttribute("aria-label", "Select every proposed permission under " + (n.path || n.label));
   box.addEventListener("change", () => {
+    if (review.readOnly) { updateCount(); return; }
     review.selected = ReviewTree.setNode(t, n.id, box.checked, review.selected, review.visible); updateCount();
   });
   row.appendChild(box);
@@ -1217,9 +1234,11 @@ function treeNode(n, depth) {
   review.rows.set(n.id, {node: wrap, box, count, toggle, children});
   return wrap;
 }
-function renderReviewTree(permissions) {
+function renderReviewTree(permissions, approvedIds) {
   const t = ReviewTree.build(permissions);
-  review.tree = t; review.selected = new Set(t.permissions.keys()); review.visible = null;
+  review.tree = t; review.visible = null;
+  review.selected = approvedIds ? new Set([...t.permissions.keys()].filter(id => approvedIds.has(id)))
+    : new Set(t.permissions.keys());
   review.rows = new Map(); review.chips = new Map();
   // Large proposals open collapsed below the first directory level.
   review.collapsed = new Set(t.total > 60
@@ -1233,8 +1252,14 @@ function applyReviewFilter() {
   review.visible = query || kind !== "all" ? ReviewTree.filterIds(review.tree, {query, kind}) : null;
   updateCount();
 }
-function openReview(s) {
-  if (!s || s.phase !== "awaiting_review") return;
+function openReview(s, {readOnly = false} = {}) {
+  if (readOnly ? !hasApproval(s) : (!s || s.phase !== "awaiting_review")) return;
+  review.readOnly = readOnly;
+  $("review-dialog").classList.toggle("readonly", readOnly);
+  $("review-title").textContent = readOnly ? "Approved permissions" : "Approve these permissions?";
+  for (const id of ["rv-all", "rv-none", "rv-hint", "rv-password-field", "rv-msg", "rv-foot"]) $(id).hidden = readOnly;
+  $("rv-readonly-foot").hidden = !readOnly;
+  $("rv-authz-facts").hidden = !readOnly;
   $("rv-repo").textContent = s.repository.owner + "/" + s.repository.name;
   $("rv-branch").textContent = s.work_branch;
   $("rv-framework").textContent = frameworkName(s);
@@ -1246,17 +1271,34 @@ function openReview(s) {
   const until = s.proposal.expires_at ? new Date(s.proposal.expires_at) : null;
   $("rv-expiry").textContent = until ? "Can be signed until " + until.toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"}) + " (" +
     Math.max(0, Math.round((until - Date.now()) / 60000)) + " minutes left); after that, Planning must be repeated." : "";
-  const note = s.mode === "scripted" ? "SIMULATED proposal: no AI model was used. Review every permission carefully." : "";
+  const note = s.mode === "scripted" ? (readOnly ? "SIMULATED proposal: no AI model was used."
+    : "SIMULATED proposal: no AI model was used. Review every permission carefully.") : "";
   $("rv-simulated").hidden = !note; $("rv-simulated").textContent = note;
-  renderProfileReview(s);
+  if (readOnly) { $("rv-expiry").textContent = ""; $("rv-profile").hidden = true; renderApprovalFacts(s); }
+  else renderProfileReview(s);
   for (const [id, items] of [["rv-assumptions", s.proposal.assumptions], ["rv-uncertainties", s.proposal.uncertainties]]) {
     const list = $(id); list.replaceChildren();
     for (const t of items.length ? items : ["(none)"]) list.appendChild(el("li", "", t));
   }
-  renderReviewTree(s.proposal.permissions);
+  renderReviewTree(s.proposal.permissions, readOnly ? new Set(s.approval.permission_ids) : undefined);
   $("rv-password").value = ""; message("rv-msg", "");
   updateCount();
   $("review-dialog").showModal();
+}
+/** Facts of the recorded approval. Session status is the console's lifecycle
+ * state, not a live check of the signed credential. */
+function renderApprovalFacts(s) {
+  const dl = $("rv-authz-facts"); dl.replaceChildren();
+  const add = (term, value, title) => {
+    dl.appendChild(el("dt", "", term));
+    const dd = el("dd", "", value); if (title) dd.title = title; dl.appendChild(dd);
+  };
+  const at = Date.parse(s.approval.at);
+  add("Approved", Number.isFinite(at) ? new Date(at).toLocaleString("en-GB") : String(s.approval.at ?? "—"));
+  add("Signed permissions", String(s.approval.permission_count ?? s.approval.permission_ids.length));
+  const digest = typeof s.approval.proposal_digest === "string" ? s.approval.proposal_digest : "";
+  add("Proposal digest", digest ? digest.slice(0, 16) + "…" : "—", digest || undefined);
+  add("Session status", (PHASES[s.phase] || s.phase) + " (console record; not a live check of the credential)");
 }
 /** The test profile the Engineer is about to sign, compared with the last
  * signed one: a new or changed profile is shown prominently. */
@@ -1278,6 +1320,7 @@ function renderProfileReview(s) {
     (profile.test_sources.version === 2 ? " · test-source profile version 2" : "")));
 }
 function setAll(value) {
+  if (review.readOnly) return;
   review.selected = ReviewTree.setNode(review.tree, "root", value, review.selected, review.visible); updateCount();
 }
 $("rv-all").addEventListener("click", () => setAll(true));
@@ -1291,7 +1334,9 @@ $("rv-filter").addEventListener("input", () => {
 });
 $("rv-kind").addEventListener("change", applyReviewFilter);
 $("rv-close").addEventListener("click", () => $("review-dialog").close());
+$("rv-done").addEventListener("click", () => $("review-dialog").close());
 $("rv-approve").addEventListener("click", async () => {
+  if (review.readOnly) return;
   const ids = ReviewTree.selectedIds(review.tree, review.selected);
   const password = $("rv-password").value;
   if (!password) { message("rv-msg", "Enter your password to sign.", "error"); return; }
@@ -1304,6 +1349,7 @@ $("rv-approve").addEventListener("click", async () => {
   await loadSession();
 });
 $("rv-reject").addEventListener("click", async () => {
+  if (review.readOnly) return;
   if (!confirm("Reject the proposal? The preliminary Root is revoked and the session ends.")) return;
   try {
     await api("POST", "/api/sessions/" + currentSession + "/stop", {});
