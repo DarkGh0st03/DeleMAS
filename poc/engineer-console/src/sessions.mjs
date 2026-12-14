@@ -346,7 +346,7 @@ export function compositeDecisionOf(event) {
   const counts = {};
   for (const k of ["started_operations", "completed_operations", "failed_operation_index", "permission_count"])
     if (Number.isSafeInteger(event[k])) counts[k] = event[k];
-  // Gateway timings of the composite (15/12/2026; absent in older records):
+  // Gateway timings of the composite (14/12/2026; absent in older records):
   // one verification for all the reads; never added to total_ms.
   for (const k of ["verification_ms", "opa_ms", "provider_ms", "total_ms", "vp_size_bytes"])
     if (typeof event[k] === "number" && Number.isFinite(event[k])) counts[k] = event[k];

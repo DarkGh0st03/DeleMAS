@@ -135,7 +135,7 @@ export function effectiveSwitches(e = process.env) {
     optimizations: {
       batch_writes: (e.DELEMAS_BATCH_WRITES ?? e.DELEGATION_BATCH_WRITES ?? "1") !== "0",
       batch_reads: (e.DELEMAS_BATCH_READS ?? e.DELEGATION_BATCH_READS ?? "1") !== "0",
-      // Defaults follow trusted-core.mjs and compose.yaml (15/12/2026: persistent,
+      // Defaults follow trusted-core.mjs and compose.yaml (14/12/2026: persistent,
       // reuse, 250 ms in the local stack). Exports made before record their own values.
       did_resolver: env("DELEMAS_DID_RESOLVER", e) ?? "persistent",
       verifier_connections: env("DELEMAS_VERIFIER_CONNECTIONS", e) ?? "reuse",
@@ -175,7 +175,7 @@ export function buildManifest({session, request, labels, limits, envVars = proce
     created_at: now.toISOString(),
     implementation: {commit: runtime.implementation_commit, digest: runtime.implementation_digest},
     mechanism: {id: session.delegation_mechanism,
-      // null for sessions recorded before the variant field existed (15/12/2026);
+      // null for sessions recorded before the variant field existed (14/12/2026);
       // their CapAgent sessions used one request per permission.
       variant: session.delegation_mechanism_variant ?? null,
       capagent_upstream_revision: session.delegation_mechanism_revision ?? null},

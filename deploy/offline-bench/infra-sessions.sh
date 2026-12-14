@@ -7,11 +7,11 @@
 #   deploy/offline-bench/infra-sessions.sh OUT_DIR [sessions_per_configuration=2]
 #
 # Configurations (resolver / receipt polling / verifier connections):
-#   original   process    7000  per-verification   (stack before 15/12/2026)
+#   original   process    7000  per-verification   (stack before 14/12/2026)
 #   d1         persistent 7000  per-verification
 #   d3         process    250   per-verification
 #   d5         process    7000  reuse
-#   combined   persistent 250   reuse              (reference since 15/12/2026)
+#   combined   persistent 250   reuse              (reference since 14/12/2026)
 # Then: node deploy/offline-bench/infra-sessions-summary.mjs OUT_DIR
 set -u
 OUT="${1:?usage: infra-sessions.sh OUT_DIR [sessions]}"; N="${2:-2}"

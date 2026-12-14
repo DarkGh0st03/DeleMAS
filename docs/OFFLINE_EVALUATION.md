@@ -24,7 +24,7 @@ Every observation names its **layer**:
 | `binding` | CapAgent Node-API calls seen from JavaScript (marshalling included) |
 | `adapter` | CapAgent integration adapter (Engineer port, wallet: encoding, envelope, handles) |
 | `gateway-verifier` | the Gateway's CapAgent verifier in process (no HTTP, no OPA) |
-| `legacy-binding` | E9 only: the pre-15/12/2026 CapAgent verification path (root JSON parsed per request, second parse of every request) |
+| `legacy-binding` | E9 only: the pre-14/12/2026 CapAgent verification path (root JSON parsed per request, second parse of every request) |
 | `native-chain` | CapAgent depth sweeps: library operations on a chain built with the adapter's restriction encoding but without the adapter's depth-0/1 identification locks |
 | `serialization` | derived byte partitions of a sample object |
 

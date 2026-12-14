@@ -1,4 +1,4 @@
-# Implementation efficiency review of both mechanisms (15/12/2026)
+# Implementation efficiency review of both mechanisms (14/12/2026)
 
 Branch `experiment/capagent-comparison`. Symmetric review of the CapAgent
 integration and of DeleMAS, so that remaining differences can be attributed

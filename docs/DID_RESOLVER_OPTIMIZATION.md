@@ -1,6 +1,6 @@
 # DID resolution: persistent resolver service
 
-Selected with `DELEMAS_DID_RESOLVER`. Since 15/12/2026 the default is
+Selected with `DELEMAS_DID_RESOLVER`. Since 14/12/2026 the default is
 `persistent` (approved as the reference configuration; see §10); `process`,
 the original path, remains selectable for reproducibility and sensitivity
 analysis. Goal: make did:ethr resolution cheaper **without changing what is resolved,
@@ -265,7 +265,7 @@ The optimization acts only on DID resolution (identification and
 authentication infrastructure). It does not change cryptographic primitives,
 the delegation mechanism, the Gateway, OPA or the executor.
 
-## 10. Adoption as the default (15/12/2026)
+## 10. Adoption as the default (14/12/2026)
 
 Approved as the reference configuration of the definitive L2/L3 campaigns and
 adopted as the default of the Proof of Concept.

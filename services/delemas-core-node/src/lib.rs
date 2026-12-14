@@ -6,7 +6,7 @@
 //! the Node event loop and creates per-call Rc state, so no Rc crosses
 //! JavaScript threads or awaits. All errors are fail-closed and redacted.
 //!
-//! Connection reuse (15/12/2026, `CORE_RUST_REGISTRY_READER=reuse`, the
+//! Connection reuse (14/12/2026, `CORE_RUST_REGISTRY_READER=reuse`, the
 //! default; `per-verification` restores the original behaviour): the EVM
 //! registry reader, i.e. its Tokio runtime and RPC connection, is kept per
 //! libuv worker thread (thread-local, never shared across threads) and reused

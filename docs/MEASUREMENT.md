@@ -361,7 +361,7 @@ stderr) and Runner (another container) lines are joined offline:
 Container logs are lost when a container is recreated: export before any
 `docker compose up --build` or `down`.
 
-### 7.2 Additions of 15/12/2026 (fairness corrections)
+### 7.2 Additions of 14/12/2026 (fairness corrections)
 
 - **Planning composite reads** (both mechanisms): the composite decision now
   carries `verification_ms` (one verification for all its reads), `opa_ms`

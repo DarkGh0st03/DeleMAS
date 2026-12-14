@@ -412,7 +412,7 @@ test("each native process gets only its own secrets: Engineer core and one walle
   assert.throws(() => nativeEnvironment({local: incomplete, trust, anvilUrl: "x"}), /ROLE_DID_TEST/u);
 });
 
-test("DID resolver mode: persistent by default (15/12/2026), original by explicit owner choice", async () => {
+test("DID resolver mode: persistent by default (14/12/2026), original by explicit owner choice", async () => {
   const {didResolverMode, didResolverEnvironment, walletEnvironment, DID_RESOLVER_SOCKET} =
     await import("../src/trusted-core.mjs");
   assert.equal(didResolverMode({}), "persistent");

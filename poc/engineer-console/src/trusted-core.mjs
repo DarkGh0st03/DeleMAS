@@ -31,7 +31,7 @@ const need = (source, key) => {
 
 /**
  * DID resolution mode, chosen once at boot by the owner:
- *   "persistent" (default since 15/12/2026) one resolver service process,
+ *   "persistent" (default since 14/12/2026) one resolver service process,
  *                reached over an owner-private, token-authenticated socket by
  *                the Gateway verifier, the Engineer core and every wallet.
  *                Same libraries and chain; no caching of any resolution;

@@ -5,7 +5,7 @@ passed to the native verifier as `CORE_RUST_REGISTRY_READER`):
 
 | Value | Behaviour |
 |---|---|
-| `reuse` (default since 15/12/2026) | one `EvmRegistryReader` (Tokio runtime + JSON-RPC connection) per verifier thread, reused by the next verifications of that thread with the same endpoint, chain id and contracts |
+| `reuse` (default since 14/12/2026) | one `EvmRegistryReader` (Tokio runtime + JSON-RPC connection) per verifier thread, reused by the next verifications of that thread with the same endpoint, chain id and contracts |
 | `per-verification` (original) | a new runtime, connection and chain-id check for every verification |
 
 Any other value refuses to start.
@@ -41,7 +41,7 @@ one verification is unchanged.
   endpoint never receives a reused reader; a failed verification drops it;
   setting parsing.
 * Console: default and refusal of unknown values; Compose default.
-* Scripted end-to-end sessions with both values (`VALIDATION.md`, record of 15/12/2026).
+* Scripted end-to-end sessions with both values (`VALIDATION.md`, record of 14/12/2026).
 
 This changes neither the verification algorithm nor the freshness of any
 verification input; it does not affect the delegation mechanism.

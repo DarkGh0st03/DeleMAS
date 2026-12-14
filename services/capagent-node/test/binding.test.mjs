@@ -73,7 +73,7 @@ test("leaf expiry: honest client clamps; the correction is opt-in and reported",
 
 // ---------------------------------------------------------------------------
 // Parsed capability handles, verify() result fields and native timings
-// (integration efficiency, 15/12/2026). The library receives the same cap_t.
+// (integration efficiency, 14/12/2026). The library receives the same cap_t.
 
 test("capability handles: same results as JSON, reusable, never confused with keys", {skip}, () => {
   const {c0, c1, c2, orchestrator} = chain();

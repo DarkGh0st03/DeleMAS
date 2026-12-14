@@ -1,4 +1,4 @@
-# Infrastructure before/after (15/12/2026)
+# Infrastructure before/after (14/12/2026)
 
 `deploy/offline-bench/infra-sessions.sh OUT 2` on commit `e82675a` (app image
 built from it), local Compose stack, scripted models only (no provider),

@@ -115,7 +115,7 @@ export function authorizationRows(session) {
     verification_ms: d.verification_ms ?? null, opa_ms: d.opa_ms ?? null,
     reverification_ms: d.reverification_ms ?? null, provider_ms: d.provider_ms ?? d.gateway_timing?.provider_ms ?? null,
     // A composite Planning read carries its timings on the record itself
-    // (since 15/12/2026; null in older exports): one verification for all its
+    // (since 14/12/2026; null in older exports): one verification for all its
     // reads, opa_ms and provider_ms summed over the reads, total inclusive.
     total_ms: d.gateway_timing?.total_ms ?? (d.composite ? d.total_ms : null) ?? null,
     batch_verification: d.batch_verification ?? null,

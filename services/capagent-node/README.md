@@ -29,7 +29,7 @@ platform; see [`docs/CAPAGENT_INTEGRATION.md`](../../docs/CAPAGENT_INTEGRATION.m
   `enforceLeafExpiry` flag of `verify()`. It is a protocol-conformance
   correction (paper, Alg. 3, line 5), reported separately from the library
   status.
-- Efficiency (15/12/2026): `loadCapability(json)` parses a capability once
+- Efficiency (14/12/2026): `loadCapability(json)` parses a capability once
   into an immutable handle (Node-API type-tagged, never accepted as a key)
   that `derive`, `request` and `verify` accept in place of JSON; `verify()`
   also returns the `uid` and expiries of the request it parsed;

@@ -12,7 +12,7 @@
  *   adapter        Engineer port / wallet operations (encoding, envelope, handles)
  *   gateway-verifier  CapAgentVerifier.verifyMultiple: parameters, binding,
  *                  depth check, uid replay registry (no HTTP, no OPA)
- *   legacy-binding (E9) the pre-15/12/2026 verification path: root JSON parsed
+ *   legacy-binding (E9) the pre-14/12/2026 verification path: root JSON parsed
  *                  per request and a second parse of each request (inspect)
  *   native-chain   depth campaigns: the same library operations on a chain of
  *                  d+2 nodes built with the adapter's restriction encoding but
@@ -201,7 +201,7 @@ async function adapterPoint(binding, point, granularity, out, samples) {
     out.row(point.id, conf, "L0", "native-core", "verify:cap_verify", "time", rep, capC, "us", bst);
     out.row(point.id, conf, "L0", "native", "verify", "time", rep, capC + deser, "us", bst, "cap_verify + C deserialization of request and parameters");
     if (legacy !== null)
-      out.row(point.id, conf, "L1", "legacy-binding", "verify", "time", rep, legacy, "us", "ok", "root JSON parsed per request + inspect (before 15/12/2026)");
+      out.row(point.id, conf, "L1", "legacy-binding", "verify", "time", rep, legacy, "us", "ok", "root JSON parsed per request + inspect (before 14/12/2026)");
   }
   out.flush();
 }

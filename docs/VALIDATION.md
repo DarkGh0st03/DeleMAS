@@ -698,7 +698,7 @@ documentation commit of the integration. The experimental branch
 `experiment/capagent-comparison` receives the same implementation
 (`docs/reproducibility/ancestor-evidence-dedup/PROPAGATION_PLAN.md`).
 
-## 14. Fairness corrections and offline campaign (15/12/2026)
+## 14. Fairness corrections and offline campaign (14/12/2026)
 
 Branch `experiment/capagent-comparison`, from `6c87c51`; see
 [`EFFICIENCY_REVIEW.md`](EFFICIENCY_REVIEW.md),
