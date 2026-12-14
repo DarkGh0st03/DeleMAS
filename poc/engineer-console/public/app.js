@@ -524,12 +524,16 @@ const MODES = {gemini: "Gemini",
   scripted: "Simulated (no AI)"};
 const STEPS = ["Planning", "Approval", "Execution", "Tests", "Draft PR"];
 
-/** "gitea://gitea.local/o/r/branches/feature%2Fx/files/a/b.ts" -> {branch, path} */
+/** "gitea://gitea.local/o/r/branches/feature%2Fx/files/a/b.ts" -> {branch, path, kind}
+ * (kind: "file", "directory" for a directory scope, "branch" or "repository"). */
 function describeResource(uri) {
-  const m = /^gitea:\/\/[^/]+\/[^/]+\/[^/]+(?:\/branches\/([^/]+)(?:\/files\/(.+))?)?$/u.exec(uri || "");
-  if (!m) return {branch: "", path: uri || ""};
-  return {branch: m[1] ? decodeURIComponent(m[1]) : "",
-    path: m[2] ? m[2].split("/").map(decodeURIComponent).join("/") : (m[1] ? "whole branch" : "repository")};
+  const m = /^gitea:\/\/[^/]+\/[^/]+\/[^/]+(?:\/branches\/([^/]+)(?:\/(files|directories)(?:\/(.*))?)?)?$/u.exec(uri || "");
+  if (!m) return {branch: "", path: uri || "", kind: ""};
+  const decoded = m[3] ? m[3].split("/").map(decodeURIComponent).join("/") : "";
+  const kind = m[2] === "files" ? "file" : m[2] === "directories" ? "directory" : m[1] ? "branch" : "repository";
+  return {branch: m[1] ? decodeURIComponent(m[1]) : "", kind,
+    path: kind === "file" ? decoded : kind === "directory" ? (decoded ? decoded + "/" : "/") + " (directory and its contents)"
+      : kind === "branch" ? "whole branch" : "repository"};
 }
 
 async function loadSession() {
@@ -567,6 +571,7 @@ function renderHeader(s) {
   meta.appendChild(el("code", "", s.work_branch));
   meta.append(" · " + (MODES[s.mode] || s.mode) + " · " + s.id);
   $("sv-review").hidden = s.phase !== "awaiting_review";
+  $("sv-authz").hidden = !hasApproval(s);
   $("sv-stop").hidden = s.phase !== "executing";
 }
 
@@ -772,6 +777,7 @@ function renderGateway(s) {
 }
 
 $("sv-review").addEventListener("click", () => openReview(sessionData));
+$("sv-authz").addEventListener("click", () => openReview(sessionData, {readOnly: true}));
 $("sv-stop").addEventListener("click", async () => {
   if (!confirm("Stop the execution? The Root is revoked and the agents can no longer operate.")) return;
   try { await api("POST", "/api/sessions/" + currentSession + "/stop", {}); } catch (error) { alert(error.message); }
@@ -786,7 +792,12 @@ const WORKFLOW_GRANTS = [
   ["run_tests", "without run_tests the tests will not run and the Draft PR cannot be created"],
   ["create_pull_request", "without create_pull_request no Draft PR will be created"]
 ];
+// Read-only view of a completed approval (from the persisted session record):
+// nothing in it can select, sign, reject or stop.
+const reviewIsReadOnly = () => $("review-dialog").classList.contains("readonly");
+const hasApproval = s => !!(s && s.proposal && s.approval && Array.isArray(s.approval.permission_ids));
 function updateCount() {
+  if (reviewIsReadOnly()) return;
   const boxes = [...document.querySelectorAll("#rv-rows input")];
   const chosen = boxes.filter(b => b.checked);
   const granted = new Set(chosen.map(b => b.dataset.operation));
@@ -796,36 +807,74 @@ function updateCount() {
   $("rv-approve").disabled = chosen.length === 0;
   for (const box of boxes) box.closest("tr").classList.toggle("denied", !box.checked);
 }
-function openReview(s) {
-  if (!s || s.phase !== "awaiting_review") return;
+function openReview(s, {readOnly = false} = {}) {
+  if (readOnly ? !hasApproval(s) : (!s || s.phase !== "awaiting_review")) return;
+  const dialog = $("review-dialog");
+  dialog.classList.toggle("readonly", readOnly);
+  $("review-title").textContent = readOnly ? "Approved permissions" : "Approve these permissions?";
+  for (const id of ["rv-all", "rv-none", "rv-hint", "rv-password-field", "rv-msg", "rv-foot"]) $(id).hidden = readOnly;
+  $("rv-readonly-foot").hidden = !readOnly;
+  $("rv-authz-facts").hidden = !readOnly;
   $("rv-repo").textContent = s.repository.owner + "/" + s.repository.name;
   $("rv-branch").textContent = s.work_branch;
   const until = s.proposal.expires_at ? new Date(s.proposal.expires_at) : null;
   $("rv-expiry").textContent = until ? "Can be signed until " + until.toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"}) + " (" +
     Math.max(0, Math.round((until - Date.now()) / 60000)) + " minutes left); after that, Planning must be repeated." : "";
-  const note = s.mode === "scripted" ? "SIMULATED proposal: no AI model was used. Review every permission carefully." : "";
+  const note = s.mode === "scripted" ? (readOnly ? "SIMULATED proposal: no AI model was used."
+    : "SIMULATED proposal: no AI model was used. Review every permission carefully.") : "";
   $("rv-simulated").hidden = !note; $("rv-simulated").textContent = note;
-  renderProfileReview(s);
+  if (readOnly) { $("rv-expiry").textContent = ""; $("rv-profile").hidden = true; renderApprovalFacts(s); }
+  else renderProfileReview(s);
   for (const [id, items] of [["rv-assumptions", s.proposal.assumptions], ["rv-uncertainties", s.proposal.uncertainties]]) {
     const list = $(id); list.replaceChildren();
     for (const t of items.length ? items : ["(none)"]) list.appendChild(el("li", "", t));
   }
+  const approved = readOnly ? new Set(s.approval.permission_ids) : null;
   const rows = $("rv-rows"); rows.replaceChildren();
   for (const p of s.proposal.permissions) {
     const tr = el("tr"), r = describeResource(p.resource);
     const td = el("td"), box = el("input");
-    box.type = "checkbox"; box.checked = true; box.value = p.id; box.dataset.operation = p.operation;
-    box.setAttribute("aria-label", "Grant " + p.operation + " on " + r.path);
-    box.addEventListener("change", updateCount);
+    box.type = "checkbox"; box.value = p.id; box.dataset.operation = p.operation;
+    if (readOnly) {
+      box.checked = approved.has(p.id); box.disabled = true;
+      box.setAttribute("aria-label", (box.checked ? "Approved: " : "Removed: ") + p.operation + " on " + r.path);
+      tr.classList.toggle("denied", !box.checked);
+    } else {
+      box.checked = true;
+      box.setAttribute("aria-label", "Grant " + p.operation + " on " + r.path);
+      box.addEventListener("change", updateCount);
+      tr.addEventListener("click", (event) => { if (event.target !== box) { box.checked = !box.checked; updateCount(); } });
+    }
     td.appendChild(box); tr.appendChild(td);
     const op = el("td"); op.appendChild(el("span", "op-badge " + p.operation, p.operation)); tr.appendChild(op);
-    tr.appendChild(el("td", "res-path", r.path));
-    tr.addEventListener("click", (event) => { if (event.target !== box) { box.checked = !box.checked; updateCount(); } });
+    const res = el("td", "res-path", r.path);
+    if (readOnly) res.appendChild(el("span", "muted small", box.checked ? "" : " — removed by the Engineer"));
+    tr.appendChild(res);
     rows.appendChild(tr);
   }
   $("rv-password").value = ""; message("rv-msg", "");
-  updateCount();
-  $("review-dialog").showModal();
+  if (readOnly) {
+    const total = s.proposal.permissions.length, kept = s.proposal.permissions.filter(p => approved.has(p.id)).length;
+    $("rv-count").textContent = kept + " of " + total + " proposed permissions approved" +
+      (total > kept ? " (" + (total - kept) + " removed)" : "");
+    message("rv-warnings", "");
+  } else updateCount();
+  dialog.showModal();
+}
+/** Facts of the recorded approval. Session status is the console's lifecycle
+ * state, not a live check of the signed credential. */
+function renderApprovalFacts(s) {
+  const dl = $("rv-authz-facts"); dl.replaceChildren();
+  const add = (term, value, title) => {
+    dl.appendChild(el("dt", "", term));
+    const dd = el("dd", "", value); if (title) dd.title = title; dl.appendChild(dd);
+  };
+  const at = Date.parse(s.approval.at);
+  add("Approved", Number.isFinite(at) ? new Date(at).toLocaleString("en-GB") : String(s.approval.at ?? "—"));
+  add("Signed permissions", String(s.approval.permission_count ?? s.approval.permission_ids.length));
+  const digest = typeof s.approval.proposal_digest === "string" ? s.approval.proposal_digest : "";
+  add("Proposal digest", digest ? digest.slice(0, 16) + "…" : "—", digest || undefined);
+  add("Session status", (PHASES[s.phase] || s.phase) + " (console record; not a live check of the credential)");
 }
 /** The test profile the Engineer is about to sign, compared with the last
  * signed one: a new or changed profile is shown prominently. */
@@ -846,11 +895,13 @@ function renderProfileReview(s) {
   phases.appendChild(el("li", "muted", "Image " + profile.image + " · test files in " +
     profile.test_sources.roots.join(", ") + " (" + profile.test_sources.suffixes.join(", ") + ")"));
 }
-function setAll(value) { for (const box of document.querySelectorAll("#rv-rows input")) box.checked = value; updateCount(); }
+function setAll(value) { if (reviewIsReadOnly()) return; for (const box of document.querySelectorAll("#rv-rows input")) box.checked = value; updateCount(); }
 $("rv-all").addEventListener("click", () => setAll(true));
 $("rv-none").addEventListener("click", () => setAll(false));
 $("rv-close").addEventListener("click", () => $("review-dialog").close());
+$("rv-done").addEventListener("click", () => $("review-dialog").close());
 $("rv-approve").addEventListener("click", async () => {
+  if (reviewIsReadOnly()) return;
   const ids = [...document.querySelectorAll("#rv-rows input")].filter(b => b.checked).map(b => b.value);
   const password = $("rv-password").value;
   if (!password) { message("rv-msg", "Enter your password to sign.", "error"); return; }
@@ -863,6 +914,7 @@ $("rv-approve").addEventListener("click", async () => {
   await loadSession();
 });
 $("rv-reject").addEventListener("click", async () => {
+  if (reviewIsReadOnly()) return;
   if (!confirm("Reject the proposal? The preliminary Root is revoked and the session ends.")) return;
   try {
     await api("POST", "/api/sessions/" + currentSession + "/stop", {});

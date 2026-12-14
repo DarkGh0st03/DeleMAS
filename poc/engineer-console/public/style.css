@@ -498,3 +498,9 @@ a.btn { text-decoration: none; }
 .pr-preview .btn-preview { margin: 0; }
 .home-grid { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); }
 @media (max-width: 1120px) { .home-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Read-only view of a recorded approval */
+.authz-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 12px; font-size: .92rem; }
+.authz-facts dt { font-weight: 600; }
+.authz-facts dd { margin: 0; overflow-wrap: anywhere; }
+#review-dialog.readonly .table input[type=checkbox] { cursor: default; }

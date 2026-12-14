@@ -152,6 +152,7 @@
           </div>
           <div class="session-actions">
             <button id="sv-review" class="btn primary" type="button" hidden>Review permissions</button>
+            <button id="sv-authz" class="btn ghost" type="button" hidden>Approved permissions</button>
             <button id="sv-stop" class="btn danger" type="button" hidden>Stop and revoke</button>
           </div>
         </div>
@@ -263,6 +264,7 @@
       <details class="plain"><summary>Test profile you are signing</summary><ol id="rv-profile-phases"></ol></details>
     </div>
     <p class="expiry" id="rv-expiry"></p>
+    <dl class="authz-facts" id="rv-authz-facts" hidden></dl>
     <details class="plain"><summary>Planner assumptions and uncertainties</summary>
       <div class="two-col">
         <div><h3>Assumptions</h3><ul id="rv-assumptions"></ul></div>
@@ -271,7 +273,7 @@
     </details>
     <div class="review-tools">
       <span id="rv-count" class="strong" role="status"></span>
-      <span class="muted small">You can only remove permissions, never add them.</span>
+      <span class="muted small" id="rv-hint">You can only remove permissions, never add them.</span>
       <span class="grow"></span>
       <button type="button" class="btn ghost small" id="rv-all">Select all</button>
       <button type="button" class="btn ghost small" id="rv-none">Select none</button>
@@ -281,12 +283,15 @@
         <tbody id="rv-rows"></tbody></table>
     </div>
     <p class="msg warn" id="rv-warnings" role="alert"></p>
-    <label class="field"><span>Engineer password <em>(confirms the Ed25519 signature of the selected permissions)</em></span>
+    <label class="field" id="rv-password-field"><span>Engineer password <em>(confirms the Ed25519 signature of the selected permissions)</em></span>
       <input type="password" id="rv-password" autocomplete="current-password"></label>
     <p class="msg error" id="rv-msg" role="alert"></p>
-    <div class="modal-foot">
+    <div class="modal-foot" id="rv-foot">
       <button type="button" class="btn ghost danger-text" id="rv-reject">Reject the proposal</button>
       <button type="button" class="btn primary" id="rv-approve">Approve and sign</button>
+    </div>
+    <div class="modal-foot" id="rv-readonly-foot" hidden>
+      <button type="button" class="btn primary" id="rv-done">Close</button>
     </div>
   </dialog>
 
