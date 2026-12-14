@@ -12,6 +12,8 @@ import {extractTypecheckLocations,extractTypecheckErrorCodes,extractTypecheckErr
 import {extractVitestFailureFiles} from "./vitest-failure-files.ts";
 import {extractTestFailureMessages,type TestFailureMessage} from "./test-failure-messages.ts";
 import {extractJunitFailures,MAX_JUNIT_REPORT_BYTES,projectTestSources} from "./junit-failure-report.ts";
+import {testSourceProfileOf} from "../../../packages/plan-contracts/src/project-profile.mjs";
+import {isProjectTestSource} from "../../../packages/plan-contracts/src/gitea-permission-containment.mjs";
 import type {RunnerExecutor,RunnerPhaseResult,RunnerRunRequest,RunnerRunResult} from "./types.ts";
 
 /**
@@ -432,8 +434,9 @@ export class IsolatedDockerRunnerExecutor implements RunnerExecutor {
               const listed=await executeCommand("docker",["exec",containerName,
                 // "./" prefix: a root can never be read as a find option.
                 "find",...roots.map(root=>"./"+root),"-type","f"]);
+              const rule=testSourceProfileOf(request.project_profile);
               const sources=projectTestSources(listed.timed_out?"":listed.stdout,
-                roots,request.project_profile.test_sources.suffixes);
+                path=>isProjectTestSource(path,rule));
               const junit=extractJunitFailures(report.stdout,sources);
               failingTestFiles=junit.files;
               testFailures=junit.failures;

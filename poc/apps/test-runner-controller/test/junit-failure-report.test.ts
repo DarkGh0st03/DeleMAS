@@ -109,6 +109,7 @@ test("untrusted text: control characters, ANSI codes and stack frames are remove
 
 test("workspace listing keeps only project test sources of the profile", () => {
   const listing = "./tests/e2e/a.spec.ts\n./tests/e2e/../x.spec.ts\n./src/app.ts\n./tests/e2e/notes.md\n./tests/unit/b.test.ts\n";
-  assert.deepEqual(projectTestSources(listing, ["tests/e2e", "tests/unit"], [".spec.ts", ".test.ts"]),
+  const rule = (p: string) => ["tests/e2e/", "tests/unit/"].some(r => p.startsWith(r)) && /\.(spec|test)\.ts$/u.test(p);
+  assert.deepEqual(projectTestSources(listing, rule),
     ["tests/e2e/a.spec.ts", "tests/unit/b.test.ts"]);
 });

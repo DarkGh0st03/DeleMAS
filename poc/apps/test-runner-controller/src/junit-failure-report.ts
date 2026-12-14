@@ -203,15 +203,15 @@ export function extractJunitFailures(rawReport: string, sources: readonly string
   }
 }
 
-/** Project test sources among workspace paths listed by the Runner. */
-export function projectTestSources(listing: string, roots: readonly string[],
-  suffixes: readonly string[]): string[] {
+/** Project test sources among workspace paths listed by the Runner; the
+ * predicate is the profile's own test-source rule. */
+export function projectTestSources(listing: string, isTestSource: (path: string) => boolean): string[] {
   const result: string[] = [];
   for (const line of String(listing).slice(0, 2_000_000).split("\n").slice(0, 20_000)) {
     const path = line.trim().replace(/^\.\//u, "");
     if (!path || path.length > 240 || path.split("/").some(s => !s || s === "." || s === ".."))
       continue;
-    if (!roots.some(r => path.startsWith(r + "/")) || !suffixes.some(s => path.endsWith(s))) continue;
+    if (!isTestSource(path)) continue;
     result.push(path);
   }
   return result;
