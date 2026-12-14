@@ -388,13 +388,17 @@ test("each native process gets only its own secrets: Engineer core and one walle
   assert.throws(() => nativeEnvironment({local: incomplete, trust, anvilUrl: "x"}), /ROLE_DID_TEST/u);
 });
 
-test("DID resolver mode: original by default, persistent only by explicit owner choice", async () => {
+test("DID resolver mode: persistent by default (15/12/2026), original by explicit owner choice", async () => {
   const {didResolverMode, didResolverEnvironment, walletEnvironment, DID_RESOLVER_SOCKET} =
     await import("../src/trusted-core.mjs");
-  assert.equal(didResolverMode({}), "process");
+  assert.equal(didResolverMode({}), "persistent");
   assert.equal(didResolverMode({DELEMAS_DID_RESOLVER: "process"}), "process");
   assert.equal(didResolverMode({DELEMAS_DID_RESOLVER: "persistent"}), "persistent");
   assert.throws(() => didResolverMode({DELEMAS_DID_RESOLVER: "cached"}), /Unknown DELEMAS_DID_RESOLVER/u);
+  const {verifierConnections} = await import("../src/trusted-core.mjs");
+  assert.equal(verifierConnections({}), "reuse");
+  assert.equal(verifierConnections({DELEMAS_VERIFIER_CONNECTIONS: "per-verification"}), "per-verification");
+  assert.throws(() => verifierConnections({DELEMAS_VERIFIER_CONNECTIONS: "cache"}), /Unknown DELEMAS_VERIFIER_CONNECTIONS/u);
   // Process mode: no resolver-service variables at all (Rust keeps the original path).
   assert.deepEqual(didResolverEnvironment(undefined), {});
   const token = "f".repeat(64);

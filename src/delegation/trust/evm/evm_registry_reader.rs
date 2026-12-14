@@ -118,6 +118,23 @@ impl EvmRegistryReader {
         self.expected_chain_id
     }
 
+    /// Reads the chain id from the RPC endpoint again and fails unless it is
+    /// the expected one: the same check as `connect`, for a reader that is
+    /// reused across verifications (no chain data is kept by the reader).
+    pub fn verify_chain_id(&self) -> Result<(), String> {
+        let observed = self
+            .runtime
+            .block_on(self.provider.get_chain_id())
+            .map_err(|err| format!("Could not read EVM chain id [{err}]"))?;
+        if observed != self.expected_chain_id {
+            return Err(format!(
+                "Unexpected EVM chain id {observed}; expected {}",
+                self.expected_chain_id
+            ));
+        }
+        Ok(())
+    }
+
     pub fn identity_address(&self, identity_id: &str) -> Result<Address, String> {
         parse_identity_address(identity_id, self.expected_chain_id)
     }

@@ -179,15 +179,22 @@ services:
       # Batch reads (one VP for all the signed reads of a Task): on
       # by default; set 0 in .env for the single-read baseline.
       DELEMAS_BATCH_READS: ${DELEMAS_BATCH_READS:-${DELEGATION_BATCH_READS:-1}}
-      # DID resolution: "process" (one Node process per resolution, original)
-      # or "persistent" (one supervised resolver service on an owner-private,
-      # token-authenticated socket; no caching). See docs/DID_RESOLVER_OPTIMIZATION.md.
-      DELEMAS_DID_RESOLVER: ${DELEMAS_DID_RESOLVER:-process}
+      # DID resolution: "persistent" (default: one supervised resolver service
+      # on an owner-private, token-authenticated socket; no caching) or
+      # "process" (one Node process per resolution, original).
+      # See docs/DID_RESOLVER_OPTIMIZATION.md.
+      DELEMAS_DID_RESOLVER: ${DELEMAS_DID_RESOLVER:-persistent}
+      # Registry connection of the Gateway verifier: "reuse" (default: one
+      # runtime and RPC connection per verifier thread, chain id re-checked at
+      # every verification, no chain data kept) or "per-verification" (original).
+      DELEMAS_VERIFIER_CONNECTIONS: ${DELEMAS_VERIFIER_CONNECTIONS:-reuse}
       # EVM receipt polling interval (ms, 50-7000) of the trusted native
-      # clients. Unset: client library default (7000 ms for the non-loopback
-      # host "anvil"). Only the polling frequency changes; every transaction is
-      # still awaited and checked. See docs/EVM_RECEIPT_POLLING.md.
-      DELEMAS_EVM_RECEIPT_POLL_MS: ${DELEMAS_EVM_RECEIPT_POLL_MS:-}
+      # clients. 250 ms is the default of THIS local Anvil stack (the client
+      # library's own interval for a local node); 7000 reproduces the library
+      # default for the non-loopback host "anvil". Only the polling frequency
+      # changes; every transaction is still awaited and checked. A deployment
+      # on another chain chooses its own value. See docs/EVM_RECEIPT_POLLING.md.
+      DELEMAS_EVM_RECEIPT_POLL_MS: ${DELEMAS_EVM_RECEIPT_POLL_MS:-250}
       # Opt-in diagnostic timing lines (no secrets, no control-flow effect).
       DELEMAS_AUTH_TIMING: ${DELEMAS_AUTH_TIMING:-0}
       # Opt-in measurement hooks (session timeline, Gateway metrics, native
