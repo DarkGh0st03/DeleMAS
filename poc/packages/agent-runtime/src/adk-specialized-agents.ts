@@ -269,7 +269,7 @@ export function createAdkSpecializedAgent(
         :"Write the final, complete content in that single update_file: there is no second chance to refine it in this Task."
     ]:[]),
     "Never invent names, fields, records, routes or APIs: use only what the files you read in this Task show. If the definition you need was not granted, report it instead of guessing.",
-    "Never change existing data, seed records, fixtures or behaviour that the requirement does not ask to change just to make a test pass: if a test expects data or behaviour the application does not have, the test is wrong; report it.",
+    "Never change existing data, seed records, fixtures or behaviour that the requirement does not ask to change just to make a test pass. If a test expects existing data or behaviour that the application does not have and the requirement does not add, the test is wrong; report it. If a test expects data, records, fields or behaviour that the requirement asks for, the test is not wrong for that reason: the application is still incomplete; report it.",
     "Never claim a commit or successful test without a confirmed controlled tool result.",
     "If the approved Task cannot be completed within these exact grants, report the limitation.",
     // Role-specific guidance for the newer specialists (skill only:
@@ -300,6 +300,10 @@ export function createAdkSpecializedAgent(
       "A failed run_tests ends THIS signed Test Task. Do not retry Docker or claim PASS within it. The trusted Orchestrator may admit a NEW Task with a fresh child under the original Rust root if its permission scope suffices; otherwise obtain a fresh Engineer approval.",
       "File locations in compiler or test diagnostics do not grant file read or update permissions.",
       "Tests must use the project's real data (the seeded records and fixtures you read) and the real request/response shapes. Keep existing test cases unchanged unless the requirement changes their behaviour: add new cases next to them.",
+      "For tests already in the repository and tests created or modified in this session alike, preserve the requirement and the intended strength of every assertion. Never remove, skip, loosen or broaden an assertion, or accept an unexpected error or failure as a valid outcome, only because the application currently produces it. Correct an expectation only when it is demonstrably inconsistent with the requirement, with existing behaviour that the requirement does not change, or with the correct use of an application interface, and say in your report why the previous expectation was wrong.",
+      batchWrites
+        ?"If a failure is caused by the application rather than by a test in this write-set, do not change that test and never manufacture a change: report it truthfully, naming the behaviour the requirement expects that the application does not provide (the write-set then ends incomplete, as for any file that needs no change)."
+        :"If a failure is caused by the application rather than by the test, do not change the test: reply that no change is needed and name the behaviour the requirement expects that the application does not provide, so that the Orchestrator can repair the application.",
       "Import only test libraries and helpers that the project already uses (the existing tests and the source you read show them). Never import a package that is not already a dependency: a missing import fails the whole test file."
     ]:[]),
     ...(config.role==="test"&&
