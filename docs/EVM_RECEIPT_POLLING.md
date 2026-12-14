@@ -1,6 +1,6 @@
 # EVM receipt polling interval
 
-Selected with `DELEMAS_EVM_RECEIPT_POLL_MS`. Since 15/12/2026 the Compose
+Selected with `DELEMAS_EVM_RECEIPT_POLL_MS`. Since 14/12/2026 the Compose
 stack (local Anvil) defaults to `250`; outside it the variable stays unset and
 the client library chooses (7000 ms for a non-loopback host). `7000`
 reproduces the original behaviour of the stack.
@@ -77,7 +77,7 @@ by the polling interval:
 These numbers predate the verifier-side depth policy; they are development
 measurements, not part of the validation in [`VALIDATION.md`](VALIDATION.md).
 
-## Adoption in the local stack (15/12/2026)
+## Adoption in the local stack (14/12/2026)
 
 Approved as the reference configuration of the local Anvil environment.
 

@@ -697,3 +697,52 @@ Solidity) on `4166193`, `07ab449` and `11874d0`; this record is the final
 documentation commit of the integration. The experimental branch
 `experiment/capagent-comparison` receives the same implementation
 (`docs/reproducibility/ancestor-evidence-dedup/PROPAGATION_PLAN.md`).
+
+## 14. Verification infrastructure defaults (14/12/2026)
+
+Three changes to the infrastructure around delegation verification, approved
+for adoption; none of them touches the credential, presentation, accumulator,
+verification procedure, trust model or revocation semantics
+(`docs/OPTIMIZATIONS.md`).
+
+- **Persistent DID resolver as the default** (`DELEMAS_DID_RESOLVER=persistent`;
+  `process` stays selectable). Same resolution code as the per-call process,
+  owner-private socket with a per-start token, no cache of resolved documents
+  or status data: every verification reads the registry again
+  (`docs/DID_RESOLVER_OPTIMIZATION.md` §10). `resolver-equivalence.test.mjs`
+  on Anvil: 5/5 (publication, rotation, removal and expiry give the same
+  results as the script; invalid requests rejected; concurrent requests
+  isolated; crash and restart fail closed; unavailable, silent and
+  wrong-chain RPC endpoints rejected).
+- **Receipt polling of 250 ms in the local Anvil stack**
+  (`DELEMAS_EVM_RECEIPT_POLL_MS=250`; 7000 reproduces the original
+  behaviour; not a value for external chains). Only the polling frequency
+  changes: the receipt is still awaited, its status checked, and the anchor
+  read back (existence, purpose, version, hash) before an operation reports
+  success (`services/delemas-adapter/src/evm_profile.rs`;
+  `docs/EVM_RECEIPT_POLLING.md`).
+- **Reuse of the registry connection between verifications**
+  (`DELEMAS_VERIFIER_CONNECTIONS=reuse`; `per-verification` keeps the
+  original behaviour). Only the connection to the configured endpoint is
+  kept; its chain id is read again before every reuse, and the reader is
+  dropped on a chain-id mismatch or after any failed verification. Nothing
+  read through it (identity documents, status lists, anchors, trust anchors)
+  is kept (`docs/VERIFIER_CONNECTION_REUSE.md`). Tests in
+  `services/delemas-core-node`: 8/8 (setting parsing, one connection reused
+  with the chain id re-read, chain-id change fails closed and drops the
+  reader, no reuse across endpoints, no reuse after a failure,
+  `per-verification` keeps nothing). Probe
+  `examples/verifier_setup_probe.rs` (local Anvil, 200 repetitions): opening
+  a connection per verification 1.29 ms median, reused reader with chain-id
+  check 0.22 ms.
+
+Regression on `06c7476`: Rust library 161/161; Node suites gateway 286,
+console 126, orchestrator-runtime 449, agent-runtime 250, mcp-shared 42,
+runner 62, plan-contracts 32, orchestrator 81, all passing; OPA policy tests
+PASS. Scripted end-to-end sessions with the five configurations (original,
+each change alone, all three) completed with the same 28 authorization
+decisions and a pull request; the measurements and the configuration files
+are archived on the experimental branch
+(`docs/reproducibility/infrastructure-2026-12-14/`). A revocation of the
+operational Root under the new defaults stopped the session at the next
+verification (`VerificationRejectedError`), as before.
