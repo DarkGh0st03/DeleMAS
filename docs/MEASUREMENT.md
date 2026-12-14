@@ -132,6 +132,19 @@ not observed are `null` (exported as an empty CSV cell), never zero.
 | `children_issued`, `presentations_created` | each operation once: MCP worker calls, plus owner wallet IPC operations not enclosed in time by an MCP call of the same operation | credentials, presentations | — |
 | timing events | raw records with their own units (`ms`, `us`, `round_trip_ms`) | as recorded | monotonic within a process |
 
+**Human approval and active time.** `total_ms_wall` is the full wall-clock
+session and includes the Engineer's review. The human waiting time is
+`approval_wait_ms_wall`; the active (machine) workflow time is therefore
+`total_ms_wall - approval_wait_ms_wall`, computed at analysis time, never by
+adding phases. `approval.at` is written after the signature has been
+recorded, so the wall-clock wait also contains the signature step (password
+check, Ed25519 signature, receipt); with `DELEMAS_EXPERIMENT_TIMING=1` the
+summary separates them (`durations.monotonic.approval_wait_ms`, from "proposal
+ready" to the submitted approval, and `durations.monotonic.signature_ms`).
+`planning_ms_wall`, `execution_ms_wall` and `finalization_ms_wall` never
+contain the review. A comparison that must exclude the review uses these or the
+derived active time, not `total_ms_wall` (the primary metric is still open, section 13).
+
 **Credentials and authorization counts.** A CapAgent bundle is not one
 capability. The record keeps apart: individual capabilities (for a Root bundle
 derived from the approved permission groups), bundles, invocation credentials
