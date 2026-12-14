@@ -1,7 +1,7 @@
 use crate::delegation::accumulator::accumulator_utils::{
     metadata_element, permission_element, MAX_PERMISSIONS_PER_CREDENTIAL,
 };
-use crate::delegation::accumulator::accumulator_verifier::AccumulatorVerifier;
+use crate::delegation::accumulator::accumulator_verifier::{AccumulatorVerifier, MembershipVerification};
 use crate::delegation::authorization::authorization_context::AuthorizationContext;
 use crate::delegation::authorization::permission::Permission;
 use crate::delegation::authorization::verified_delegation::VerifiedDelegation;
@@ -41,6 +41,9 @@ pub struct DelegationVerifier<E: Pairing> {
     depth_policy: DelegationDepthPolicy,
     /// Optional measurement sink (no effect on the result).
     crypto_timings: Option<CryptoTimingsRef>,
+    /// Membership verification of each credential's witnesses
+    /// (`RandomizedBatch` by default, `Individual` selectable).
+    membership: MembershipVerification,
 }
 
 impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
@@ -64,6 +67,7 @@ impl<E: Pairing> Verifier<E> for DelegationVerifier<E> {
             status_list_resolver,
             depth_policy: DelegationDepthPolicy::unrestricted(),
             crypto_timings: None,
+            membership: MembershipVerification::default(),
         })
     }
 
@@ -282,6 +286,16 @@ impl<E: Pairing> DelegationVerifier<E> {
     /// Configure the trusted delegation-depth policy of this verifier
     /// (deployment configuration). The default is unrestricted, preserving
     /// general multi-hop delegation.
+    /// Selects how membership witnesses are checked.
+    pub fn with_membership_verification(mut self, membership: MembershipVerification) -> Self {
+        self.membership = membership;
+        self
+    }
+
+    pub fn membership_verification(&self) -> MembershipVerification {
+        self.membership
+    }
+
     pub fn with_depth_policy(mut self, depth_policy: DelegationDepthPolicy) -> Self {
         self.depth_policy = depth_policy;
         self
@@ -362,8 +376,29 @@ impl<E: Pairing> DelegationVerifier<E> {
         let t_acc = Instant::now();
         let delegator_av =
             AccumulatorVerifier::from_value(evidence.value, entry.public_key, entry.setup_params)?;
-        delegator_av.verify_accumulator_witness(metadata_witness, &metadata)?;
-        delegator_av.verify_accumulator_witnesses(permission_witnesses, &permission_values)?;
+        match self.membership {
+            MembershipVerification::Individual => {
+                delegator_av.verify_accumulator_witness(metadata_witness, &metadata)?;
+                delegator_av.verify_accumulator_witnesses(permission_witnesses, &permission_values)?;
+            }
+            MembershipVerification::RandomizedBatch => {
+                // One batch per accumulator: the metadata witness and every
+                // permission witness of this credential, same equations.
+                if permission_witnesses.len() != permission_values.len() {
+                    return Err(format!(
+                        "Witnesses length does not match elements [{} - {}]",
+                        permission_values.len(),
+                        permission_witnesses.len()
+                    ));
+                }
+                let witnesses: Vec<&String> = std::iter::once(metadata_witness)
+                    .chain(permission_witnesses.iter())
+                    .collect();
+                let elements: Vec<&String> =
+                    std::iter::once(&metadata).chain(permission_values.iter()).collect();
+                delegator_av.verify_accumulator_witnesses_batch(&witnesses, &elements)?;
+            }
+        }
         self.record(|t| &mut t.accumulator_witnesses, t_acc);
         if let Some(sink) = &self.crypto_timings {
             // Membership checks actually performed for this credential: the

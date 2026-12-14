@@ -91,6 +91,17 @@ function publicEnvironment({local, trust, anvilUrl, chainId}) {
  *   "per-verification" a new runtime and connection for every verification
  *           (original).
  */
+/**
+ * Membership verification of the Gateway's native verifier:
+ * "randomized-batch" (default; see docs/RANDOMIZED_BATCH_VERIFICATION.md) or
+ * "individual" (one pairing check per witness). Unknown values fail closed.
+ */
+export function membershipVerification(env = process.env) {
+  const mode = env.DELEMAS_MEMBERSHIP_VERIFICATION ?? "randomized-batch";
+  if (mode !== "individual" && mode !== "randomized-batch") throw Error("Unknown DELEMAS_MEMBERSHIP_VERIFICATION: " + mode);
+  return mode;
+}
+
 export function verifierConnections(env = process.env) {
   const mode = env.DELEMAS_VERIFIER_CONNECTIONS ?? "reuse";
   if (mode !== "reuse" && mode !== "per-verification") throw Error("Unknown DELEMAS_VERIFIER_CONNECTIONS: " + mode);
@@ -120,7 +131,8 @@ export function nativeEnvironment({local, trust, anvilUrl, chainId = 31337}) {
     CORE_RUST_ISSUER_REGISTRY_ADDRESS: need(trust, "ISSUER_REGISTRY_ADDRESS"),
     CORE_RUST_DID_RESOLVER_SCRIPT: join(ROOT, "blockchain/did-client/resolve-did-json.mjs"),
     CORE_RUST_PUBLIC_ARTIFACT_DIR: PUBLIC_ARTIFACT_DIR,
-    CORE_RUST_REGISTRY_READER: verifierConnections()
+    CORE_RUST_REGISTRY_READER: verifierConnections(),
+    CORE_RUST_MEMBERSHIP_VERIFICATION: membershipVerification()
   };
   // Where the Orchestrator and each agent find THEIR wallet.
   for (const role of WALLET_ROLES) env[`DELEMAS_WALLET_SOCKET_${role}`] = walletSocketPath(role);

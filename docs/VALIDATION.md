@@ -746,3 +746,23 @@ are archived on the experimental branch
 (`docs/reproducibility/infrastructure-2026-12-14/`). A revocation of the
 operational Root under the new defaults stopped the session at the next
 verification (`VerificationRejectedError`), as before.
+
+## 15. Randomized batch membership verification as the default (16/12/2026)
+
+Developed and evaluated on `experiment/randomized-batch-verification`
+(`0bc3ff1`, `73ab75d`; offline campaigns and Campaign 2 on that branch);
+adopted as the default and ported to `main` without the comparison material
+(offline campaign runner, CapAgent configurations). Design, proof and
+requirements: `RANDOMIZED_BATCH_VERIFICATION.md`; limited validation data:
+`docs/reproducibility/randomized-batch-2026-12-14/`.
+
+- Defaults: `MembershipVerification::default()` is `RandomizedBatch`; the
+  Gateway setting `DELEMAS_MEMBERSHIP_VERIFICATION` defaults to
+  `randomized-batch` (Compose and console), `individual` stays selectable;
+  unknown values fail closed. The Cargo feature
+  `individual_membership_default` runs every suite in individual mode.
+- Regression: Rust library 164/164 with the batch default and 164/164 with
+  `--features individual_membership_default`; core-node 9/9 (setting
+  parsing: randomized batch unless individual is selected); adapter 42/42;
+  examples build (`membership_batch_probe.rs` included); console 126/126;
+  gateway 286 passed, 0 failed.

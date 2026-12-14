@@ -7,6 +7,9 @@ edition = "2024"
 default = []
 efficient = []
 parallel_verification = []
+# Default the verifier to individual membership verification (one pairing
+# check per witness), so that every existing suite can also run in that mode.
+individual_membership_default = []
 
 [dependencies]
 josekit = "0.10.3"

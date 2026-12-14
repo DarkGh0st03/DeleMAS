@@ -1,0 +1,37 @@
+configuration,k,component,median_ms,samples
+anvil, process DID resolver, child,1,did_resolution,1249.109,30
+anvil, process DID resolver, child,1,trust_registry,8.017,30
+anvil, process DID resolver, child,1,public_artifacts,1.441,30
+anvil, process DID resolver, child,1,cryptography,6.507,30
+anvil, process DID resolver, child,1,other,1.624,30
+anvil, process DID resolver, child,1,total (verify),1267.123,30
+anvil, process DID resolver, child,8,did_resolution,1236.994,30
+anvil, process DID resolver, child,8,trust_registry,8.073,30
+anvil, process DID resolver, child,8,public_artifacts,1.399,30
+anvil, process DID resolver, child,8,cryptography,27.117,30
+anvil, process DID resolver, child,8,other,1.781,30
+anvil, process DID resolver, child,8,total (verify),1274.855,30
+anvil, persistent DID resolver, child,1,did_resolution,22.897,30
+anvil, persistent DID resolver, child,1,trust_registry,5.535,30
+anvil, persistent DID resolver, child,1,public_artifacts,1.334,30
+anvil, persistent DID resolver, child,1,cryptography,6.424,30
+anvil, persistent DID resolver, child,1,other,1.104,30
+anvil, persistent DID resolver, child,1,total (verify),37.100,30
+anvil, persistent DID resolver, child,8,did_resolution,22.834,30
+anvil, persistent DID resolver, child,8,trust_registry,5.790,30
+anvil, persistent DID resolver, child,8,public_artifacts,1.343,30
+anvil, persistent DID resolver, child,8,cryptography,26.635,30
+anvil, persistent DID resolver, child,8,other,1.172,30
+anvil, persistent DID resolver, child,8,total (verify),58.280,30
+anvil, persistent DID resolver, child, randomized batch membership,1,did_resolution,22.115,30
+anvil, persistent DID resolver, child, randomized batch membership,1,trust_registry,5.307,30
+anvil, persistent DID resolver, child, randomized batch membership,1,public_artifacts,1.333,30
+anvil, persistent DID resolver, child, randomized batch membership,1,cryptography,3.384,30
+anvil, persistent DID resolver, child, randomized batch membership,1,other,1.048,30
+anvil, persistent DID resolver, child, randomized batch membership,1,total (verify),33.436,30
+anvil, persistent DID resolver, child, randomized batch membership,8,did_resolution,22.163,30
+anvil, persistent DID resolver, child, randomized batch membership,8,trust_registry,5.284,30
+anvil, persistent DID resolver, child, randomized batch membership,8,public_artifacts,1.327,30
+anvil, persistent DID resolver, child, randomized batch membership,8,cryptography,5.130,30
+anvil, persistent DID resolver, child, randomized batch membership,8,other,1.153,30
+anvil, persistent DID resolver, child, randomized batch membership,8,total (verify),35.147,30
