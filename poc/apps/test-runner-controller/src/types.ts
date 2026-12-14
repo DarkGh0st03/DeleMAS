@@ -6,7 +6,7 @@ export interface RunnerProjectProfile {
   readonly version: 1;
   readonly image: string;
   readonly phases: readonly {readonly name: string; readonly command: string;
-    readonly failure_report?: "vitest"}[];
+    readonly failure_report?: "vitest" | "junit"}[];
   readonly test_sources: {readonly roots: readonly string[]; readonly suffixes: readonly string[]};
 }
 

@@ -53,7 +53,8 @@ test("invalid profiles are refused", () => {
     p => { p.phases[1].name = "Unit Tests"; },
     p => { p.phases[1].command = " "; },
     p => { p.phases[1].command = "x".repeat(4001); },
-    p => { p.phases[1].failure_report = "junit"; },
+    p => { p.phases[1].failure_report = "tap"; },
+    p => { p.phases[1].failure_report = "JUnit"; },
     p => { p.phases[1].shell = "sh"; },
     p => { p.test_sources = {roots: ["../x"], suffixes: [".test.js"]}; },
     p => { p.test_sources = {roots: ["runner/acceptance"], suffixes: [".test.js"]}; },
@@ -66,4 +67,15 @@ test("invalid profiles are refused", () => {
   }
   assert.ok(validateProjectProfile({...python(),
     image: "node@sha256:" + "a".repeat(64)}));
+});
+
+test("a phase may declare a JUnit failure report; it enters the canonical profile and its digest", () => {
+  const raw = JSON.parse(JSON.stringify(SAMPLE_PROJECT_PROFILE));
+  const plain = validateProjectProfile(raw);
+  raw.phases[5].failure_report = "junit";
+  const junit = validateProjectProfile(raw);
+  assert.equal(junit.phases[5].failure_report, "junit");
+  assert.match(canonicalProjectProfileJson(junit), /"failure_report":"junit"/u);
+  assert.notEqual(projectProfileDigest(junit), projectProfileDigest(plain));
+  assert.equal(junit.phases[2].failure_report, "vitest", "Vitest phases unchanged");
 });

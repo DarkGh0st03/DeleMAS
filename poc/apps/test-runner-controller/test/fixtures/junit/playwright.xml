@@ -1,0 +1,53 @@
+<testsuites id="" name="" tests="3" failures="1" skipped="0" errors="1" time="1.1788029999999998">
+<testsuite name="sample.spec.ts" timestamp="2026-12-14T13:56:34.224Z" hostname="" tests="3" failures="1" skipped="0" time="0.511" errors="1">
+<testcase name="group › passes" classname="sample.spec.ts" time="0.005">
+</testcase>
+<testcase name="group › fails with values" classname="sample.spec.ts" time="0.005">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/sample-group-fails-with-values/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toEqual(expected) // deep equality" type="expect.toEqual">
+<![CDATA[  sample.spec.ts:4:7 › group › fails with values ───────────────────────────────────────────────────
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 1
+
+      Object {
+    -   "a": 2,
+    +   "a": 1,
+      }
+
+      2 | test.describe("group", () => {
+      3 |   test("passes", async () => { expect(1).toBe(1); });
+    > 4 |   test("fails with values", async () => { expect({a: 1}).toEqual({a: 2}); });
+        |                                                          ^
+      5 | });
+      6 | test("times out", async () => { test.setTimeout(500); await new Promise(r => setTimeout(r, 2000)); });
+      7 |
+        at /workspace/tests/e2e/sample.spec.ts:4:58
+
+    Error Context: ../../test-results/sample-group-fails-with-values/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="times out" classname="sample.spec.ts" time="0.501">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/sample-times-out/error-context.md]]
+]]>
+</system-out>
+<error message="Test timeout of 500ms exceeded." type="Error">
+<![CDATA[  sample.spec.ts:6:5 › times out ───────────────────────────────────────────────────────────────────
+
+    Test timeout of 500ms exceeded.
+
+    Error Context: ../../test-results/sample-times-out/error-context.md
+]]>
+</error>
+</testcase>
+</testsuite>
+</testsuites>

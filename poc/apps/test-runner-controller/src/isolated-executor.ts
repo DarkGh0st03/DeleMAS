@@ -11,6 +11,7 @@ import {extractTypecheckLocations,extractTypecheckErrorCodes,extractTypecheckErr
   sanitizeWorkspaceRoots,WORKSPACE_ROOTS_SCRIPT,type WorkspaceRoots} from "./typecheck-diagnostics.ts";
 import {extractVitestFailureFiles} from "./vitest-failure-files.ts";
 import {extractTestFailureMessages,type TestFailureMessage} from "./test-failure-messages.ts";
+import {extractJunitFailures,MAX_JUNIT_REPORT_BYTES,projectTestSources} from "./junit-failure-report.ts";
 import type {RunnerExecutor,RunnerPhaseResult,RunnerRunRequest,RunnerRunResult} from "./types.ts";
 
 /**
@@ -363,7 +364,8 @@ export class IsolatedDockerRunnerExecutor implements RunnerExecutor {
 
       // Phases and commands of the Engineer-approved project profile.
       for (const fixed of request.project_profile.phases.map(p =>
-        ({phase: p.name, command: p.command, vitest: p.failure_report === "vitest"}))) {
+        ({phase: p.name, command: p.command, vitest: p.failure_report === "vitest",
+          junit: p.failure_report === "junit"}))) {
         if (failed) {
           phases.push({ phase: fixed.phase, status: "skipped" });
           continue;
@@ -376,10 +378,15 @@ export class IsolatedDockerRunnerExecutor implements RunnerExecutor {
         const reportPath="/tmp/runner-"+fixed.phase+"-vitest.json";
         const command=fixed.vitest?fixed.command+
           " --reporter=default --reporter=json --outputFile="+reportPath:fixed.command;
+        // A JUnit phase: the profile command writes its report to this fixed
+        // Runner-owned path, given as DELEMAS_TEST_REPORT (never a path from
+        // an agent or from the repository).
+        const junitPath="/tmp/runner-"+fixed.phase+"-junit.xml";
         const phaseStarted = performance.now();
         const result = await executeCommand(
           "docker",
-          ["exec", containerName, "bash", "-lc", command]
+          ["exec",...(fixed.junit?["-e","DELEMAS_TEST_REPORT="+junitPath]:[]),
+            containerName, "bash", "-lc", command]
       );
         phaseMs.push({phase: fixed.phase,
           command_ms: Math.round((performance.now() - phaseStarted) * 1000) / 1000});
@@ -414,6 +421,23 @@ export class IsolatedDockerRunnerExecutor implements RunnerExecutor {
             const json=report.exit_code===0&&!report.timed_out?report.stdout:"";
             testFailures=extractTestFailureMessages(json,failingTestFiles);
             if(privateVitest)privateVitestFailure=extractPrivateVitestFailures(json);
+          }
+          if(fixed.junit&&!result.timed_out){
+            // Diagnostic data only: a missing or malformed report leaves the
+            // phase failed with no messages. Bounded read of a fixed path.
+            const report=await executeCommand("docker",["exec",containerName,
+              "head","-c",String(MAX_JUNIT_REPORT_BYTES+1),junitPath]);
+            if(report.exit_code===0&&!report.timed_out){
+              const roots=request.project_profile.test_sources.roots;
+              const listed=await executeCommand("docker",["exec",containerName,
+                // "./" prefix: a root can never be read as a find option.
+                "find",...roots.map(root=>"./"+root),"-type","f"]);
+              const sources=projectTestSources(listed.timed_out?"":listed.stdout,
+                roots,request.project_profile.test_sources.suffixes);
+              const junit=extractJunitFailures(report.stdout,sources);
+              failingTestFiles=junit.files;
+              testFailures=junit.failures;
+            }
           }
           failed = true;
           phases.push({

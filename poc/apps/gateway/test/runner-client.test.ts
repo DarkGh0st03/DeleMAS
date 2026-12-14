@@ -2,7 +2,7 @@ import {SAMPLE_PROJECT_PROFILE} from "../../../packages/plan-contracts/test/fixt
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RunnerClient } from "../src/runner-client.ts";
-import {projectProfileDigest} from "../../../packages/plan-contracts/src/project-profile.mjs";
+import {projectProfileDigest,validateProjectProfile} from "../../../packages/plan-contracts/src/project-profile.mjs";
 const PROFILE_SHA=projectProfileDigest(SAMPLE_PROJECT_PROFILE);
 
 const request = {
@@ -221,3 +221,27 @@ test("RunnerClient carries only valid fileless TypeScript codes",async()=>{
   assert.equal(nonCompiler.typecheck_error_codes,undefined);
 });
 
+
+test("RunnerClient carries JUnit failed-test messages only for a phase that declares a failure report",async()=>{
+  const ok={file:"tests/e2e/access.spec.ts",test:"admin sees the list",
+    message:"Location: tests/e2e/access.spec.ts:12:39\nError: locator.click: Test timeout of 30000ms exceeded."};
+  const profileWith=(report:"junit"|undefined)=>validateProjectProfile({...JSON.parse(JSON.stringify(SAMPLE_PROJECT_PROFILE)),
+    phases:SAMPLE_PROJECT_PROFILE.phases.map(p=>p.name==="playwright_e2e"
+      ?{name:p.name,command:p.command,...(report?{failure_report:report}:{})}:{...p}),
+    test_sources:{roots:["tests/backend","tests/frontend","tests/e2e"],suffixes:[".test.ts",".test.tsx",".spec.ts"]}});
+  const run=(profile:ReturnType<typeof validateProjectProfile>)=>new RunnerClient({projectProfile:profile,
+    baseUrl:"http://runner.internal:8095",gatewayToken:"private-runner-token",
+    fetchFn:async()=>new Response(JSON.stringify({request_id:request.request_id,repository:request.repository,
+      branch:request.branch,tested_commit_sha:request.commit_sha,runner_profile:"poc-default",
+      project_profile_sha256:projectProfileDigest(profile),status:"fail",
+      phases:profile.phases.map((p,i)=>({phase:p.name,status:i<5?"pass":"fail"})),
+      project_tests:{status:"fail",phases:profile.phases.map((p,i)=>({phase:p.name,status:i<5?"pass":"fail"}))},
+      failing_test_files:["tests/e2e/access.spec.ts"],test_failures:[ok]}),{status:200})}).run(request);
+  const junit=await run(profileWith("junit"));
+  assert.deepEqual(junit.failing_test_files,["tests/e2e/access.spec.ts"]);
+  assert.deepEqual(junit.test_failures,[ok]);
+  // The same data for a phase without a declared report is ignored.
+  const undeclared=await run(profileWith(undefined));
+  assert.equal(undeclared.failing_test_files,undefined);
+  assert.equal(undeclared.test_failures,undefined);
+});

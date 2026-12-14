@@ -232,8 +232,9 @@ export class RunnerClient {
     }
 
     const firstFailedPhase=parsePhases(body.phases).find(p=>p.status==="fail")?.phase;
+    // Failed-test messages only for a phase that declares a failure report.
     const vitestFailurePhase=this.#profile.phases.some(p=>p.name===firstFailedPhase&&
-      p.failure_report==="vitest")?firstFailedPhase:null;
+      (p.failure_report==="vitest"||p.failure_report==="junit"))?firstFailedPhase:null;
     const projectE2eFailure=status==="fail"&&firstFailedPhase==="playwright_e2e"
       ?safeProjectE2eFailureDiagnostic(body.project_e2e_failure):null;
     const result: RunnerClientResult = {
