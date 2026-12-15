@@ -16,6 +16,13 @@ import {MAX_ADAPTIVE_SOURCE_OBSERVATIONS} from "../../packages/plan-contracts/sr
 
 const SLASH = /^gitea:\/\/[^/]+\/[^/]+\/[^/]+\/branches\/[^/]+\/files\/(.+)$/u;
 
+const DIRECTORY = /^gitea:\/\/[^/]+\/[^/]+\/[^/]+\/branches\/[^/]+\/directories(?:\/(.+))?$/u;
+/** Path of a directory ResourceURI ("" for the root directory), or undefined. */
+export function directoryPath(resource) {
+  const m = DIRECTORY.exec(resource ?? "");
+  return m ? (m[1] ?? "").split("/").filter(Boolean).map(decodeURIComponent).join("/") : undefined;
+}
+
 /** Path of a file ResourceURI, or undefined for branch/repository scopes. */
 export function permissionPath(resource) {
   const m = SLASH.exec(resource ?? "");
@@ -68,18 +75,38 @@ export function simulatedMarker(path, sessionId) {
  * reads, in the same Task, the application files changed before it (N signed
  * reads + ONE write, like a real specialist reading the code it tests).
  */
-export function simulatedExecutionPlan(approved, sessionId, testSources, {batchWrites = false, noChangeProbe} = {}) {
+export function simulatedExecutionPlan(approved, sessionId, testSources, {batchWrites = false, noChangeProbe, scopeFiles = []} = {}) {
   const byPath = new Map();
+  const directoryGrants = [];
   let runTests, branch, pullRequest;
   for (const p of approved) {
     if (p.operation === "run_tests") runTests = p;
     else if (p.operation === "create_branch") branch = p;
     else if (p.operation === "create_pull_request") pullRequest = p;
+    const dir = directoryPath(p.resource);
+    if (dir !== undefined && ["read_file", "update_file"].includes(p.operation)) directoryGrants.push({...p, dir});
     const path = permissionPath(p.resource);
     if (!path || !["read_file", "update_file", "create_file"].includes(p.operation)) continue;
     const entry = byPath.get(path) ?? {};
     entry[p.operation] = p;
     byPath.set(path, entry);
+  }
+  // Hierarchical scopes (Campaign 2 workloads): a Root directory grant covers
+  // the selected files below it. Each Task still receives EXACT file
+  // permissions (the only Child shape the A2A owner dispatches), derived here
+  // from the covering directory grant, so the Child is attenuated from the
+  // directory and its presentation carries the directory as ancestor evidence.
+  for (const path of scopeFiles) {
+    for (const operation of ["read_file", "update_file"]) {
+      const entry = byPath.get(path) ?? {};
+      if (entry[operation]) continue;
+      const grant = directoryGrants.find(g => g.operation === operation &&
+        (g.dir === "" || path.startsWith(g.dir + "/")));
+      if (!grant) continue;
+      entry[operation] = {resource: grant.resource.slice(0, grant.resource.indexOf("/directories")) + "/files/" +
+        path.split("/").map(encodeURIComponent).join("/"), operation, covered_by: grant.resource};
+      byPath.set(path, entry);
+    }
   }
   // Order: (1) application files by Backend/Frontend, (2) the Test agent
   // writes the test files, reading the changed application files in the same
@@ -331,11 +358,13 @@ class Scripted extends BaseLlm {
  * the edited file, -> update_file -> report. Create: create_file -> report. Content is the simulated marker appended to
  * what the Gateway returned, or the fixed REFERENCE content when given.
  */
+/** Line that makes the Campaign 2 recovery profile fail (see #content). */
+export const SCRIPTED_FAILING_TEST_LINE = "// DELEMAS_SCRIPTED_FAILING_TEST: simulated failing assertion (removed by the repair Task)";
 export class ScriptedWorkerModel extends Scripted {
-  #branch; #queue; #sessionId; #turn = 0;
+  #branch; #queue; #sessionId; #turn = 0; #role; #failureInjected = false;
   constructor({role, branch, files, sessionId}) {
     super({model: `scripted-${role}-no-ai`});
-    this.#branch = branch; this.#sessionId = sessionId;
+    this.#branch = branch; this.#sessionId = sessionId; this.#role = role;
     this.#queue = files.map(f => typeof f === "string" ? {path: f, op: "update"} : f);
     // Context files first, the edited file last: its content is the last read.
     // A new file is not read (it does not exist yet): only its context.
@@ -366,6 +395,20 @@ export class ScriptedWorkerModel extends Scripted {
     // JSON and CSV have no comments: the simulated change keeps them valid
     // (one extra trailing newline) instead of breaking the data.
     if (/\.(json|csv)$/u.test(path)) return previous + "\n";
+    // Test knob of the FREE stand-ins only (Campaign 2 recovery workload,
+    // DELEMAS_SCRIPTED_TEST_FAILURE=first_run): the Test agent's first test
+    // write carries a line that the recovery project profile rejects, so the
+    // first Runner run FAILS; the repair Task (which reads the file again)
+    // removes it, so the re-run PASSES.
+    if (this.#role === "test" && process.env.DELEMAS_SCRIPTED_TEST_FAILURE === "first_run" && /\.(ts|tsx)$/u.test(path)) {
+      if (previous.includes(SCRIPTED_FAILING_TEST_LINE)) {
+        previous = previous.split("\n").filter(l => l !== SCRIPTED_FAILING_TEST_LINE).join("\n");
+      } else if (!this.#failureInjected) {
+        this.#failureInjected = true;
+        return previous + (previous.endsWith("\n") || !previous ? "" : "\n") +
+          SCRIPTED_FAILING_TEST_LINE + "\n" + simulatedMarker(path, this.#sessionId) + "\n";
+      }
+    }
     return previous + (previous.endsWith("\n") || !previous ? "" : "\n") +
       simulatedMarker(path, this.#sessionId) + "\n";
   }
@@ -561,6 +604,15 @@ export class ScriptedDecisionModel extends Scripted {
           this.#probedTestWrite = true;
           permissions = [{resource: appWrite.resource, operation: "read_file"}, appWrite];
         }
+      }
+      // "outside_root" (Campaign 2, attenuation): the first specialist Task
+      // also asks for an update of a file that the Root does not cover
+      // (apps/backend/src/server.ts, never selected by the scripted Planner);
+      // the owner must deny the choice (permission_outside_root).
+      if (probe === "outside_root" && this.#index === 1 && task.agent_id !== "orchestrator") {
+        const file = task.permissions.find(p => /\/files\//u.test(p.resource));
+        if (file) permissions = [...task.permissions, {operation: "update_file",
+          resource: file.resource.slice(0, file.resource.indexOf("/files/")) + "/files/apps/backend/src/server.ts"}];
       }
       yield say(JSON.stringify({action: "delegate", task: {task_id: task.task_id,
         agent_id: task.agent_id, depends_on: [previous], permissions,

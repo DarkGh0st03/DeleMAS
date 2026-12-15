@@ -413,7 +413,13 @@ impl<E: Pairing> DelegationVerifier<E> {
         if let Some(sink) = &self.crypto_timings {
             // Membership checks actually performed for this credential: the
             // metadata witness and one per permission witness.
-            sink.borrow_mut().membership_checks += 1 + permission_witnesses.len() as u64;
+            let mut sink = sink.borrow_mut();
+            sink.membership_checks += 1 + permission_witnesses.len() as u64;
+            // Mode actually executed for this credential (same match as above).
+            match self.membership {
+                MembershipVerification::Individual => sink.individual_membership_credentials += 1,
+                MembershipVerification::RandomizedBatch => sink.batch_membership_credentials += 1,
+            }
         }
 
         // Resolve status only after the status reference has been authenticated by the

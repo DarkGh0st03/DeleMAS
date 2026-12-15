@@ -20,7 +20,7 @@ import {monotonicMs, timingEnabled} from "../../mcp-shared/src/experiment-timing
 import {APPLICATION_ROLES, SPECIALIST_ROLES, TEST_ROLE, roleEnvKey}
   from "../../packages/plan-contracts/src/agent-roles.mjs";
 import {repositoryDefaultPolicy, validatePolicy, profileChanges} from "./policy.mjs";
-import {ScriptedPlannerModel} from "./scripted-planner-model.mjs";
+import {ScriptedPlannerModel, selectPlanningFiles, SCRIPTED_SCOPES} from "./scripted-planner-model.mjs";
 import {preflightModel, createSessionModels, workerSettingsFor} from "./gemini-models.mjs";
 import {ScriptedClaudeClient, ScriptedGeminiProvider, SCRIPTED_USAGE_NOTE} from "./scripted-claude-client.mjs";
 import {resolveModelSelection, trustedModelCatalog} from "../../packages/plan-contracts/src/model-catalog.mjs";
@@ -53,6 +53,14 @@ export const isLiveMode = mode => LIVE_MODES.has(mode);
  * network): DELEMAS_SCRIPTED_PROVIDER=anthropic, optional
  * DELEMAS_SCRIPTED_MODEL (a Claude model of the catalog).
  */
+// Scripted-session options of Campaign 2 (free modes only; ignored by real models).
+const scriptedFileLimit = () => /^(1[0-5]|[1-9])$/u.test(projectEnv("SCRIPTED_PLAN_FILES") ?? "")
+  ? Number(projectEnv("SCRIPTED_PLAN_FILES")) : 12;
+const scriptedScope = () => {
+  const v = projectEnv("SCRIPTED_SCOPE") || "exact";
+  if (!SCRIPTED_SCOPES.includes(v)) throw Error("Invalid DELEMAS_SCRIPTED_SCOPE");
+  return v;
+};
 const scriptedThroughClaude = session => ["anthropic-adapter-offline", "gemini-stack-offline"].includes(session?.scripted_provider);
 const SCRIPTED_PROVIDERS = {anthropic: {marker: "anthropic-adapter-offline", model: "claude-sonnet-5-5"},
   gemini: {marker: "gemini-stack-offline", model: "gemini-3.8-flash"}};
@@ -515,6 +523,10 @@ export class EngineerSessions {
     const batchWrites = projectEnv("BATCH_WRITES") !== "0";
     const plan = simulatedExecutionPlan(approved, session.id, testSourceProfileOf(session.project_profile),
       {batchWrites: batchWrites && scripted,
+       // Hierarchical scopes: the files the scripted Planner selected, which
+       // the Root's directory grants cover (same selection as at Planning).
+       ...(scripted && scriptedScope() !== "exact" && live.snapshot?.files
+         ? {scopeFiles: selectPlanningFiles(live.snapshot.files, session.requirement, scriptedFileLimit())} : {}),
        ...(scripted && ["single_file", "write_set"].includes(projectEnv("SCRIPTED_NO_CHANGE_PROBE"))
          ? {noChangeProbe: projectEnv("SCRIPTED_NO_CHANGE_PROBE")} : {})});
     if (scripted && !plan.tasks.length)
@@ -581,8 +593,18 @@ export class EngineerSessions {
         session.w4_probe = record; this.#save(session);
         this.#log(session, "Revocation probe: " + JSON.stringify(record));
       } : undefined;
+    // Live Gateway probes (opt-in, scripted sessions only; Campaign 2):
+    // adversarial requests through the agents' own Gateway channel right
+    // after the Test agent's run_tests; the record is kept with the session.
+    const experimentGatewayProbe = scripted && projectEnv("SCRIPTED_GATEWAY_PROBE") === "1"
+      ? async record => {
+        session.gateway_probe = record; this.#save(session);
+        this.#log(session, "Gateway probe: " + JSON.stringify(record.results.map(r =>
+          ({probe: r.probe, accepted: r.accepted, ...(r.skipped ? {skipped: r.skipped} : {})}))));
+      } : undefined;
     const operational = await assembleCanonicalOperationalDeployment({
       ...(experimentWriteSetProbe ? {experimentWriteSetProbe} : {}),
+      ...(experimentGatewayProbe ? {experimentGatewayProbe} : {}),
       pins: {snapshot: live.snapshot, preliminaryRoot: live.preliminaryRoot,
         workBranch: session.work_branch, gateway: {gatewayBaseUrl: live.gatewayBaseUrl}},
       config: {
@@ -1309,10 +1331,11 @@ export class EngineerSessions {
       model = new ScriptedPlannerModel({snapshotFiles: tree.files, snapshotDirectories: tree.directories,
         requirement: session.requirement, baseBranch: session.base_branch,
         // Benchmark-only override (batch-read E2E with up to 15 signed reads per Task).
-        fileLimit: /^(1[0-5]|[1-9])$/u.test(projectEnv("SCRIPTED_PLAN_FILES") ?? "")
-          ? Number(projectEnv("SCRIPTED_PLAN_FILES")) : 12,
+        fileLimit: scriptedFileLimit(),
         // Validation option: Planning reads as one composite Gateway request.
-        readMode: projectEnv("SCRIPTED_PLANNER_READS") === "composite" ? "composite" : "single"});
+        readMode: projectEnv("SCRIPTED_PLANNER_READS") === "composite" ? "composite" : "single",
+        // Campaign 2 workloads: exact, directory, mixed or shared-ancestor grants.
+        scope: scriptedScope()});
       this.#log(session, "Planner: SIMULATED (no AI, no cost)");
       if (scriptedThroughClaude(session)) {
         models = await this.#scriptedClaudeStack(session, sessionRef);

@@ -130,13 +130,14 @@ pub fn emit(t: &Timings, total_ns: u128, setup_ns: u128, permissions: usize, ok:
     let io = t.did_resolution.ns + t.trust_registry.ns + t.accumulator_material.ns
         + t.status_list_fetch.ns + t.status_anchor.ns;
     eprintln!(
-        "{{\"event\":\"vc_verification_timing\",\"ok\":{},\"permissions\":{},\"total_us\":{:.1},\"setup_us\":{:.1},\"did_resolution\":{},\"trust_registry\":{},\"accumulator_material\":{},\"status_list_fetch\":{},\"status_anchor\":{},\"residual_us\":{:.1},\"keys_reused\":{},\"crypto\":{{\"commitment_reconstruction\":{},\"issuer_signature\":{},\"accumulator_witnesses\":{},\"issuer_key_lookup_nested\":{},\"ancestor_coverage\":{}}},\"membership_checks\":{{\"total\":{},\"metadata\":{},\"leaf_permission\":{},\"ancestor_permission\":{}}}}}",
+        "{{\"event\":\"vc_verification_timing\",\"ok\":{},\"permissions\":{},\"total_us\":{:.1},\"setup_us\":{:.1},\"did_resolution\":{},\"trust_registry\":{},\"accumulator_material\":{},\"status_list_fetch\":{},\"status_anchor\":{},\"residual_us\":{:.1},\"keys_reused\":{},\"crypto\":{{\"commitment_reconstruction\":{},\"issuer_signature\":{},\"accumulator_witnesses\":{},\"issuer_key_lookup_nested\":{},\"ancestor_coverage\":{}}},\"membership_checks\":{{\"total\":{},\"metadata\":{},\"leaf_permission\":{},\"ancestor_permission\":{}}},\"membership_mode\":{{\"individual_credentials\":{},\"batch_credentials\":{}}}}}",
         ok, permissions, total_ns as f64 / 1000.0, setup_ns as f64 / 1000.0, c(&t.did_resolution), c(&t.trust_registry),
         c(&t.accumulator_material), c(&t.status_list_fetch), c(&t.status_anchor),
         total_ns.saturating_sub(io + setup_ns) as f64 / 1000.0,
         t.keys_reused, k(&t.crypto.commitment_reconstruction), k(&t.crypto.issuer_signature),
         k(&t.crypto.accumulator_witnesses), k(&t.crypto.issuer_key_lookup), k(&t.crypto.ancestor_coverage),
         t.crypto.membership_checks, t.crypto.metadata_witness_checks, t.crypto.leaf_permission_witness_checks,
-        t.crypto.ancestor_permission_witness_checks
+        t.crypto.ancestor_permission_witness_checks,
+        t.crypto.individual_membership_credentials, t.crypto.batch_membership_credentials
     );
 }

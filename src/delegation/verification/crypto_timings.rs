@@ -35,6 +35,13 @@ pub struct CryptoTimings {
     pub metadata_witness_checks: u64,
     pub leaf_permission_witness_checks: u64,
     pub ancestor_permission_witness_checks: u64,
+    /// Credentials whose membership witnesses were checked one equation per
+    /// witness (`MembershipVerification::Individual`) or with one randomized
+    /// batch equation (`MembershipVerification::RandomizedBatch`): the mode
+    /// actually executed, counted where the dispatch happens (instrumentation
+    /// only; no effect on the decision).
+    pub individual_membership_credentials: u64,
+    pub batch_membership_credentials: u64,
 }
 
 pub type CryptoTimingsRef = Rc<RefCell<CryptoTimings>>;

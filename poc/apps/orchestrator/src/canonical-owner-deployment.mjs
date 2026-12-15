@@ -73,11 +73,12 @@ async function token(file){
 
 /** Shared in-process composition. Model construction does not perform inference. */
 export async function assembleCanonicalOperationalDeployment({pins,config:c,loadModelFactory,
- experimentWriteSetProbe}){
+ experimentWriteSetProbe,experimentGatewayProbe}){
  if(typeof loadModelFactory!=="function")deny("model_factory_missing");
  // Scripted revocation probe only: an in-process owner probe (never from a manifest,
  // an environment variable read here, an agent or a model).
  if(experimentWriteSetProbe!==undefined&&typeof experimentWriteSetProbe!=="function")deny("probe_invalid");
+ if(experimentGatewayProbe!==undefined&&typeof experimentGatewayProbe!=="function")deny("probe_invalid");
  const standardKeys=["directory","giteaUrl","giteaWriterFile","giteaReaderFile",
   "runnerUrl","runnerTokenFile","opaUrl","evidenceKeyFile","orchestratorTokenFile",
   "workerTokens","workerPorts","rootIndex","childIndices","draftTitle","draftBody",
@@ -221,7 +222,108 @@ export async function assembleCanonicalOperationalDeployment({pins,config:c,load
  });
  let authorization;
  const gatewayUrl=new URL(pins.gateway.gatewayBaseUrl).origin;
+ // Experimental live Gateway probes (scripted sessions only, opt-in): the
+ // owner observes the worker channels (prepare bodies and responses, execute
+ // bodies) and, right after the Test agent's run_tests is allowed and
+ // executed, submits adversarial variants through the SAME in-process
+ // Gateway functions. Nothing is changed in the Gateway; every probe is a
+ // request an attacker holding that material could send.
+ const probeSeen=experimentGatewayProbe?new Map():undefined; // request_id -> {role,body,challenge}
+ const probeExec=experimentGatewayProbe?new Map():undefined; // role -> {request_id,signed_vp,challenge,body}
+ let probeDone=false;
+ const probeConfig=(role,extra={})=>({audience:"cloud-access-gateway",
+  request_ttl_ms:role==="test"?1200000:120000,repository,...extra});
+ async function attempt(name,expected,fn){
+  const t0=Date.now();
+  try{
+   const r=await fn();
+   const status=r instanceof Response?r.status:200;
+   const json=r instanceof Response?await r.clone().json().catch(()=>({})):r;
+   const accepted=status>=200&&status<300&&(json?.decision===undefined||json.decision==="allow");
+   return {probe:name,expected,accepted,status,decision:json?.decision??null,
+    reason:json?.reason??json?.error??null,ms:Date.now()-t0};
+  }catch(error){
+   return {probe:name,expected,accepted:false,status:error?.status??null,
+    error:String(error?.code??error?.reason??error?.message??error).slice(0,160),ms:Date.now()-t0};
+  }
+ }
+ async function runGatewayProbes(own){
+  const out=[];
+  const other=[...probeExec.entries()].find(([r])=>r!==own.role&&r!=="orchestrator")?.[1];
+  const branch=own.body?.arguments?.branch;
+  // (a) Replay of the consumed request with its own valid presentation.
+  out.push(await attempt("replay","rejected",()=>executeAuthorization(
+   {request_id:own.request_id,signed_vp:own.signed_vp},{...authorization})));
+  // (b) Request binding, challenge: a fresh request for the SAME Task,
+  // operation and resource; the presentation signs the old challenge.
+  let fresh;
+  out.push(await attempt("challenge_binding","rejected",async()=>{
+   fresh=prepareAuthorization(own.body,probeConfig(own.role),authorization);
+   return executeAuthorization({request_id:fresh.request_id,signed_vp:own.signed_vp},{...authorization});
+  }));
+  // (c) Request binding, audience: same challenge, another audience.
+  out.push(await attempt("audience_binding","rejected",async()=>{
+   const p=prepareAuthorization(own.body,probeConfig(own.role,{audience:"probe-foreign-gateway"}),
+    {...authorization,challenge:()=>own.challenge});
+   return executeAuthorization({request_id:p.request_id,signed_vp:own.signed_vp},{...authorization});
+  }));
+  // (d) Holder binding: another agent's valid presentation (its own
+  // challenge) submitted for a request of this agent.
+  out.push(other?await attempt("holder_binding","rejected",async()=>{
+   const p=prepareAuthorization(own.body,probeConfig(own.role),{...authorization,challenge:()=>other.challenge});
+   return executeAuthorization({request_id:p.request_id,signed_vp:other.signed_vp},{...authorization});
+  }):{probe:"holder_binding",expected:"rejected",accepted:null,skipped:"no presentation of another role"});
+  // (e) Channel binding: this agent's request executed on another agent's channel.
+  out.push(other&&fresh?await attempt("channel_binding","rejected",()=>workerFetch(other.role)(gatewayUrl+"/v1/authorization/execute",
+   {method:"POST",body:JSON.stringify({request_id:fresh.request_id,signed_vp:own.signed_vp})})):
+   {probe:"channel_binding",expected:"rejected",accepted:null,skipped:"no other role or fresh request"});
+  // (f) Scope containment: a resource outside the Task, the grant and the Root.
+  out.push(await attempt("out_of_scope_resource","rejected",()=>workerFetch(own.role)(gatewayUrl+"/v1/authorization/prepare",
+   {method:"POST",body:JSON.stringify({task_id:own.body.task_id,agent_role:own.role,tool:"read_file",
+    arguments:{branch,path:"security/src/password.ts"}})})));
+  // (g) Operation outside the Task: an update the Task does not carry.
+  out.push(await attempt("operation_outside_task","rejected",()=>workerFetch(own.role)(gatewayUrl+"/v1/authorization/prepare",
+   {method:"POST",body:JSON.stringify({task_id:own.body.task_id,agent_role:own.role,tool:"update_file",
+    arguments:{branch,path:"apps/backend/src/app.ts",content:"probe"}})})));
+  // (h) Task binding: another agent's runtime Task presented on this channel.
+  const otherPath=other?.body?.arguments?.path??other?.body?.arguments?.paths?.[0]??
+   other?.body?.arguments?.changes?.[0]?.path;
+  out.push(other&&otherPath?await attempt("task_binding","rejected",()=>workerFetch(own.role)(gatewayUrl+"/v1/authorization/prepare",
+   {method:"POST",body:JSON.stringify({task_id:other.body.task_id,agent_role:own.role,tool:"read_file",
+    arguments:{branch,path:otherPath}})})):{probe:"task_binding",expected:"rejected",accepted:null,skipped:"no other Task"});
+  return out;
+ }
+ const observeProbe=async(role,url,body,response)=>{
+  if(!probeSeen)return response;
+  const route=String(url).slice(gatewayUrl.length);
+  const json=await response.clone().json().catch(()=>undefined);
+  if(route==="/v1/authorization/prepare"&&json?.request_id)
+   probeSeen.set(json.request_id,{role,body,challenge:json.challenge});
+  else if((route==="/v1/authorization/prepare-read-batch"||route==="/v1/authorization/prepare-write-batch")&&Array.isArray(json?.items)){
+   for(const it of json.items){if(it?.request_id)probeSeen.set(it.request_id,{role,body,challenge:json.challenge});}
+  }else if(route==="/v1/authorization/execute"&&json?.decision==="allow"){
+   const seen=probeSeen.get(body.request_id);
+   if(seen){
+    const rec={role,request_id:body.request_id,signed_vp:body.signed_vp,challenge:seen.challenge,body:seen.body};
+    probeExec.set(role,rec);
+    if(!probeDone&&role==="test"&&seen.body?.tool==="run_tests"){
+     probeDone=true;
+     const started=new Date().toISOString();
+     const results=await runGatewayProbes(rec);
+     try{await experimentGatewayProbe({started_at:started,finished_at:new Date().toISOString(),
+      trigger:{role,tool:"run_tests"},results});}catch{/* recording only */}
+    }
+   }
+  }
+  return response;
+ };
  const workerFetch=role=>async(url,init)=>{
+  const response=await workerFetchInner(role)(url,init);
+  if(!probeSeen||!(response instanceof Response))return response;
+  let body;try{body=JSON.parse(String(init.body));}catch{return response;}
+  return observeProbe(role,url,body,response);
+ };
+ const workerFetchInner=role=>async(url,init)=>{
   if(!authorization||init?.method!=="POST")deny("worker_fetch_before_authorization");
   let body;
   try{body=JSON.parse(String(init.body));}

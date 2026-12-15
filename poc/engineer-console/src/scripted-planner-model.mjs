@@ -74,16 +74,45 @@ export function requestedNewFiles(requirement, files, directories) {
   return [...out].sort().slice(0, 4);
 }
 
-export function scriptedProposal(files, newFiles = []) {
+/**
+ * Authorization scope of the scripted proposal (Campaign 2 workloads; the
+ * selected files and the work are the same in every scope):
+ *   exact      read_file and update_file on each selected file (default);
+ *   directory  read_file and update_file on the PARENT DIRECTORY of each
+ *              selected file (one grant covers every selected file in it);
+ *   mixed      read_file on the parent directories, update_file exact;
+ *   ancestor   read_file on the TOP-LEVEL directory of each selected file
+ *              (a shared ancestor of several subtrees), update_file exact.
+ * Files at the repository root, and directories absent from the snapshot,
+ * always keep exact grants (no grant of the whole repository).
+ */
+export const SCRIPTED_SCOPES = Object.freeze(["exact", "directory", "mixed", "ancestor"]);
+function scopeDirectory(path, scope, directories) {
+  const parts = path.split("/");
+  if (parts.length < 2) return undefined;
+  const dir = scope === "ancestor" ? parts[0] : parts.slice(0, -1).join("/");
+  return directories.has(dir) ? dir : undefined;
+}
+export function scriptedProposal(files, newFiles = [], scope = "exact", directories = []) {
+  if (!SCRIPTED_SCOPES.includes(scope)) throw Error("Invalid scripted scope");
+  const dirs = new Set(directories);
+  const grants = [], seen = new Set();
+  const add = (operation, resource_type, path) => {
+    const key = operation + "\0" + resource_type + "\0" + path;
+    if (!seen.has(key)) { seen.add(key); grants.push({operation, resource_type, path}); }
+  };
+  for (const path of files) {
+    const dir = scope === "exact" ? undefined : scopeDirectory(path, scope, dirs);
+    if (dir !== undefined) add("read_file", "directory", dir); else add("read_file", "file", path);
+    if (scope === "directory" && dir !== undefined) add("update_file", "directory", dir);
+    else add("update_file", "file", path);
+  }
   return {
     requested_permissions: [
       {operation: "create_branch", resource_type: "repository", path: null},
       {operation: "create_pull_request", resource_type: "repository", path: null},
       {operation: "run_tests", resource_type: "branch", path: null},
-      ...files.flatMap(path => [
-        {operation: "read_file", resource_type: "file", path},
-        {operation: "update_file", resource_type: "file", path}
-      ]),
+      ...grants,
       ...newFiles.map(path => ({operation: "create_file", resource_type: "file", path}))
     ],
     assumptions: ["Proposta SIMULATA: nessun modello di IA è stato usato. I file sono " +
@@ -94,11 +123,14 @@ export function scriptedProposal(files, newFiles = []) {
 }
 
 export class ScriptedPlannerModel extends BaseLlm {
-  #files; #newFiles; #readTarget; #baseBranch; #composite; calls = 0;
+  #files; #newFiles; #readTarget; #baseBranch; #composite; #scope; #directories; calls = 0;
   constructor({snapshotFiles, snapshotDirectories = [], requirement, baseBranch = "main", fileLimit = 12,
-    readMode = "single"}) {
+    readMode = "single", scope = "exact"}) {
     super({model: "scripted-planner-no-ai"});
     if (readMode !== "single" && readMode !== "composite") throw Error("Invalid scripted Planning read mode");
+    if (!SCRIPTED_SCOPES.includes(scope)) throw Error("Invalid scripted scope");
+    this.#scope = scope;
+    this.#directories = [...snapshotDirectories];
     this.#files = selectPlanningFiles(snapshotFiles, requirement, fileLimit);
     this.#newFiles = requestedNewFiles(requirement, snapshotFiles, snapshotDirectories);
     this.#baseBranch = baseBranch;
@@ -125,7 +157,7 @@ export class ScriptedPlannerModel extends BaseLlm {
       return;
     }
     yield {content: {role: "model", parts: [{text: JSON.stringify(
-      scriptedProposal(this.#files, this.#newFiles))}]}};
+      scriptedProposal(this.#files, this.#newFiles, this.#scope, this.#directories))}]}};
   }
 
   connect() { throw Error("Scripted planner has no live connection"); }

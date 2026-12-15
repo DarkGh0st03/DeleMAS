@@ -44,3 +44,12 @@ services:
       # of that provider.
       DELEMAS_SCRIPTED_PROVIDER: ${DELEMAS_SCRIPTED_PROVIDER:-}
       DELEMAS_SCRIPTED_MODEL: ${DELEMAS_SCRIPTED_MODEL:-}
+      # Campaign 2 workloads (deploy/experiment/campaign2): authorization scope
+      # of the scripted proposal (exact | directory | mixed | ancestor).
+      DELEMAS_SCRIPTED_SCOPE: ${DELEMAS_SCRIPTED_SCOPE:-}
+      # "first_run": the Test agent's first test write fails the recovery
+      # project profile; the repair Task removes the failing line.
+      DELEMAS_SCRIPTED_TEST_FAILURE: ${DELEMAS_SCRIPTED_TEST_FAILURE:-}
+      # "1": live Gateway probes after the Test agent's run_tests (replay,
+      # challenge, audience, holder, channel, scope, Task binding).
+      DELEMAS_SCRIPTED_GATEWAY_PROBE: ${DELEMAS_SCRIPTED_GATEWAY_PROBE:-}

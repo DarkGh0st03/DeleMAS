@@ -665,3 +665,46 @@ fn non_canonical_witness_encodings_are_rejected() {
         assert!(e.contains("not canonically encoded"), "{label}: {e}");
     }
 }
+
+/// Instrumentation of the executed membership mode (experimental branch): one
+/// count per verified credential, in the mode the verifier actually ran.
+#[test]
+fn executed_membership_mode_is_counted_per_credential() {
+    use crate::delegation::accumulator::accumulator_verifier::MembershipVerification;
+    let w = World::new();
+    let mid = w.party("mid");
+    let leaf = w.party("leaf");
+    let root = w
+        .issue(&w.root, "mode-root", 40, &mid, vec![dir("src", Operation::ReadFile)], None)
+        .unwrap();
+    let child = w.issue(&mid, "mode-child", 41, &leaf, src_files(3), Some(root)).unwrap();
+    for mode in [MembershipVerification::Individual, MembershipVerification::RandomizedBatch] {
+        let status = resolver_for_vc(&child).unwrap();
+        let vp = VerifiablePresentation::from_verifiable_credential(
+            child.clone(), src_files(3), leaf.holder_id().clone(), String::from(AUD), String::from(CH),
+        )
+        .unwrap();
+        let signed = sign(&leaf, serde_json::to_value(&vp).unwrap());
+        let sink: CryptoTimingsRef = Rc::new(RefCell::new(CryptoTimings::default()));
+        let verifier = DelegationVerifier::new(w.registry.clone(), status)
+            .unwrap()
+            .with_membership_verification(mode)
+            .with_crypto_timings(sink.clone());
+        let context = AuthorizationContext::new_multiple(
+            leaf.holder_id().clone(), String::from(AUD), String::from(CH), src_files(3),
+        )
+        .unwrap();
+        verifier.verify_verifiable_presentation(context, signed).unwrap();
+        let t = *sink.borrow();
+        // Two credentials (Root, Child); same membership checks in both modes.
+        assert_eq!(t.membership_checks, (1 + 1) + (1 + 3));
+        match mode {
+            MembershipVerification::Individual => {
+                assert_eq!((t.individual_membership_credentials, t.batch_membership_credentials), (2, 0))
+            }
+            MembershipVerification::RandomizedBatch => {
+                assert_eq!((t.individual_membership_credentials, t.batch_membership_credentials), (0, 2))
+            }
+        }
+    }
+}
