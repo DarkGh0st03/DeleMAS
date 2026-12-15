@@ -876,3 +876,18 @@ configurations, 12/12 security probes as expected, exports complete). The P2
 runner and the driver refuse real-model sessions without the paid-consent
 variable and a budget. Randomized batch verification remains confined to this
 branch.
+
+## 20. Campaign 2, protocol P1: extended validation and definitive run (15/12/2026, this branch only)
+
+Workloads W1–W9 (exact, directory, mixed, shared ancestor, recovery, file creation) and
+probes S1–S9 (revocation, owner checks, write-set, credential exposure, eight Gateway
+probes on exact and directory scopes). Extended validation: 126 sessions, 0 excluded,
+36/36 probes as expected. Definitive run: 270 performance sessions (15 per mechanism and
+workload after 2 warm-ups), 90 probe sessions and 40 ablation sessions, 0 excluded,
+audit complete in every session, identical approved permissions and decision sequences
+between the mechanisms in every block, executed membership mode equal to the configured
+one in every DeleMAS verification. Compact tables and observations:
+`docs/reproducibility/campaign2-p1-definitive-2026-12-15/`. The runner's configuration
+check now uses the set's CapAgent request granularity (`b5ab515`); the first ablation
+attempt, refused by the previous check before any session, is preserved with the raw data.
+Randomized batch verification remains confined to this branch.
