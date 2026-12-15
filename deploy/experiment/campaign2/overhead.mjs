@@ -64,6 +64,13 @@ export function decompose(bundle) {
     runner_ms: union(i.runner),
     model_ms: union(i.model),
     se_operations_ms: union([...i.provider, ...i.runner]),
+    // Credential operations split by layer (sums): the call into the wallet
+    // or issuer (mechanism work plus its IPC) versus the MCP transport of the
+    // common architecture (process spawn, connect, tool listing, close).
+    credential_mcp_call_sum_ms: (bundle.timing_events ?? []).filter(e => e.event === "mcp_crypto_timing")
+      .reduce((t, e) => t + (Number(e.call_ms) || 0), 0),
+    credential_mcp_transport_sum_ms: (bundle.timing_events ?? []).filter(e => e.event === "mcp_crypto_timing")
+      .reduce((t, e) => t + (Number(e.spawn_connect_ms) || 0) + (Number(e.list_tools_ms) || 0) + (Number(e.close_ms) || 0), 0),
     // Sums (with overlap) kept for transparency: sum >= union.
     credential_lifecycle_sum_ms: i.cred.reduce((s, [a, b]) => s + (b - a), 0),
     authorization_sum_ms: i.auth.reduce((s, [a, b]) => s + (b - a), 0)

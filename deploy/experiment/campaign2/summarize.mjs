@@ -128,6 +128,7 @@ for (const blockName of blocks) {
       total_ms: s.durations?.wall?.total_ms ?? "", planning_ms: s.durations?.wall?.planning_ms ?? "",
       execution_ms: s.durations?.wall?.execution_ms ?? "",
       credential_lifecycle_ms: ov.credential_lifecycle_ms, authorization_ms: ov.authorization_ms,
+      credential_mcp_call_sum_ms: ov.credential_mcp_call_sum_ms, credential_mcp_transport_sum_ms: ov.credential_mcp_transport_sum_ms,
       delegation_overhead_ms: ov.delegation_overhead_ms, delegation_overhead_share: ov.delegation_overhead_share,
       provider_ms: ov.provider_ms, runner_ms: ov.runner_ms, se_operations_ms: ov.se_operations_ms, model_ms: ov.model_ms,
       verification_native_ms: vc.total_us !== undefined ? vc.total_us / 1000 : "",
@@ -193,7 +194,7 @@ writeCsv("c2-equivalence.csv", equivalence);
 
 const METRICS = ["total_ms", "planning_ms", "execution_ms", "credential_lifecycle_ms", "authorization_ms", "delegation_overhead_ms",
   "delegation_overhead_share", "provider_ms", "runner_ms", "se_operations_ms", "verification_native_ms", "mechanism_crypto_ms",
-  "trust_infrastructure_ms", "verifications", "verifications_reused", "presentation_bytes_sum", "presentation_bytes_median",
+  "trust_infrastructure_ms", "credential_mcp_call_sum_ms", "credential_mcp_transport_sum_ms", "verifications", "verifications_reused", "presentation_bytes_sum", "presentation_bytes_median",
   "child_credential_bytes_median", "decisions", "capagent_requests", "membership_checks"];
 const vals = (rs, m) => rs.filter(r => r[m] !== "" && Number.isFinite(Number(r[m]))).map(r => Number(r[m]));
 const cells = [], drift = [], ratios = [];
