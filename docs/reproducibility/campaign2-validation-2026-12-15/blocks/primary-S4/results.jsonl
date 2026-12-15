@@ -1,0 +1,2 @@
+{"label":"r001-capagent","id":"s-c3ab5db5638c","mechanism":"capagent","variant":"capagent-grouped","membership_verification":"randomized-batch","capagent_requests":"grouped","phase":"failed","approved":27,"decisions":26,"denied":0,"pull_request":null,"export":true,"wall_s":14}
+{"label":"r001-delemas","id":"s-34010d5afa3c","mechanism":"delemas","variant":"delemas","membership_verification":"randomized-batch","capagent_requests":"grouped","phase":"failed","approved":27,"decisions":26,"denied":0,"pull_request":null,"export":true,"wall_s":17}

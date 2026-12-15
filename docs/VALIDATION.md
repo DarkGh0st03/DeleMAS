@@ -865,3 +865,14 @@ fresh-memory parsing dominated (e.g. E9 n = 8 grouped, Gateway verifier
 collector, as in the deployed integration, so their parse time includes the
 allocation behaviour of the integration. All smoke and validation data
 collected before this record carry the bias and are superseded for timing.
+
+## 19. Campaign 2 harness (15/12/2026, this branch only)
+
+`deploy/experiment/campaign2/` (driver, P1 runner, gated P2 runner, workloads,
+summary). Validation run with one session per mechanism and workload:
+`docs/reproducibility/campaign2-validation-2026-12-15/` (20 sessions, all
+performance workloads completed with a Draft PR in both primary
+configurations, 12/12 security probes as expected, exports complete). The P2
+runner and the driver refuse real-model sessions without the paid-consent
+variable and a budget. Randomized batch verification remains confined to this
+branch.

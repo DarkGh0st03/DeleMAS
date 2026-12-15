@@ -1,0 +1,17 @@
+ok        DELEMAS_DID_RESOLVER=persistent
+ok        DELEMAS_EVM_RECEIPT_POLL_MS=250
+ok        DELEMAS_VERIFIER_CONNECTIONS=reuse
+ok        DELEMAS_CAPAGENT_REQUESTS=grouped
+ok        DELEMAS_BATCH_READS=1
+ok        DELEMAS_BATCH_WRITES=1
+ok        DELEMAS_MCP_LIFECYCLE=per-operation
+ok        DELEMAS_AUTH_TIMING=1
+ok        DELEMAS_EXPERIMENT_TIMING=1
+framework commit: 3a787a67599e79be8a365a28c15728b6c7e62eae DIRTY
+app image: sha256:4e42816f41118d672a2821aaaa3ddb8aed5ffa347d139e37251378bb33b0befd
+capagent_commit=b335d83cfb7e5ad069062d13386f9fa710cd31d6
+cjson=v1.7.17 87d8f0961a01bf09bef98ff89bae9fdec42181ee
+cflags=-std=gnu11 -O3 -DNDEBUG -O2 -Wall -fPIC -Werror=implicit-function-declaration -Werror=int-conversion -I /usr/local/include/node
+gcc (Debian 12.2.0-14) 12.2.0
+openssl=node 3.0.16 (symbols resolved in the Node binary)
+node v22.15.0, openssl 3.0.16

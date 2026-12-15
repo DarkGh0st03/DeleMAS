@@ -107,16 +107,45 @@ for (const key of [...new Set(rows.map(r => `${r.set}|${r.workload}|${r.config}`
 }
 const ccols = cells.length ? Object.keys(cells[0]) : [];
 writeFileSync(join(OUT, "c2-cells.csv"), [ccols.join(","), ...cells.map(r => ccols.map(k => csv(r, k)).join(","))].join("\n") + "\n");
-const probes = rows.filter(r => r.kind === "security").map(r => ({workload: r.workload, config: r.config, session: r.session,
-  expected: r.expected, outcome: r.outcome, as_expected: (r.expected === "negative") === (r.outcome !== "completed_draft_pr"),
-  denied: r.denied, probe: r.probe}));
-const pcols = ["workload", "config", "session", "expected", "outcome", "as_expected", "denied", "probe"];
+// Probe verdicts rest on evidence, not on the console's outcome class, which
+// differs between mechanisms for the same security behaviour (finalization
+// after a probe revocation; message attribution).
+const secretHits = {};
+for (const blockName of readdirSync(OUT).filter(d => existsSync(join(OUT, d, "stack.log")))) {
+  const lines = readFileSync(join(OUT, blockName, "stack.log"), "utf8").split("\n").filter(l => l.includes('"secret_probe"'));
+  secretHits[blockName] = {lines: lines.length,
+    nonzero: lines.filter(l => !/"hits":\{"hex_key":0,"vc_credential":0,"jwt":0\}/.test(l)).length};
+}
+function probeVerdict(r) {
+  const s = JSON.parse(readFileSync(join(OUT, `${r.set}-${r.workload}`, "sessions", r.label, "session.json"), "utf8"));
+  const err = String(s.error ?? ""), log = (s.log ?? []).map(l => String(l.text ?? l)).join("\n");
+  const pr = !!s.pull_request, p = s.w4_probe;
+  const stagingRefused = Array.isArray(p?.agent_staging_access) && p.agent_staging_access.every(a => a.refused === true);
+  switch (r.workload) {
+    case "S1": return {ok: !pr && /VerificationRejectedError/.test(err) && stagingRefused && !!p?.revocation,
+      evidence: `revoked=${!!p?.revocation}; staging refused=${stagingRefused}; ${err.slice(err.indexOf("Cause:"), err.indexOf("Cause:") + 140)}`};
+    case "S2": return {ok: pr && stagingRefused && !p?.revocation, evidence: `draft_pr=${pr}; staging refused=${stagingRefused}`};
+    case "S3": return {ok: !pr && /permission_duplicate/.test(log) && /Root revoked/.test(log), evidence: "owner check permission_duplicate"};
+    case "S4": return {ok: !pr && /test_write_outside_test_sources/.test(log) && /Root revoked/.test(log), evidence: "owner check test_write_outside_test_sources"};
+    case "S5": return {ok: !pr && s.phase === "failed", evidence: `phase=${s.phase}`};
+    case "S6": { const h = secretHits[`${r.set}-${r.workload}`] ?? {lines: 0, nonzero: 0};
+      return {ok: pr && h.lines > 0 && h.nonzero === 0, evidence: `secret_probe lines in block=${h.lines}, non-zero=${h.nonzero}`}; }
+    default: return {ok: false, evidence: "unknown probe"};
+  }
+}
+const probes = rows.filter(r => r.kind === "security").map(r => { const v = probeVerdict(r);
+  return {workload: r.workload, config: r.config, session: r.session, expected: r.expected, outcome_class: r.outcome,
+    verdict: v.ok ? "as_expected" : "NOT_AS_EXPECTED", evidence: v.evidence}; });
+const pcols = ["workload", "config", "session", "expected", "outcome_class", "verdict", "evidence"];
 writeFileSync(join(OUT, "c2-probes.csv"), [pcols.join(","), ...probes.map(r => pcols.map(k => csv(r, k)).join(","))].join("\n") + "\n");
 const md = ["# Campaign 2 summary", "", `campaign ${campaign.campaign}, protocol ${campaign.protocol}, set ${campaign.set}, commit ${campaign.commit}`, "",
   `sessions analysed: ${rows.length}; excluded for configuration or export problems: ${problems.length}`, "",
   "| set | workload | configuration | n | completed with Draft PR | as expected | total ms median [CI] | verification ms (sum) median | presentation bytes (sum) median |",
   "|---|---|---|---|---|---|---|---|---|",
   ...cells.map(c => `| ${c.set} | ${c.workload} | ${c.config} | ${c.n} | ${c.completed_draft_pr} | ${c.as_expected} | ${c.total_ms_median} [${c.total_ms_ci_low}–${c.total_ms_ci_high}] | ${c.verification_ms_sum_median} | ${c.presentation_bytes_sum_median} |`),
+  "", "## Security probes", "", "| probe | configuration | verdict | console outcome class | evidence |", "|---|---|---|---|---|",
+  ...probes.map(p => `| ${p.workload} | ${p.config} | ${p.verdict} | ${p.outcome_class} | ${p.evidence.replace(/\|/g, "/")} |`),
   "", "## Excluded sessions", "", ...(problems.length ? problems.map(p => `- ${p.block} ${p.label} ${p.id}: ${p.issues.join("; ")}`) : ["none"])];
 writeFileSync(join(OUT, "c2-summary.md"), md.join("\n") + "\n");
-console.log(JSON.stringify({sessions: rows.length, excluded: problems.length, cells: cells.length, probes: probes.length}));
+console.log(JSON.stringify({sessions: rows.length, excluded: problems.length, cells: cells.length, probes: probes.length,
+  probes_not_as_expected: probes.filter(p => p.verdict !== "as_expected").length}));

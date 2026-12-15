@@ -1,0 +1,6 @@
+{"schema":"delemas-campaign2-run/v1","campaign":"c2-p1-validation","protocol":"P1","set":"primary",
+ "membership_verification":"randomized-batch","capagent_requests":"grouped","reps":1,"warmup":0,
+ "commit":"3a787a67599e79be8a365a28c15728b6c7e62eae","branch":"experiment/randomized-batch-verification",
+ "app_image":"sha256:4e42816f41118d672a2821aaaa3ddb8aed5ffa347d139e37251378bb33b0befd",
+ "chain_image":"sha256:c790469be80597bdffb27b05d2aeed6c70e1e00c60fcc9e2aca0de14e9630fa6",
+ "started_at":"2026-12-15T07:22:51Z","workloads":"W1 W2 W3 W4 S1 S2 S3 S4 S5 S6"}
