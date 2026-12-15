@@ -88,7 +88,7 @@ export function sessionModelConfig({mode, modelSelection, env = process.env, cat
 /** Free modes: no AI provider is ever called. */
 const FREE_MODES = new Set(["scripted"]);
 import {simulatedExecutionPlan, ScriptedWorkerModel, ScriptedTestModel, ScriptedTestFileWorker,
-  ScriptedDecisionModel, ScriptedRootTaskModel} from "./scripted-execution-models.mjs";
+  ScriptedDecisionModel, ScriptedRootTaskModel, repairTarget} from "./scripted-execution-models.mjs";
 
 const SESSION_ID = /^s-[a-f0-9]{12}$/u;
 /** How long the Engineer may review a proposal (canonical maximum is 1 h). */
@@ -716,8 +716,11 @@ export class EngineerSessions {
       const common = {branch, sessionId: session.id};
       for (const role of APPLICATION_ROLES)
         w[role].adk.model = new ScriptedWorkerModel({role, files: files(role), ...common});
+      // Recovery workload (Campaign 2): the test file the repair Task edits.
+      const failurePath = process.env.DELEMAS_SCRIPTED_TEST_FAILURE === "first_run"
+        ? repairTarget([...plan.tasks].reverse().find(t => repairTarget(t)))?.path : undefined;
       w.test.adk.model = new ScriptedTestModel({branch, worker: new ScriptedTestFileWorker(
-        {role: "test", files: files("test"), ...common})});
+        {role: "test", files: files("test"), ...common, failurePath})});
       operational.workflow.createBranch.model = new ScriptedRootTaskModel({task_id: "branch",
         agent_id: "orchestrator", depends_on: [], permissions: [plan.branch],
         instruction: "Crea il branch di lavoro approvato a partire da main"});

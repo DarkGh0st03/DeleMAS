@@ -64,7 +64,8 @@ for (const id of ids) {
       if (e.event === "authorization_prepared") c.prepared++;
       if (e.event === "authorization_granted") { c.granted++; grantedAt.set(e.request_id, e.seq); }
       if (e.event === "authorization_rejected") { c.rejected++; if (e.request_id) endOf.set(e.request_id, "rejected"); }
-      if (e.event === "composite_read_executed") endOf.set(e.request_id, "composite");
+      // A composite Planning read is projected as ONE decision in session.json.
+      if (e.event === "composite_read_executed") { endOf.set(e.request_id, "composite"); c.composite = (c.composite ?? 0) + 1; }
       if (e.event !== "authorization_executed") continue;
       c.executed++; endOf.set(e.request_id, "executed");
       if (e.decision === "allow" && e.execution_outcome === "executed") {
@@ -95,7 +96,7 @@ for (const id of ids) {
       }
     }
     for (const e of ev) if (e.event === "authorization_prepared" && !endOf.has(e.request_id)) c.unconsumed_prepared++;
-    executedTotal += c.executed;
+    executedTotal += c.executed + (c.composite ?? 0);
     out.counts[phase] = c;
   }
   const projected = (session.gateway_decisions ?? []).length;

@@ -361,10 +361,10 @@ class Scripted extends BaseLlm {
 /** Line that makes the Campaign 2 recovery profile fail (see #content). */
 export const SCRIPTED_FAILING_TEST_LINE = "// DELEMAS_SCRIPTED_FAILING_TEST: simulated failing assertion (removed by the repair Task)";
 export class ScriptedWorkerModel extends Scripted {
-  #branch; #queue; #sessionId; #turn = 0; #role; #failureInjected = false;
-  constructor({role, branch, files, sessionId}) {
+  #branch; #queue; #sessionId; #turn = 0; #role; #failureInjected = false; #failurePath;
+  constructor({role, branch, files, sessionId, failurePath}) {
     super({model: `scripted-${role}-no-ai`});
-    this.#branch = branch; this.#sessionId = sessionId; this.#role = role;
+    this.#branch = branch; this.#sessionId = sessionId; this.#role = role; this.#failurePath = failurePath;
     this.#queue = files.map(f => typeof f === "string" ? {path: f, op: "update"} : f);
     // Context files first, the edited file last: its content is the last read.
     // A new file is not read (it does not exist yet): only its context.
@@ -400,7 +400,9 @@ export class ScriptedWorkerModel extends Scripted {
     // write carries a line that the recovery project profile rejects, so the
     // first Runner run FAILS; the repair Task (which reads the file again)
     // removes it, so the re-run PASSES.
-    if (this.#role === "test" && process.env.DELEMAS_SCRIPTED_TEST_FAILURE === "first_run" && /\.(ts|tsx)$/u.test(path)) {
+    // The failing line goes into the file that the repair Task will edit
+    // (repairTarget of the last test Task), so that the repair can fix it.
+    if (this.#role === "test" && process.env.DELEMAS_SCRIPTED_TEST_FAILURE === "first_run" && path === this.#failurePath) {
       if (previous.includes(SCRIPTED_FAILING_TEST_LINE)) {
         previous = previous.split("\n").filter(l => l !== SCRIPTED_FAILING_TEST_LINE).join("\n");
       } else if (!this.#failureInjected) {
