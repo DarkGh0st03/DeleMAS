@@ -12,7 +12,7 @@
 // Usage (repository root, stack running):
 //   node deploy/experiment/campaign2/driver.mjs --label L --mechanism delemas|capagent \
 //     --repo R --requirement-file F --out DIR [--campaign C --repetition N --requirement-id ID]
-//     [--expected success|negative] [--mode scripted|live --provider P --model M --effort E --max-usd X]
+//     [--expected success|negative] [--mode scripted|live --provider P --model M --effort REASONING --max-usd X]
 import {readFileSync, writeFileSync, mkdirSync} from "node:fs";
 import {join} from "node:path";
 
@@ -51,14 +51,14 @@ await api("POST", "/api/login", {username: env.ENGINEER_USERNAME, password: env.
 const detail = await api("GET", `/api/repos/${repo}`);
 if (detail.policy_source !== "saved") await api("PUT", `/api/repos/${repo}/policy`, detail.policy);
 const {request} = await api("POST", "/api/requests", {repository: repo, requirement});
-const experiment = {run_class: args["run-class"] ?? "measurement",
+const experiment = {run_class: args["run-class"] ?? "final",
   ...(args.campaign ? {campaign_id: args.campaign} : {}),
   ...(args.repetition ? {repetition: Number(args.repetition)} : {}),
   ...(args["requirement-id"] ? {requirement_id: args["requirement-id"]} : {}),
   ...(args.expected ? {expected_outcome: args.expected} : {}),
   ...(args.note ? {note: args.note} : {})};
 const planning = {mode, delegation_mechanism: mechanism, experiment,
-  ...(mode !== "scripted" ? {model: {provider: args.provider, model: args.model, ...(args.effort ? {effort: args.effort} : {})},
+  ...(mode !== "scripted" ? {model: {provider: args.provider, model: args.model, ...(args.effort ? {reasoning: args.effort} : {})},
     cost_consent: true} : {})};
 let {session} = await api("POST", `/api/requests/${request.id}/planning`, planning);
 const id = session.id;

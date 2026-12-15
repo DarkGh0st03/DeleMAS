@@ -14,7 +14,8 @@
 #
 #   deploy/experiment/campaign2/run-p1.sh OUT_DIR
 # Environment: SET=primary|ablation (default primary), REPS (per mechanism and
-# workload, default 30), WARMUP (default 2), ONLY="W1 S1 ..." (default: all
+# workload, default 30), WARMUP (default 2), RUN_CLASS (console run class of the
+# measured sessions: final | validation | pilot, default final), ONLY="W1 S1 ..." (default: all
 # workloads of workloads.json), COMPOSE_EXTRA (additional -f files, e.g. a CA
 # override), CAMPAIGN (campaign id, default c2-p1-<date>).
 # Never starts real-model sessions; never reads or copies keys.
@@ -79,11 +80,11 @@ for W in $ONLY; do
   }
   for i in $(seq 1 "$WARMUP"); do
     [ $((i % 2)) -eq 1 ] && m=delemas || m=capagent
-    run_one "warmup-$i-$m" "$m" warmup "$i" > /dev/null
+    run_one "warmup-$i-$m" "$m" warm-up "$i" > /dev/null
   done
   for i in $(seq 1 "$REPS"); do
     if [ $((i % 2)) -eq 1 ]; then order="delemas capagent"; else order="capagent delemas"; fi
-    for m in $order; do log "$W rep $i $m: $(run_one "r$(printf %03d "$i")-$m" "$m" measurement "$i" | cut -c1-200)"; done
+    for m in $order; do log "$W rep $i $m: $(run_one "r$(printf %03d "$i")-$m" "$m" "${RUN_CLASS:-final}" "$i" | cut -c1-200)"; done
   done
   { date -u +%FT%TZ; cat /proc/loadavg; free -m | sed -n 2p; } > "$B/host-end.txt"
   # Collection: only the three files the exporter reads (never keys, approvals,
