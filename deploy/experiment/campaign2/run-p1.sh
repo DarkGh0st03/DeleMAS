@@ -13,7 +13,8 @@
 # run_class=warmup and excluded from the analysis. Volumes are never removed.
 #
 #   deploy/experiment/campaign2/run-p1.sh OUT_DIR
-# Environment: SET=primary|ablation (default primary), REPS (per mechanism and
+# Environment: SET=primary|ablation (default primary), REPS (performance
+# workloads, per mechanism), PROBE_REPS (security probes, default REPS), REPS (per mechanism and
 # workload, default 30), WARMUP (default 2), RUN_CLASS (console run class of the
 # measured sessions: final | validation | pilot, default final), ONLY="W1 S1 ..." (default: all
 # workloads of workloads.json), COMPOSE_EXTRA (additional -f files, e.g. a CA
@@ -23,7 +24,7 @@ set -euo pipefail
 OUT=${1:?usage: run-p1.sh OUT_DIR}
 ROOT=$(git rev-parse --show-toplevel); cd "$ROOT"
 HERE=deploy/experiment/campaign2
-SET=${SET:-primary}; REPS=${REPS:-30}; WARMUP=${WARMUP:-2}
+SET=${SET:-primary}; REPS=${REPS:-30}; PROBE_REPS=${PROBE_REPS:-$REPS}; WARMUP=${WARMUP:-2}
 CAMPAIGN=${CAMPAIGN:-c2-p1-$(date -u +%Y%m%d)}
 case "$SET" in
   primary)  MEMBERSHIP=randomized-batch; GRANULARITY=grouped ;;
@@ -67,6 +68,20 @@ for W in $ONLY; do
     grep -qx "DELEMAS_FREE_MODES=1" "$B/container.env" || { log "configuration gate FAILED in $W"; exit 1; }
   for kv in $WENV; do grep -qx "$kv" "$B/container.env" || { log "workload option $kv missing"; exit 1; }; done
   deploy/experiment/check-config.sh > "$B/check-config.txt" 2>&1 || { log "check-config FAILED in $W"; exit 1; }
+  # Project profile of the block (recovery workload only); restored afterwards.
+  node "$HERE/policy.mjs" get "$REPO" > "$B/policy-before.json"
+  if [ "$(field "$W" profile_phases)" != "undefined" ]; then
+    node -e 'const d=require(process.argv[1]);console.log(JSON.stringify(d.workloads.find(x=>x.id===process.argv[2]).profile_phases))' \
+      "$ROOT/$HERE/workloads.json" "$W" > "$B/profile-phases.json"
+    node "$HERE/policy.mjs" profile "$REPO" "$B/profile-phases.json" 2> "$B/policy-digest.txt" > /dev/null
+  else
+    node "$HERE/policy.mjs" put "$REPO" "$B/policy-before.json" 2> "$B/policy-digest.txt" > /dev/null
+  fi
+  # Infrastructure metadata (no secrets: digests and ids only).
+  { echo "app_image=$(docker image inspect delemas-app:local --format '{{.Id}}')"
+    echo "compose_config_sha256=$($SC config 2>/dev/null | sha256sum | cut -d' ' -f1)"
+    $SC ps --format '{{.Service}} {{.Image}} {{.Status}}'
+    docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}'; } > "$B/infrastructure.txt" 2>&1
   { date -u +%FT%TZ; cat /proc/loadavg; free -m | sed -n 2p; } > "$B/host-start.txt"
   run_one() { # label mechanism run_class repetition
     local ok=0
@@ -82,7 +97,8 @@ for W in $ONLY; do
     [ $((i % 2)) -eq 1 ] && m=delemas || m=capagent
     run_one "warmup-$i-$m" "$m" warm-up "$i" > /dev/null
   done
-  for i in $(seq 1 "$REPS"); do
+  N=$REPS; [ "$(field "$W" kind)" = "security" ] && N=$PROBE_REPS
+  for i in $(seq 1 "$N"); do
     if [ $((i % 2)) -eq 1 ]; then order="delemas capagent"; else order="capagent delemas"; fi
     for m in $order; do log "$W rep $i $m: $(run_one "r$(printf %03d "$i")-$m" "$m" "${RUN_CLASS:-final}" "$i" | cut -c1-200)"; done
   done
@@ -99,6 +115,14 @@ for W in $ONLY; do
   done
   $SC logs --timestamps --no-color app runner > "$B/stack.log" 2>&1 || true
   node deploy/analysis/experiment-export.mjs "$B/state" "$B/export" --log "$B/stack.log" > "$B/export-report.txt" 2>&1 || log "export failed in $W"
+  # Audit completeness and provider consistency, computed inside the app
+  # container (counts only), for every session of the block (warm-up included).
+  ids=$(for r in "$B"/sessions/*/result.json; do node -e 'console.log(require(process.argv[1]).id)' "$r"; done)
+  $SC exec -T app node --input-type=module - $ids < "$HERE/audit-check.mjs" > "$B/audit.jsonl" 2> "$B/audit.err" || log "audit check failed in $W"
+  # Restore the policy saved before the block.
+  node "$HERE/policy.mjs" put "$REPO" "$B/policy-before.json" 2>> "$B/policy-digest.txt" > /dev/null || log "policy restore failed in $W"
+  # No credentials, keys or presentations in what is kept.
+  node "$HERE/secret-scan.mjs" "$B" > "$B/secret-scan.json" || { log "secret scan FOUND material in $W"; exit 1; }
   log "block $SET-$W done"
 done
 $SC down >/dev/null 2>&1 || true

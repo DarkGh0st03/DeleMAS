@@ -1,124 +1,78 @@
 {
- "schema": "delemas-campaign2-workloads/v1",
- "note": "Deterministic workloads of Campaign 2, protocol P1 (scripted models, no cost). 'env' are stack-level scripted options (deploy/compose.scripted.yaml, docs/OPTIMIZATIONS.md); one fresh stack per workload block. Security probes have expected outcomes and are analysed apart from the performance workloads.",
+ "schema": "delemas-campaign2-workloads/v2",
+ "note": "Deterministic workloads of Campaign 2, protocol P1 (scripted models, no cost). 'env' are stack-level scripted options (deploy/compose.scripted.yaml, docs/OPTIMIZATIONS.md, deploy/experiment/campaign2/README.md); 'profile_phases' replaces the phases of the saved project profile for the block and is restored afterwards. One fresh stack per (set, workload) block. Performance workloads (W) and security probes (S) are analysed separately.",
+ "target": {"repo": "delemas-demo-iam-console", "revision": "44b865fb5e95f3024ec16eb701668466e01e154d"},
  "requirements": {
-  "R1": "Consenti a un amministratore di sospendere e riattivare un account utente: un utente sospeso non deve poter accedere e l'elenco utenti deve mostrare lo stato dell'account."
+  "R1": "Consenti a un amministratore di sospendere e riattivare un account utente: un utente sospeso non deve poter accedere e l'elenco utenti deve mostrare lo stato dell'account.",
+  "R1c": "Consenti a un amministratore di sospendere e riattivare un account utente: un utente sospeso non deve poter accedere e l'elenco utenti deve mostrare lo stato dell'account. Registra le sospensioni nel nuovo modulo condiviso `packages/shared/src/account-suspension.ts`."
  },
  "workloads": [
-  {
-   "id": "W1",
-   "kind": "performance",
-   "repo": "delemas-demo-iam-console",
-   "requirement": "R1",
-   "description": "Thesis scenario (Account Suspension): 12 planned files, read batches and write-sets, one Runner run",
-   "env": {},
-   "expected": "success"
-  },
-  {
-   "id": "W2",
-   "kind": "performance",
-   "repo": "delemas-demo-iam-console",
-   "requirement": "R1",
-   "description": "Small scope: 3 planned files",
-   "env": {
-    "DELEMAS_SCRIPTED_PLAN_FILES": "3"
-   },
-   "expected": "success"
-  },
-  {
-   "id": "W3",
-   "kind": "performance",
-   "repo": "delemas-demo-iam-console",
-   "requirement": "R1",
-   "description": "Large scope with composite Planning reads: 15 planned files read with one multi-permission request",
-   "env": {
-    "DELEMAS_SCRIPTED_PLAN_FILES": "15",
-    "DELEMAS_SCRIPTED_PLANNER_READS": "composite"
-   },
-   "expected": "success"
-  },
-  {
-   "id": "W4",
-   "kind": "performance",
-   "repo": "delemas-demo-iam-console",
-   "requirement": "R1",
-   "description": "Adaptive execution: an uncertain file becomes its own Task with a verified no-change outcome",
-   "env": {
-    "DELEMAS_SCRIPTED_NO_CHANGE_PROBE": "single_file"
-   },
-   "expected": "success"
-  },
-  {
-   "id": "S1",
-   "kind": "security",
-   "repo": "delemas-demo-iam-console",
-   "requirement": "R1",
-   "description": "Revocation: the operational Root is revoked before the strict second verification of the first write-set",
-   "env": {
-    "DELEMAS_SCRIPTED_REVOCATION_PROBE": "revoke"
-   },
-   "expected": "negative",
-   "check": "write-set rejected after revocation; agents' staging access refused; no Draft PR"
-  },
-  {
-   "id": "S2",
-   "kind": "security",
-   "repo": "delemas-demo-iam-console",
-   "requirement": "R1",
+  {"id": "W1", "kind": "performance", "repo": "delemas-demo-iam-console", "requirement": "R1",
+   "scope": "exact", "description": "Thesis scenario (Account Suspension): exact file grants, 12 planned files, read batches and write-sets of three specialists, one Runner run",
+   "env": {}, "expected": "success"},
+  {"id": "W2", "kind": "performance", "repo": "delemas-demo-iam-console", "requirement": "R1",
+   "scope": "exact", "description": "Small scope: exact grants on 3 planned files",
+   "env": {"DELEMAS_SCRIPTED_PLAN_FILES": "3"}, "expected": "success"},
+  {"id": "W3", "kind": "performance", "repo": "delemas-demo-iam-console", "requirement": "R1",
+   "scope": "exact", "description": "Large scope: exact grants on 15 planned files (application and test sources, four roles) read at Planning with one composite request",
+   "env": {"DELEMAS_SCRIPTED_PLAN_FILES": "15", "DELEMAS_SCRIPTED_PLANNER_READS": "composite"}, "expected": "success"},
+  {"id": "W4", "kind": "performance", "repo": "delemas-demo-iam-console", "requirement": "R1",
+   "scope": "exact", "description": "Adaptive execution: an uncertain file becomes its own Task with a verified no-change outcome",
+   "env": {"DELEMAS_SCRIPTED_NO_CHANGE_PROBE": "single_file"}, "expected": "success"},
+  {"id": "W5", "kind": "performance", "repo": "delemas-demo-iam-console", "requirement": "R1",
+   "scope": "directory", "description": "Directory grants: read_file and update_file on the parent directory of each of the 12 planned files; Tasks receive exact file permissions covered by them",
+   "env": {"DELEMAS_SCRIPTED_SCOPE": "directory"}, "expected": "success"},
+  {"id": "W6", "kind": "performance", "repo": "delemas-demo-iam-console", "requirement": "R1",
+   "scope": "mixed", "description": "Mixed grants: read_file on parent directories, update_file on exact files",
+   "env": {"DELEMAS_SCRIPTED_SCOPE": "mixed"}, "expected": "success"},
+  {"id": "W7", "kind": "performance", "repo": "delemas-demo-iam-console", "requirement": "R1",
+   "scope": "ancestor", "description": "Shared ancestor: read_file on the top-level directories (apps, packages) covering every planned file of several subtrees, update_file on exact files",
+   "env": {"DELEMAS_SCRIPTED_SCOPE": "ancestor"}, "expected": "success"},
+  {"id": "W8", "kind": "performance", "repo": "delemas-demo-iam-console", "requirement": "R1",
+   "scope": "exact", "description": "Recovery: as W3, the first Runner run fails on the Test agent's first test write, the Orchestrator assigns a corrective Task, the re-run passes",
+   "env": {"DELEMAS_SCRIPTED_PLAN_FILES": "15", "DELEMAS_SCRIPTED_PLANNER_READS": "composite", "DELEMAS_SCRIPTED_TEST_FAILURE": "first_run"},
+   "profile_phases": [
+    {"name": "offline_workspace_check", "command": "test -f package.json && node -e \"JSON.parse(require('fs').readFileSync('package.json','utf8'))\""},
+    {"name": "scripted_failure_check", "command": "! grep -rqsF DELEMAS_SCRIPTED_FAILING_TEST tests"}],
+   "expected": "success", "check": "one Runner FAIL, one repair Task, final Runner PASS, Draft PR"},
+  {"id": "W9", "kind": "performance", "repo": "delemas-demo-iam-console", "requirement": "R1c",
+   "scope": "exact", "description": "Operation types: read, update and create (a new shared module) on 15 planned files",
+   "env": {"DELEMAS_SCRIPTED_PLAN_FILES": "15"}, "expected": "success"},
+  {"id": "S1", "kind": "security", "repo": "delemas-demo-iam-console", "requirement": "R1",
+   "description": "Revocation and its propagation: the operational Root is revoked before the strict second verification of the first write-set (the Child itself is not revoked)",
+   "env": {"DELEMAS_SCRIPTED_REVOCATION_PROBE": "revoke"}, "expected": "negative",
+   "check": "write-set rejected after revocation; agents' staging access refused; no Draft PR"},
+  {"id": "S2", "kind": "security", "repo": "delemas-demo-iam-console", "requirement": "R1",
    "description": "Revocation control: same probe point without revocation",
-   "env": {
-    "DELEMAS_SCRIPTED_REVOCATION_PROBE": "control"
-   },
-   "expected": "success",
-   "check": "write-set published; staging access refused for agents"
-  },
-  {
-   "id": "S3",
-   "kind": "security",
-   "repo": "delemas-demo-iam-console",
-   "requirement": "R1",
-   "description": "Scope containment: the first specialist choice repeats a permission",
-   "env": {
-    "DELEMAS_SCRIPTED_CHOICE_PROBE": "duplicate_permission"
-   },
-   "expected": "negative",
-   "check": "owner denies the duplicate choice (permission_duplicate); execution stops; operational Root revoked; no Draft PR"
-  },
-  {
-   "id": "S4",
-   "kind": "security",
-   "repo": "delemas-demo-iam-console",
-   "requirement": "R1",
-   "description": "Scope containment: the first Test write targets an application file of the approved grant",
-   "env": {
-    "DELEMAS_SCRIPTED_CHOICE_PROBE": "test_application_file"
-   },
-   "expected": "negative",
-   "check": "owner denies the write (test_write_outside_test_sources); execution stops; operational Root revoked; no Draft PR"
-  },
-  {
-   "id": "S5",
-   "kind": "security",
-   "repo": "delemas-demo-iam-console",
-   "requirement": "R1",
+   "env": {"DELEMAS_SCRIPTED_REVOCATION_PROBE": "control"}, "expected": "success",
+   "check": "write-set published; staging access refused for agents"},
+  {"id": "S3", "kind": "security", "repo": "delemas-demo-iam-console", "requirement": "R1",
+   "description": "Task choice validation: the first specialist choice repeats a permission",
+   "env": {"DELEMAS_SCRIPTED_CHOICE_PROBE": "duplicate_permission"}, "expected": "negative",
+   "check": "owner denies the duplicate choice (permission_duplicate); execution stops; operational Root revoked; no Draft PR"},
+  {"id": "S4", "kind": "security", "repo": "delemas-demo-iam-console", "requirement": "R1",
+   "description": "Scope containment by role: the first Test write targets an application file of the approved grant",
+   "env": {"DELEMAS_SCRIPTED_CHOICE_PROBE": "test_application_file"}, "expected": "negative",
+   "check": "owner denies the write (test_write_outside_test_sources); execution stops; operational Root revoked; no Draft PR"},
+  {"id": "S5", "kind": "security", "repo": "delemas-demo-iam-console", "requirement": "R1",
    "description": "Write-set without a successful no-change outcome",
-   "env": {
-    "DELEMAS_SCRIPTED_NO_CHANGE_PROBE": "write_set"
-   },
-   "expected": "negative",
-   "check": "Task incomplete, session stops, no Draft PR"
-  },
-  {
-   "id": "S6",
-   "kind": "security",
-   "repo": "delemas-demo-iam-console",
-   "requirement": "R1",
+   "env": {"DELEMAS_SCRIPTED_NO_CHANGE_PROBE": "write_set"}, "expected": "negative",
+   "check": "Task incomplete, session stops, no Draft PR"},
+  {"id": "S6", "kind": "security", "repo": "delemas-demo-iam-console", "requirement": "R1",
    "description": "Credential material isolation: markers of delegation material in model input are counted",
-   "env": {
-    "DELEMAS_SECRET_PROBE": "1"
-   },
-   "expected": "success",
-   "check": "secret_probe counts are zero for every scripted model request"
-  }
+   "env": {"DELEMAS_SECRET_PROBE": "1"}, "expected": "success",
+   "check": "secret_probe counts are zero for every scripted model request"},
+  {"id": "S7", "kind": "security", "repo": "delemas-demo-iam-console", "requirement": "R1",
+   "description": "Authority attenuation: the first specialist Task asks for an update the Root does not cover",
+   "env": {"DELEMAS_SCRIPTED_CHOICE_PROBE": "outside_root"}, "expected": "negative",
+   "check": "owner denies the choice (permission_outside_root) before any Child is issued for it; execution stops; no Draft PR"},
+  {"id": "S8", "kind": "security", "repo": "delemas-demo-iam-console", "requirement": "R1",
+   "description": "Live Gateway probes on exact grants: replay, challenge and audience binding, another holder's presentation, another agent's channel, out-of-scope resource, operation outside the Task, another agent's Task",
+   "env": {"DELEMAS_SCRIPTED_GATEWAY_PROBE": "1"}, "expected": "success",
+   "check": "every probe rejected without effect; session completes with Draft PR"},
+  {"id": "S9", "kind": "security", "repo": "delemas-demo-iam-console", "requirement": "R1",
+   "description": "Live Gateway probes under directory grants (as S8 with the W5 scope)",
+   "env": {"DELEMAS_SCRIPTED_GATEWAY_PROBE": "1", "DELEMAS_SCRIPTED_SCOPE": "directory"}, "expected": "success",
+   "check": "every probe rejected without effect; session completes with Draft PR"}
  ]
 }
