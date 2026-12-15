@@ -67,7 +67,11 @@ for W in $ONLY; do
     grep -qx "DELEMAS_CAPAGENT_REQUESTS=$GRANULARITY" "$B/container.env" &&
     grep -qx "DELEMAS_FREE_MODES=1" "$B/container.env" || { log "configuration gate FAILED in $W"; exit 1; }
   for kv in $WENV; do grep -qx "$kv" "$B/container.env" || { log "workload option $kv missing"; exit 1; }; done
-  deploy/experiment/check-config.sh > "$B/check-config.txt" 2>&1 || { log "check-config FAILED in $W"; exit 1; }
+  # Frozen reference configuration, with the set's own CapAgent request
+  # granularity (the ablation set runs per-permission by design; the
+  # membership mode is not in reference.env and is gated above).
+  sed "s/^DELEMAS_CAPAGENT_REQUESTS=.*/DELEMAS_CAPAGENT_REQUESTS=$GRANULARITY/" deploy/experiment/reference.env > "$B/reference.env"
+  deploy/experiment/check-config.sh "$B/reference.env" > "$B/check-config.txt" 2>&1 || { log "check-config FAILED in $W"; exit 1; }
   # Project profile of the block (recovery workload only); restored afterwards.
   node "$HERE/policy.mjs" get "$REPO" > "$B/policy-before.json"
   if [ "$(field "$W" profile_phases)" != "undefined" ]; then
