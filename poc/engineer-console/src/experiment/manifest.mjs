@@ -140,7 +140,7 @@ export function effectiveSwitches(e = process.env) {
       did_resolver: env("DELEMAS_DID_RESOLVER", e) ?? "persistent",
       verifier_connections: env("DELEMAS_VERIFIER_CONNECTIONS", e) ?? "reuse",
       // experiment/randomized-batch-verification only
-      membership_verification: env("DELEMAS_MEMBERSHIP_VERIFICATION", e) ?? "individual",
+      membership_verification: env("DELEMAS_MEMBERSHIP_VERIFICATION", e) ?? "randomized-batch",
       mcp_lifecycle: env("DELEMAS_MCP_LIFECYCLE", e) ?? "per-operation",
       evm_receipt_poll_ms: env("DELEMAS_EVM_RECEIPT_POLL_MS", e),
       a2a_poll_initial_ms: env("DELEMAS_A2A_POLL_INITIAL_MS", e),

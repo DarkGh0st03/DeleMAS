@@ -249,17 +249,16 @@ fn registry_reuse() -> std::result::Result<bool, String> {
     parse_registry_reader(env::var("CORE_RUST_REGISTRY_READER").ok().as_deref())
 }
 
-/// Experimental branch: `CORE_RUST_MEMBERSHIP_VERIFICATION` = `individual`
-/// (default, the reference construction) or `randomized-batch`; any other
-/// value fails closed. Never selected implicitly.
+/// Trusted configuration `CORE_RUST_MEMBERSHIP_VERIFICATION`:
+/// `randomized-batch` (default) or `individual`; any other value fails closed.
 fn membership_verification() -> std::result::Result<MembershipVerification, String> {
     parse_membership_verification(env::var("CORE_RUST_MEMBERSHIP_VERIFICATION").ok().as_deref())
 }
 
 fn parse_membership_verification(value: Option<&str>) -> std::result::Result<MembershipVerification, String> {
     match value {
-        None | Some("individual") => Ok(MembershipVerification::Individual),
-        Some("randomized-batch") => Ok(MembershipVerification::RandomizedBatch),
+        None | Some("randomized-batch") => Ok(MembershipVerification::RandomizedBatch),
+        Some("individual") => Ok(MembershipVerification::Individual),
         Some(_) => Err(String::from("Invalid CORE_RUST_MEMBERSHIP_VERIFICATION")),
     }
 }
@@ -530,8 +529,8 @@ mod registry_reuse_tests {
     }
 
     #[test]
-    fn membership_mode_is_individual_unless_explicitly_selected() {
-        assert_eq!(parse_membership_verification(None), Ok(MembershipVerification::Individual));
+    fn membership_mode_is_randomized_batch_unless_individual_is_selected() {
+        assert_eq!(parse_membership_verification(None), Ok(MembershipVerification::RandomizedBatch));
         assert_eq!(parse_membership_verification(Some("individual")), Ok(MembershipVerification::Individual));
         assert_eq!(parse_membership_verification(Some("randomized-batch")), Ok(MembershipVerification::RandomizedBatch));
         assert!(parse_membership_verification(Some("batch")).is_err());

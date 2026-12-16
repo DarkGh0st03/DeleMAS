@@ -12,19 +12,18 @@ use vb_accumulator::prelude::{
     Accumulator, MembershipWitness, PositiveAccumulator, PublicKey, SetupParams,
 };
 
-/// How a verifier checks the membership witnesses of ONE accumulator
-/// (branch `experiment/randomized-batch-verification` only).
+/// How a verifier checks the membership witnesses of ONE accumulator.
 ///
-/// * `Individual` (reference, the construction of the thesis): one pairing
-///   equation `e(C_i, y_i*P~ + Q~) == e(V, P~)` per witness.
-/// * `RandomizedBatch` (experimental): the same equations combined with
+/// * `Individual`: one pairing equation `e(C_i, y_i*P~ + Q~) == e(V, P~)`
+///   per witness.
+/// * `RandomizedBatch` (default): the same equations combined with
 ///   independent, uniformly random 128-bit exponents d_i drawn by the
 ///   verifier from a CSPRNG after the witnesses are fixed:
 ///   `e(sum d_i*y_i*C_i - (sum d_i)*V, P~) * e(sum d_i*C_i, Q~) == 1`.
 ///   Accepts every valid set; accepts a set with at least one invalid
 ///   equation with probability at most 2^-128 (prime-order target group;
 ///   see docs/RANDOMIZED_BATCH_VERIFICATION.md). On rejection the individual
-///   checks run to report the same error as the reference mode.
+///   checks run to report the same error as the individual mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MembershipVerification {
     Individual,
@@ -32,13 +31,14 @@ pub enum MembershipVerification {
 }
 
 impl Default for MembershipVerification {
-    /// Individual unless the crate is built with `randomized_batch_default`
-    /// (a test/experiment feature that runs every suite in batch mode).
+    /// Randomized batch unless the crate is built with
+    /// `individual_membership_default` (a test feature that runs every suite
+    /// in individual mode).
     fn default() -> Self {
-        if cfg!(feature = "randomized_batch_default") {
-            MembershipVerification::RandomizedBatch
-        } else {
+        if cfg!(feature = "individual_membership_default") {
             MembershipVerification::Individual
+        } else {
+            MembershipVerification::RandomizedBatch
         }
     }
 }

@@ -25,12 +25,12 @@ verifies accumulator membership.
 
 | Component | Verifies presentations in the PoC? | Membership mode |
 |---|---|---|
-| Gateway native verifier (`services/delemas-core-node`, loaded in-process by `poc/apps/gateway/src/direct-core-loader.ts`): admission of single operations, Planning reads under the preliminary Root, read-batch initial verification, write-set strict re-verification | yes, DeleMAS sessions | **`randomized-batch`** when `DELEMAS_MEMBERSHIP_VERIFICATION=randomized-batch` (the console passes it as `CORE_RUST_MEMBERSHIP_VERIFICATION`, `poc/engineer-console/src/trusted-core.mjs`); `individual` otherwise. Unknown values stop the verifier at start |
+| Gateway native verifier (`services/delemas-core-node`, loaded in-process by `poc/apps/gateway/src/direct-core-loader.ts`): admission of single operations, Planning reads under the preliminary Root, read-batch initial verification, write-set strict re-verification | yes, DeleMAS sessions | **`randomized-batch`** when `DELEMAS_MEMBERSHIP_VERIFICATION=randomized-batch` (the console passes it as `CORE_RUST_MEMBERSHIP_VERIFICATION`, `poc/engineer-console/src/trusted-core.mjs`); `individual` when set to `individual`. Since 16/12/2026 the default (unset) is `randomized-batch`; the campaign scripts always set it explicitly. Unknown values stop the verifier at start |
 | Read-batch reuse of an earlier verification | no new verification | not applicable |
-| `delemas-adapter` `CryptoRuntime` verifier (Engineer core, role wallets) | no (issuance, storage and presentation only; its `verify_presentation` is exercised by adapter tests) | **individual** (default, never changed) |
+| `delemas-adapter` `CryptoRuntime` verifier (Engineer core, role wallets) | no (issuance, storage and presentation only; its `verify_presentation` is exercised by adapter tests) | the library default: **individual** during Campaign 2, **randomized batch** since 16/12/2026 |
 | Engineer core (Root issuance, revocation), Orchestrator wallet (Child issuance), specialist wallets (presentation) | no membership verification | not applicable |
 | CapAgent sessions (Gateway `CapAgentVerifier`, original `cap_verify`) | yes, CapAgent requests | not applicable: the setting is recorded in the manifest but no accumulator is involved |
-| Rust library default, adapter and core-node defaults, all tests | - | **individual** unless built with the test feature `randomized_batch_default` |
+| Rust library default, adapter and core-node defaults, all tests | - | during Campaign 2: **individual** unless built with the test feature `randomized_batch_default`; since 16/12/2026: **randomized batch** unless built with `individual_membership_default` |
 | Offline benchmarks (`examples/offline_campaign.rs`, `multi_permission_benchmark_evm.rs`) | - | per configuration, explicit |
 
 Signatures, commitments, parent binding, coverage, status lists, DIDs and the

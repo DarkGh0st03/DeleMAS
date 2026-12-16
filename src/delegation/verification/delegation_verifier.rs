@@ -41,8 +41,8 @@ pub struct DelegationVerifier<E: Pairing> {
     depth_policy: DelegationDepthPolicy,
     /// Optional measurement sink (no effect on the result).
     crypto_timings: Option<CryptoTimingsRef>,
-    /// Membership verification of each credential's witnesses (experimental
-    /// branch; `Individual` is the reference construction).
+    /// Membership verification of each credential's witnesses
+    /// (`RandomizedBatch` by default, `Individual` selectable).
     membership: MembershipVerification,
 }
 
@@ -296,7 +296,7 @@ impl<E: Pairing> DelegationVerifier<E> {
     /// Configure the trusted delegation-depth policy of this verifier
     /// (deployment configuration). The default is unrestricted, preserving
     /// general multi-hop delegation.
-    /// Selects how membership witnesses are checked (experimental branch).
+    /// Selects how membership witnesses are checked.
     pub fn with_membership_verification(mut self, membership: MembershipVerification) -> Self {
         self.membership = membership;
         self

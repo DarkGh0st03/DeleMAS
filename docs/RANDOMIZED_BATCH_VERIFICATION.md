@@ -1,9 +1,10 @@
-# Randomized batch membership verification (experimental branch)
+# Randomized batch membership verification
 
-Branch `experiment/randomized-batch-verification` only. **Not** part of the
-DeleMAS construction described in the thesis; the reference verification is
-unchanged and remains the default. Approved for implementation and evaluation
-only; adoption requires a separate decision.
+Default membership verification of DeleMAS (adopted 16/12/2026, integrated
+into `main` and `experiment/capagent-comparison`). Developed and evaluated on
+the branch `experiment/randomized-batch-verification` (14–15/12/2026). The
+individual verification (one pairing check per witness) remains available
+and selectable.
 
 ## 1. What changes and what does not
 
@@ -13,16 +14,18 @@ signatures, parent binding, selective disclosure, cardinality hiding,
 ancestor evidence and its coverage rules, depth policy, validity, status and
 revocation, trust resolution, canonical encodings, error paths.
 
-Changed (only when selected): how the verifier checks the membership
+Changed: how the verifier checks the membership
 witnesses of **one** accumulator, i.e. of one credential of the chain (its
 metadata witness and its permission witnesses).
 
-Selection (never implicit): `DelegationVerifier::with_membership_verification`
-(`Individual` by default); Gateway `DELEMAS_MEMBERSHIP_VERIFICATION=individual|randomized-batch`
-(passed as `CORE_RUST_MEMBERSHIP_VERIFICATION`; unknown values fail closed);
-benchmarks `BENCH_MEMBERSHIP`, offline configurations `delemas-individual` /
-`delemas-randomized-batch`. The Cargo feature `randomized_batch_default`
-exists only to run the existing suites in batch mode.
+Selection: `DelegationVerifier::with_membership_verification`
+(`RandomizedBatch` by default); Gateway `DELEMAS_MEMBERSHIP_VERIFICATION=randomized-batch|individual`
+(default `randomized-batch`; passed as `CORE_RUST_MEMBERSHIP_VERIFICATION`;
+unknown values fail closed); benchmarks `BENCH_MEMBERSHIP` (default
+`randomized-batch`); on the comparison branch, offline configurations
+`delemas-individual` / `delemas-randomized-batch`. The Cargo feature
+`individual_membership_default` exists only to run the existing suites in
+individual mode.
 
 ## 2. The equations
 
@@ -87,19 +90,19 @@ advantage of distinguishing the generator's output from uniform.
    cofactor 1; P~ and Q~ are decoded with `deserialize_compressed` (curve and
    G2 subgroup checks) from the public accumulator artifact whose digest is
    anchored in the registry (`FilePublicArtifactStore`). Identity values are
-   rejected as in the reference mode (`AccumulatorVerifier::from_value`).
+   rejected as in the individual mode (`AccumulatorVerifier::from_value`).
 2. The exponents are fresh per verification, independent, uniform over
    [1, 2^128) and unpredictable to the presenter: `StdRng::from_entropy()`
    (the CSPRNG the issuer already uses for accumulator randomization), drawn
    after the presentation is received; nothing derived from the inputs
    selects them.
-3. The elements y_i are computed by the verifier, as in the reference mode.
+3. The elements y_i are computed by the verifier, as in the individual mode.
 4. Every witness of the credential enters the batch exactly once, with its
    own element; lengths must match.
 5. Rejection is never turned into acceptance: on a failed batch the
    individual checks run and their error is returned (same message as the
-   reference mode); if they pass, the presentation is still rejected.
-   The accept/reject decision is the same as in the reference mode except
+   individual mode); if they pass, the presentation is still rejected.
+   The accept/reject decision is the same as in the individual mode except
    with the probability above. The error text is the same when a
    presentation has one defect; with several defects (for example an
    undecodable witness after an invalid one, or a length mismatch together
@@ -109,7 +112,7 @@ advantage of distinguishing the generator's output from uniform.
 **What the batch does not provide.** It is not a proof system and does not
 change the underlying assumption of the accumulator (the security of the
 Vitto-Biryukov construction, see the thesis's analysis). Relative to the
-reference verifier, the only change to the security statement is the
+individual verifier, the only change to the security statement is the
 additive statistical term above. Empirical tests (§5) do not substitute for
 this argument.
 
@@ -132,15 +135,17 @@ new cryptographic technique.
 * `src/delegation/accumulator/accumulator_verifier.rs`: valid sets of 1..17
   witnesses accepted; wrong element at every position, swapped, foreign and
   duplicated witnesses, length mismatch and identity witness rejected with
-  the same error as the reference mode; 200 seeded random valid/invalid
+  the same error as the individual mode; 200 seeded random valid/invalid
   sets with the batch decision equal to the individual decision.
 * The whole core suite (164 tests, including the security regressions of
   issuer commitments, disclosure validation, witness decoding and coverage)
-  passes with the reference default and with `--features
-  randomized_batch_default`; the adapter suite (42) as well.
-* `services/delemas-core-node`: setting parsing (individual unless
-  explicitly selected).
-* Offline campaign: every repetition verifies the same presentation in both
+  passes in both modes (evaluation branch: with the individual default and
+  `--features randomized_batch_default`; after adoption: with the batch
+  default and `--features individual_membership_default`); the adapter suite
+  as well.
+* `services/delemas-core-node`: setting parsing (randomized batch unless
+  individual is selected).
+* Offline campaign (comparison branch): every repetition verifies the same presentation in both
   modes (paired, alternating order); evidence and credential sizes are by
   construction identical.
 * `examples/membership_batch_probe.rs`: the implemented functions on one

@@ -424,8 +424,8 @@ test("DID resolver mode: persistent by default (14/12/2026), original by explici
   assert.equal(verifierConnections({DELEMAS_VERIFIER_CONNECTIONS: "per-verification"}), "per-verification");
   assert.throws(() => verifierConnections({DELEMAS_VERIFIER_CONNECTIONS: "cache"}), /Unknown DELEMAS_VERIFIER_CONNECTIONS/u);
   const {membershipVerification} = await import("../src/trusted-core.mjs");
-  assert.equal(membershipVerification({}), "individual");
-  assert.equal(membershipVerification({DELEMAS_MEMBERSHIP_VERIFICATION: "randomized-batch"}), "randomized-batch");
+  assert.equal(membershipVerification({}), "randomized-batch");
+  assert.equal(membershipVerification({DELEMAS_MEMBERSHIP_VERIFICATION: "individual"}), "individual");
   assert.throws(() => membershipVerification({DELEMAS_MEMBERSHIP_VERIFICATION: "batch"}), /Unknown DELEMAS_MEMBERSHIP_VERIFICATION/u);
   // Process mode: no resolver-service variables at all (Rust keeps the original path).
   assert.deepEqual(didResolverEnvironment(undefined), {});

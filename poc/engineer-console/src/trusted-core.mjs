@@ -95,13 +95,12 @@ function publicEnvironment({local, trust, anvilUrl, chainId}) {
  *           (original).
  */
 /**
- * Membership verification of the Gateway's native verifier (branch
- * experiment/randomized-batch-verification only): "individual" (default, the
- * construction of the thesis) or "randomized-batch" (experimental; see
- * docs/RANDOMIZED_BATCH_VERIFICATION.md). Never selected implicitly.
+ * Membership verification of the Gateway's native verifier:
+ * "randomized-batch" (default; see docs/RANDOMIZED_BATCH_VERIFICATION.md) or
+ * "individual" (one pairing check per witness). Unknown values fail closed.
  */
 export function membershipVerification(env = process.env) {
-  const mode = env.DELEMAS_MEMBERSHIP_VERIFICATION ?? "individual";
+  const mode = env.DELEMAS_MEMBERSHIP_VERIFICATION ?? "randomized-batch";
   if (mode !== "individual" && mode !== "randomized-batch") throw Error("Unknown DELEMAS_MEMBERSHIP_VERIFICATION: " + mode);
   return mode;
 }

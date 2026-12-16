@@ -891,3 +891,27 @@ one in every DeleMAS verification. Compact tables and observations:
 check now uses the set's CapAgent request granularity (`b5ab515`); the first ablation
 attempt, refused by the previous check before any session, is preserved with the raw data.
 Randomized batch verification remains confined to this branch.
+
+## 21. Randomized batch membership verification as the default (16/12/2026)
+
+Developed and evaluated on `experiment/randomized-batch-verification`
+(`0bc3ff1`, `73ab75d`; offline campaigns and Campaign 2 on that branch);
+adopted as the default on `main` (`cb5984a`, without the comparison
+material) and merged into this branch; the offline configurations
+`delemas-individual` / `delemas-randomized-batch` and the Campaign 2 scripts
+still select the mode explicitly, so their records are unchanged. Design, proof and
+requirements: `RANDOMIZED_BATCH_VERIFICATION.md`; limited validation data:
+`docs/reproducibility/randomized-batch-2026-12-14/`.
+
+- Defaults: `MembershipVerification::default()` is `RandomizedBatch`; the
+  Gateway setting `DELEMAS_MEMBERSHIP_VERIFICATION` defaults to
+  `randomized-batch` (Compose and console), `individual` stays selectable;
+  unknown values fail closed. The Cargo feature
+  `individual_membership_default` runs every suite in individual mode.
+- Regression on `main`: Rust library 164/164 in both modes; core-node 9/9;
+  adapter 42/42; examples build; console 126/126; gateway 286 passed, 0
+  failed. On this branch after the merge: Rust library 165/165 with the
+  batch default and 165/165 with `--features individual_membership_default`;
+  core-node 9/9; adapter 42/42; examples check; console 175/175; gateway
+  320 passed, 0 failed. The experiment manifest records `randomized-batch`
+  when the setting is unset.

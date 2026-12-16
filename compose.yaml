@@ -199,10 +199,11 @@ services:
       # runtime and RPC connection per verifier thread, chain id re-checked at
       # every verification, no chain data kept) or "per-verification" (original).
       DELEMAS_VERIFIER_CONNECTIONS: ${DELEMAS_VERIFIER_CONNECTIONS:-reuse}
-      # Membership verification of the Gateway verifier (experimental branch
-      # experiment/randomized-batch-verification): "individual" (default, the
-      # thesis construction) or "randomized-batch" (experimental).
-      DELEMAS_MEMBERSHIP_VERIFICATION: ${DELEMAS_MEMBERSHIP_VERIFICATION:-individual}
+      # Membership verification of the Gateway verifier: "randomized-batch"
+      # (default: one randomized batch check per credential, see
+      # docs/RANDOMIZED_BATCH_VERIFICATION.md) or "individual" (one pairing
+      # check per witness).
+      DELEMAS_MEMBERSHIP_VERIFICATION: ${DELEMAS_MEMBERSHIP_VERIFICATION:-randomized-batch}
       # CapAgent adapter sensitivity variant (comparison platform): per-permission | grouped
       DELEMAS_CAPAGENT_REQUESTS: ${DELEMAS_CAPAGENT_REQUESTS:-per-permission}
       # EVM receipt polling interval (ms, 50-7000) of the trusted native

@@ -313,11 +313,11 @@ fn build_verifier(e: &Env, m: &Rc<Meter>, rpc: &str) -> Result<Built, String> {
     let status: StatusListResolverRef = Rc::new(EvmAnchoredStatusListResolver::new(authenticated, status_chain));
     // Mandatory PoC-shaped depth policy, as in verify_real.
     let crypto: CryptoTimingsRef = Rc::new(std::cell::RefCell::new(CryptoTimings::default()));
-    // Branch experiment/randomized-batch-verification: BENCH_MEMBERSHIP selects
-    // the membership verification (individual unless explicitly set).
+    // BENCH_MEMBERSHIP selects the membership verification (randomized batch
+    // unless individual is set).
     let membership = match std::env::var("BENCH_MEMBERSHIP").as_deref() {
-        Err(_) | Ok("individual") => MembershipVerification::Individual,
-        Ok("randomized-batch") => MembershipVerification::RandomizedBatch,
+        Err(_) | Ok("randomized-batch") => MembershipVerification::RandomizedBatch,
+        Ok("individual") => MembershipVerification::Individual,
         Ok(_) => return Err(String::from("BENCH_MEMBERSHIP must be individual or randomized-batch")),
     };
     let verifier = DelegationVerifier::<Curve>::new(trust, status)?
