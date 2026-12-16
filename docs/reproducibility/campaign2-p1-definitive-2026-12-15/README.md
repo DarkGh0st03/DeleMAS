@@ -7,10 +7,12 @@ DeleMAS individual and CapAgent per-permission.
 
 | Part | Command | Sessions | Result |
 |---|---|---|---|
-| Performance | `SET=primary REPS=15 WARMUP=2 ONLY="W1 … W9"` | 306 (270 measured) | 0 excluded, 270/270 Draft PR, audit complete, equivalence 9/9 blocks |
+| Performance | `SET=primary REPS=15 WARMUP=2 ONLY="W1 … W9"` | 288 (270 measured) | 0 excluded, 270/270 Draft PR, audit complete, equivalence 9/9 blocks |
 | Probes | `SET=primary REPS=5 PROBE_REPS=5 WARMUP=0 ONLY="S1 … S9"` | 90 | 90/90 as expected; 160/160 Gateway probes rejected |
-| Ablation | `SET=ablation REPS=10 WARMUP=1 ONLY="W1 W5"` | 44 (40 measured) | 0 excluded, executed membership mode individual |
+| Ablation | `SET=ablation REPS=10 WARMUP=1 ONLY="W1 W5"` | 42 (40 measured) | 0 excluded, executed membership mode individual |
 | Extended validation (earlier) | `REPS=5 PROBE_REPS=2 WARMUP=0 RUN_CLASS=validation` | 126 | 0 excluded, 36/36 probes |
+
+`WARMUP` counts warm-up sessions per block, alternating the mechanisms (`WARMUP=2`: one per mechanism), so 420 sessions were run in total, 400 measured. An earlier version of this table said 306/44 (440 in total); corrected on 16/12/2026, measured data unchanged.
 
 Code: performance and probes at `ee94c08`, ablation at `b5ab515` (runner configuration check
 only); app image `sha256:e072f87f…` built from `d61a72c` (later commits change analysis and runner
