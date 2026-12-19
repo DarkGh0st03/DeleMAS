@@ -31,9 +31,97 @@ async function api(method, path, body) {
   if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
   return data;
 }
+// ---------------------------------------------------------------------
+// Presentation of server text. Some strings the server writes (health
+// details, errors, scripted-session logs) are still in Italian or carry
+// internal names. They are mapped to English HERE, at render time only:
+// logs, audit records and API responses are never changed, unknown text is
+// shown as it is, and the raw value stays available in a title attribute.
+// ---------------------------------------------------------------------
+const SERVER_TEXT = [
+  [/^caricato$/u, "loaded"],
+  [/^GitHub ha risposto HTTP (\d+)/u, "GitHub responded with HTTP $1"],
+  [/campi sconosciuti/u, "unknown fields"],
+  [/enabled deve essere true o false/u, "enabled must be true or false"],
+  [/^ERRORE\b/u, "ERROR"],
+  [/^Crea il branch di lavoro approvato a partire da main$/u, "Create the approved work branch from main"],
+  [/^Crea la Draft PR sul commit testato; non fare mai merge$/u, "Create the Draft PR on the tested commit; never merge"],
+  [/^Proposta SIMULATA: nessun modello di IA è stato usato\. I file sono scelti confrontando le parole del requisito con i percorsi della repository\.$/u,
+    "SIMULATED proposal: no AI model was used. Files are chosen by matching the words of the requirement with the repository paths."],
+  [/^La selezione per parole chiave può includere file superflui o ometterne di necessari: l'Engineer deve rivedere ogni permesso\.$/u,
+    "Keyword selection can include unneeded files or miss needed ones: the Engineer must review every permission."],
+  [/^I test falliscono ancora dopo (\d+) correzioni: budget di riparazione esaurito$/u, "Tests still fail after $1 repairs: repair budget exhausted"],
+  [/^Test completato ma nessun PASS verificato sull'HEAD corrente nel contesto$/u, "Test completed, but no verified PASS on the current HEAD"],
+  [/^Test PASS verificato dal Runner dopo la correzione$/u, "Test PASS verified by the Runner after the repair"],
+  [/^I test non sono stati autorizzati: senza un esito PASS del Runner non si crea la Draft PR$/u,
+    "Tests were not authorized: without a Runner PASS no Draft PR is created"],
+  [/^Il Runner ha riportato un FAIL verificato: esecuzione simulata, nessuna correzione automatica$/u,
+    "The Runner reported a verified FAIL: simulated execution, no automatic repair"],
+  [/^Il Runner non ha restituito un esito di test verificabile: nessuna Draft PR$/u, "The Runner returned no verifiable test result: no Draft PR"],
+  [/^Test PASS verificato dal Runner sul commit finale del branch$/u, "Test PASS verified by the Runner on the final commit of the branch"],
+  // Task instructions of the scripted (simulated) agents, shown in the activity feed.
+  [/^Crea (\S+)$/u, "Create $1"],
+  [/^Leggi e aggiorna (.+) \(sessione (s-[0-9a-f]+)\)$/u, "Read and update $1 (session $2)"],
+  [/^Leggi (.+), modificato da (\S+), per scrivere i test sul comportamento nuovo$/u, "Read $1, changed by $2, to write tests for the new behaviour"],
+  [/^Leggi (.+) e aggiornalo solo se il requisito lo richiede \(sessione (s-[0-9a-f]+)\)$/u, "Read $1 and update it only if the requirement needs it (session $2)"],
+  [/^Leggi (.+) e crea (\S+) con i test del comportamento nuovo$/u, "Read $1 and create $2 with the tests of the new behaviour"],
+  [/^Leggi (.+) e aggiorna (\S+) con i test del comportamento nuovo$/u, "Read $1 and update $2 with the tests of the new behaviour"],
+  [/^Applica in un'unica scrittura atomica \(write_files\): (.+) \(sessione (s-[0-9a-f]+)\)$/u, "Apply in one atomic write (write_files): $1 (session $2)"],
+  [/^Esegui i test del progetto sul commit attuale del branch$/u, "Run the project tests on the current commit of the branch"],
+  [/^Esegui di nuovo i test del progetto dopo la correzione$/u, "Run the project tests again after the repair"],
+  [/^Correggi (.+) dopo il FAIL dei test \(riparazione (\d+)\)$/u, "Repair $1 after the test FAIL (repair $2)"],
+  [/^Gateway started \(Rust verification \+ OPA \+ Gitea\)$/u, "Gateway started (delegation verification, OPA policy, Gitea)"],
+  [/^Gateway started \(CapAgent verification \+ OPA \+ Gitea\)$/u, "Gateway started (CapAgent verification, OPA policy, Gitea)"]
+];
+const presentText = raw => {
+  let text = String(raw ?? "");
+  for (const [pattern, english] of SERVER_TEXT) text = text.replace(pattern, english);
+  return text;
+};
+/** Element with the presented text; the raw server text in its title when they differ. */
+const presented = (tag, className, raw) => {
+  const node = el(tag, className, presentText(raw));
+  if (node.textContent !== String(raw ?? "")) node.title = String(raw);
+  return node;
+};
+// Gateway reason codes (apps/gateway/src/execute.ts) as words; unknown codes stay raw.
+const GATEWAY_REASONS = {
+  policy_denied: "Denied by the OPA policy",
+  verified_policy_denied: "Delegation verified, denied by the OPA policy",
+  policy_unavailable: "OPA policy unavailable: denied (fails closed)",
+  verification_rejected: "Delegation verification rejected",
+  verifier_unavailable: "Verifier unavailable: denied",
+  expired_request: "Prepared request expired",
+  task_binding: "Outside the agent\u2019s Task (Task binding)",
+  tests_failed: "Tests run on the branch commit did not pass (verified Runner FAIL)",
+  provider_unavailable: "Repository service unavailable",
+  provider_conflict: "Conflict in the repository service",
+  provider_not_found: "Not found in the repository service",
+  provider_operation_unavailable: "Operation not available in the repository service",
+  authority_only_execution_not_enabled: "Delegation verified, but the execution is not bound to an admitted Task: denied",
+  verified_policy_allowed_write_set_item_staged: "Delegation verified, allowed by the policy, change staged",
+  verified_policy_allowed_gitea_write_set_published: "Delegation verified, allowed by the policy, changes published to Gitea"
+};
+const gatewayReason = code => {
+  if (!code) return "";
+  if (GATEWAY_REASONS[code]) return GATEWAY_REASONS[code];
+  const executed = /^verified_policy_allowed_([a-z0-9]+)_execution$/u.exec(code);
+  if (executed) return "Delegation verified, allowed by the policy, executed on " + (executed[1] === "gitea" ? "Gitea" : executed[1]);
+  return code;
+};
+// Outcome categories (experiment/outcome.mjs OUTCOME_CATEGORIES) as words.
+const OUTCOMES = {completed_draft_pr: "Completed with a Draft PR", completed_without_draft_pr: "Completed without a Draft PR",
+  in_progress: "In progress", planning_failure: "Planning failed", model_failure: "Model failure", provider_failure: "Provider failure",
+  authorization_refusal: "Authorization refused", infrastructure_failure: "Infrastructure failure", budget_exhaustion: "Budget exhausted",
+  credential_expiry: "Credential expired", recovery_exhaustion: "Recovery attempts exhausted", runner_failure: "Runner failure",
+  user_rejected_proposal: "Proposal rejected by the Engineer", user_interruption: "Stopped by the Engineer",
+  console_restart: "Console restarted", orchestrator_blocked: "Work declared blocked by the Orchestrator",
+  readiness_rejected: "Readiness rejected", root_retirement_failure: "Root retirement failed", other: "Other"};
+
 function message(id, text, kind) {
   const node = $(id);
-  node.textContent = text || "";
+  node.textContent = presentText(text || "");
+  if (node.textContent !== (text || "")) node.title = text; else node.removeAttribute("title");
   node.className = "msg" + (kind ? " " + kind : "");
 }
 const lines = (text) => text.split("\n").map(s => s.trim()).filter(Boolean);
@@ -116,8 +204,8 @@ async function loadHealth() {
       li.appendChild(el("span", "c-ico"));
       const body = el("div");
       body.appendChild(el("div", "c-label", check.label + (check.ok ? "" : " · not ready")));
-      body.appendChild(el("div", "c-detail",
-        check.ok ? check.detail : (check.detail ? check.detail + " — " : "") + (check.hint || "")));
+      body.appendChild(presented("div", "c-detail",
+        check.ok ? check.detail : (check.detail ? check.detail + ": " : "") + (check.hint || "")));
       li.appendChild(body); rows.appendChild(li);
     }
     setEnvDot(data.checks.every(c => c.ok));
@@ -229,7 +317,7 @@ async function loadRepos() {
   const rows = $("repo-rows"); rows.replaceChildren(); appCells.clear();
   try {
     const data = await api("GET", "/api/repos");
-    $("repo-org").textContent = "Gitea organization · " + data.org;
+    $("repo-org").replaceChildren("Gitea organization ", el("code", "", data.org));
     for (const repo of data.repositories) {
       const tr = el("tr");
       if (selectedRepo?.repository.name === repo.name) tr.classList.add("selected");
@@ -237,7 +325,8 @@ async function loadRepos() {
       name.appendChild(el("span", "repo-owner", (repo.owner || data.org) + " / "));
       name.appendChild(el("span", "repo-name", repo.name));
       tr.appendChild(name);
-      const branch = el("td"); branch.appendChild(el("span", "pill", repo.default_branch)); tr.appendChild(branch);
+      const branchLabel = el("span", "pill", repo.default_branch); branchLabel.title = repo.default_branch;
+      const branch = el("td", "branch-cell"); branch.appendChild(branchLabel); tr.appendChild(branch);
       const policy = el("td");
       const button = el("button", "btn ghost small", "Configure");
       button.setAttribute("aria-label", "Configure the policy of " + repo.name);
@@ -249,8 +338,17 @@ async function loadRepos() {
       policy.appendChild(button); tr.appendChild(policy);
       const app = el("td", "app-cell"); appCells.set(repo.name, app);
       renderAppCell(app, repo, data.staging_available); tr.appendChild(app);
-      const pick = el("td"); pick.appendChild(el("span", "pill brand",
-        selectedRepo?.repository.name === repo.name ? "Selected" : "Select"));
+      // A real button (keyboard reachable); it selects the row exactly as a click on the row does.
+      const isSelected = selectedRepo?.repository.name === repo.name;
+      const pickButton = el("button", "pill brand", isSelected ? "Selected" : "Select");
+      pickButton.type = "button"; pickButton.dataset.repo = repo.name;
+      pickButton.setAttribute("aria-pressed", String(isSelected));
+      pickButton.setAttribute("aria-label", (isSelected ? "Selected: " : "Select ") + repo.name);
+      pickButton.addEventListener("click", async (event) => {
+        event.stopPropagation(); await selectRepo(repo.name);
+        [...document.querySelectorAll("#repo-rows button.pill.brand")].find(b => b.dataset.repo === repo.name)?.focus();
+      });
+      const pick = el("td"); pick.appendChild(pickButton);
       tr.appendChild(pick);
       const del = el("td"), trash = el("button", "icon-del");
       trash.type = "button"; trash.title = "Delete " + repo.name + " from Gitea";
@@ -287,14 +385,16 @@ function renderContext() {
   const chip = $("ctx-repo"), label = chip.querySelector("span");
   if (selectedRepo) {
     const r = selectedRepo.repository;
-    label.textContent = r.owner + "/" + r.name + " · " + r.default_branch +
-      (r.head_sha ? " @ " + r.head_sha.slice(0, 8) : "");
+    // Three parts: the name shortens first, then the branch; the commit is never cut.
+    label.replaceChildren(el("span", "ctx-name", r.owner + "/" + r.name), el("span", "ctx-branch", r.default_branch),
+      el("span", "ctx-sha", r.head_sha ? "@ " + r.head_sha.slice(0, 8) : ""));
     chip.classList.add("active");
+    chip.title = r.owner + "/" + r.name + " " + r.default_branch + (r.head_sha ? " @ " + r.head_sha.slice(0, 8) : "");
     $("ctx-policy").querySelector("span").textContent =
       (selectedRepo.policy_source === "saved" ? "Saved policy" : selectedRepo.policy_source === "repository" ? "Default policy with the repository test profile" : "Default policy") + " · configure";
   } else {
     label.textContent = "Select a repository";
-    chip.classList.remove("active");
+    chip.classList.remove("active"); chip.removeAttribute("title");
     $("ctx-policy").querySelector("span").textContent = "Configure policy";
   }
   $("ctx-policy").disabled = !selectedRepo;
@@ -332,7 +432,8 @@ async function loadGithubRepos() {
     }
     select.disabled = false; $("import-btn").disabled = false;
   } catch (error) {
-    select.appendChild(new Option("GitHub unavailable: " + error.message, ""));
+    const unavailable = new Option("GitHub unavailable: " + presentText(error.message), "");
+    unavailable.title = error.message; select.appendChild(unavailable);
     select.disabled = true; $("import-btn").disabled = true;
   }
 }
@@ -374,16 +475,25 @@ async function loadSessionList() {
   for (const s of data.sessions.slice(0, 40)) {
     const li = el("li");
     li.appendChild(el("span", "s-dot " + phaseClass(s.phase)));
-    li.appendChild(el("span", "s-text", s.requirement));
-    li.appendChild(el("span", "s-meta", s.repository.name + " · " + frameworkName(s) + " · " +
-      (s.model_config ? (PROVIDERS[s.model_config.provider] || s.model_config.provider) + " " + s.model_config.model
-        : s.mode === "scripted" ? "simulated" : "Gemini") + " · " + (PHASES[s.phase] || s.phase) + " · " +
-      s.created_at.replace("T", " ").slice(5, 16) + (s.pull_request ? " · PR #" + s.pull_request.number : "")));
+    // The title is a link to the session route: keyboard reachable, same destination as a click on the row.
+    const title = el("a", "s-text", s.requirement); title.href = "#/session/" + s.id;
+    li.appendChild(title);
+    // Two lines: title and time; then state first, repository (shortened if needed), framework, model, PR.
+    li.appendChild(el("time", "s-time", s.created_at.replace("T", " ").slice(5, 16)));
+    const meta = el("span", "s-meta");
+    meta.appendChild(el("span", "s-phase " + phaseClass(s.phase), PHASES[s.phase] || s.phase));
+    const repoName = el("span", "s-repo", s.repository.name); repoName.title = s.repository.name;
+    meta.appendChild(repoName);
+    meta.appendChild(el("span", "s-fw", frameworkName(s)));
+    const modelText = el("span", "s-model", s.model_config ? modelLabel(s.model_config) : s.mode === "scripted" ? "Simulated" : "Gemini");
+    modelText.title = modelText.textContent; meta.appendChild(modelText);
+    if (s.pull_request) meta.appendChild(el("span", "s-pr", "PR #" + s.pull_request.number));
+    li.appendChild(meta);
     li.title = s.requirement;
     li.addEventListener("click", () => { location.hash = "#/session/" + s.id; });
     list.appendChild(li);
   }
-  if (!data.sessions.length) list.appendChild(el("li", "empty", "No sessions yet: write your first requirement below."));
+  if (!data.sessions.length) list.appendChild(el("li", "empty", "No sessions yet: write a requirement to start the first one."));
   if (data.sessions.some(s => BUSY.has(s.phase)) && !$("home-view").hidden)
     homeTimer = setTimeout(loadSessionList, 4000);
 }
@@ -400,6 +510,12 @@ const isLive = mode => mode === "live" || mode === "gemini";
 // the choice and keeps it fixed for the whole session.
 const PROVIDERS = {gemini: "Gemini", anthropic: "Claude"};
 const REASONING_LABELS = {thinking_level: "thinking", effort: "effort"};
+const reasoningLabel = (parameter, value) => {
+  const name = REASONING_LABELS[parameter] || parameter;
+  return name.charAt(0).toUpperCase() + name.slice(1) + ": " + String(value).toLowerCase();
+};
+// Display name from the session record (resolveModelSelection), never "provider + API id".
+const modelLabel = c => c.model_display_name || ((PROVIDERS[c.provider] || c.provider) + " " + c.model);
 function renderModelSelect() {
   const select = $("model-select"), catalog = me.models;
   select.replaceChildren();
@@ -410,7 +526,8 @@ function renderModelSelect() {
     const group = document.createElement("optgroup");
     group.label = provider.display_name + (provider.available ? "" : " (key not configured)");
     for (const m of catalog.models.filter(x => x.provider === provider.id)) {
-      const option = el("option", "", m.display_name + (m.status === "validated" ? "" : " · offline-validated"));
+      const option = el("option", "", m.display_name);
+      if (m.status !== "validated") option.title = "Validated offline only";
       option.value = m.provider + "/" + m.id;
       option.disabled = !provider.available;
       group.appendChild(option);
@@ -434,11 +551,12 @@ function renderReasoningSelect() {
   select.replaceChildren();
   if (!m) { select.disabled = true; return; }
   for (const value of m.reasoning.values) {
-    const option = el("option", "", (REASONING_LABELS[m.reasoning.parameter] || m.reasoning.parameter) + " " + value +
-      (value === m.reasoning.default ? " (default)" : ""));
+    const option = el("option", "", reasoningLabel(m.reasoning.parameter, value));
+    if (value === m.reasoning.default) option.title = "Default";
     option.value = value; select.appendChild(option);
   }
   select.value = m.reasoning.default;
+  select.title = "Reasoning setting of the provider (default: " + reasoningLabel(m.reasoning.parameter, m.reasoning.default).split(": ")[1] + ")";
   select.disabled = m.reasoning.values.length < 2;
 }
 $("model-select").addEventListener("change", () => {
@@ -450,11 +568,10 @@ const selectedModel = () => {
 };
 const modelName = s => {
   const c = s?.model_config;
-  if (c) return (PROVIDERS[c.provider] || c.provider) + " · " + c.model + " · " +
-    (REASONING_LABELS[c.reasoning.parameter] || c.reasoning.parameter) + " " + c.reasoning.value +
+  if (c) return modelLabel(c) + ", " + reasoningLabel(c.reasoning.parameter, c.reasoning.value).toLowerCase() +
     // Test installations: scripted answers through the model stack, no provider call.
-    (s.scripted_provider ? " · scripted offline" : "");
-  return s?.mode === "scripted" ? "no model (simulated)" : "Gemini · gemini-3.8-flash (earlier session)";
+    (s.scripted_provider ? " (scripted offline responses)" : "");
+  return s?.mode === "scripted" ? "No model (simulated)" : "Gemini (earlier session)";
 };
 // Delegation framework of the next session (DeleMAS by default). The server
 // validates it and keeps it fixed for the whole session.
@@ -497,9 +614,28 @@ function updateSend() {
   const text = $("prompt").value.trim();
   $("send").disabled = !selectedRepo || text.length < 10 || !composerReady();
 }
+// Auto-resize (presentation): the height includes the borders, so a field whose text fits never
+// scrolls. The writing layout (shorter repository list, taller field) is driven by the CONTENT only,
+// never by focus or blur, so nothing moves under the pointer when the field gains or loses focus.
+function fitPrompt() {
+  const t = $("prompt");
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight + t.offsetHeight - t.clientHeight, 640) + "px";
+}
 $("prompt").addEventListener("input", () => {
-  const t = $("prompt"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 260) + "px";
+  const t = $("prompt"), grid = document.querySelector(".home-grid");
+  fitPrompt();
+  if (!t.value.trim()) grid.classList.remove("writing");
+  else if (!grid.classList.contains("writing") && t.scrollHeight > t.clientHeight + 1) { grid.classList.add("writing"); fitPrompt(); }
   updateSend();
+});
+// A field left mid-scroll shows half lines: back to the start of the text when the Engineer leaves it.
+$("prompt").addEventListener("blur", () => { $("prompt").scrollTop = 0; });
+// Picking another repository gives the list its rows back; it grows downward, under the pointer that is in it.
+document.querySelector(".repos-card").addEventListener("pointerdown", () => document.querySelector(".home-grid").classList.remove("writing"));
+// Opening the experiment labels keeps their fields in view.
+$("exp-labels").addEventListener("toggle", (event) => {
+  if (event.target.open) event.target.querySelector(".exp-label-row").scrollIntoView({block: "nearest"});
 });
 $("prompt").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) $("composer").requestSubmit();
@@ -760,7 +896,7 @@ function describeResource(uri) {
   const m = /^gitea:\/\/[^/]+\/[^/]+\/[^/]+(?:\/branches\/([^/]+)(?:\/files\/(.+))?)?$/u.exec(uri || "");
   if (!m) return {branch: "", path: uri || ""};
   return {branch: m[1] ? decodeURIComponent(m[1]) : "",
-    path: m[2] ? m[2].split("/").map(decodeURIComponent).join("/") : (m[1] ? "whole branch" : "repository")};
+    path: m[2] ? m[2].split("/").map(decodeURIComponent).join("/") : (m[1] ? "work branch" : "repository")};
 }
 
 async function loadSession() {
@@ -791,18 +927,20 @@ function renderHeader(s) {
   badge.textContent = PHASES[s.phase] || s.phase;
   badge.className = "badge " + phaseClass(s.phase);
   $("sv-requirement").textContent = s.requirement;
+  renderRequirementToggle(s);
   const meta = $("sv-meta"); meta.replaceChildren();
-  meta.append(s.repository.owner + "/" + s.repository.name + " @ ");
-  meta.appendChild(el("code", "", s.base_sha.slice(0, 10)));
-  meta.append(" · branch ");
-  meta.appendChild(el("code", "", s.work_branch));
-  meta.append(" · " + (MODES[s.mode] || s.mode) + " · ");
-  meta.appendChild(el("span", "pill framework", frameworkName(s)));
-  meta.append(" ");
-  meta.appendChild(el("span", "pill model", modelName(s)));
-  meta.append(" · " + s.id);
+  const field = (label, ...nodes) => {
+    const f = el("span", "meta-field"); f.appendChild(el("span", "meta-label", label));
+    for (const n of nodes) f.append(n); meta.appendChild(f);
+  };
+  field("Repository", s.repository.owner + "/" + s.repository.name + " @ ", el("code", "", s.base_sha.slice(0, 10)));
+  field("Branch", el("code", "", s.work_branch));
+  field("Framework", el("span", "pill framework", frameworkName(s)));
+  field("Model", el("span", "pill model", modelName(s)));
+  if (!isLive(s.mode)) field("Mode", MODES[s.mode] || s.mode);
+  field("Session", el("code", "", s.id));
   $("sv-gateway-note").textContent = isCapAgent(s)
-    ? "(CapAgent verification of the capability request + OPA)" : "(Rust verification of the VP + OPA)";
+    ? "(CapAgent capability request verified, then the OPA policy)" : "(Verifiable Presentation verified, then the OPA policy)";
   $("sv-review").hidden = s.phase !== "awaiting_review";
   $("sv-authz").hidden = !hasApproval(s);
   $("sv-stop").hidden = s.phase !== "executing";
@@ -829,17 +967,36 @@ function renderSteps(s) {
   });
 }
 
+// A long requirement is clamped to three lines (CSS class); the toggle shows the whole text.
+// Presentation only: the full text is always in the DOM.
+let requirementOpenFor = null;
+function renderRequirementToggle(s) {
+  const h1 = $("sv-requirement"), toggle = $("sv-requirement-toggle");
+  const open = requirementOpenFor === s.id;
+  h1.classList.toggle("expanded", open);
+  toggle.hidden = !open && h1.scrollHeight <= h1.clientHeight + 1;
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.textContent = open ? "Show less" : "Show full requirement";
+}
+$("sv-requirement-toggle").addEventListener("click", () => {
+  requirementOpenFor = requirementOpenFor === currentSession ? null : currentSession;
+  if (sessionData) renderRequirementToggle(sessionData);
+});
+
 function renderBanner(s) {
   const banner = $("sv-banner");
   let text = "", kind = "";
-  if (s.phase === "failed") { text = s.error || "Execution stopped."; kind = "fail"; }
+  if (s.phase === "failed") { text = presentText(s.error) || "Execution stopped."; kind = "fail"; }
   else if (s.phase === "completed") {
     text = s.pull_request ? "Completed: the Draft PR is ready for your review. The merge remains your decision."
-      : "Completed without a Draft PR" + (s.result?.reason ? ": " + s.result.reason : "."); kind = "ok";
+      : "Completed without a Draft PR" + (s.result?.reason ? ": " + presentText(s.result.reason) : "."); kind = "ok";
   } else if (s.phase === "awaiting_review") { text = "The proposal is ready: approve or reject the requested permissions."; kind = "wait"; }
   else if (s.phase === "stopped") { text = "Session stopped: the Root has been revoked."; kind = "wait"; }
   else if (s.phase === "interrupted") { text = "The console was restarted during this session."; kind = "wait"; }
   banner.hidden = !text; banner.textContent = text; banner.className = "banner " + kind;
+  // The raw server text stays available when it was presented in English.
+  const raw = s.phase === "failed" ? s.error : s.phase === "completed" && !s.pull_request ? s.result?.reason : null;
+  if (raw && presentText(raw) !== raw) banner.title = raw; else banner.removeAttribute("title");
 }
 
 // Session logs are written by the console backend; the Italian alternatives
@@ -888,13 +1045,14 @@ function renderFeed(s) {
       const who = el("span", "who", (e.retry ? "Orchestrator reassigns to " : "Orchestrator assigns a Task to "));
       txt.appendChild(who);
       txt.appendChild(el("span", "role " + e.assignment.agent, roleLabel(e.assignment.agent)));
-      txt.appendChild(el("span", "instr", e.text));
+      txt.appendChild(presented("span", "instr", e.text));
       if (e.assignment.operations) txt.appendChild(el("span", "ops", e.assignment.operations));
     } else if (e.op) {
       txt.appendChild(el("span", "role " + e.role, roleLabel(e.role)));
-      txt.appendChild(el("span", "op", e.op + " "));
-      txt.append(e.path + " — " + e.verdict);
-    } else txt.textContent = e.text;
+      txt.appendChild(el("span", "op", e.op));
+      txt.appendChild(el("span", "path", e.path));
+      txt.appendChild(el("span", "verdict " + (e.kind.includes("denied") ? "deny" : e.kind.includes("warn") ? "failed" : "allow"), e.verdict));
+    } else { txt.textContent = presentText(e.text); if (txt.textContent !== e.text) txt.title = e.text; }
     li.appendChild(txt); feed.appendChild(li); feedKeys.push(e.key); added++;
   }
   // Follow the newest entry only when something was added and the Engineer
@@ -920,8 +1078,10 @@ function appendRows(tbody, items, buildRow) {
   for (let i = tbody.rows.length; i < items.length; i++) tbody.appendChild(buildRow(items[i]));
 }
 
-function stat(dl, label, value, cls) {
-  const box = el("div"); box.appendChild(el("dt", "", label)); box.appendChild(el("dd", cls || "", value)); dl.appendChild(box);
+function stat(dl, label, value, cls, raw) {
+  const box = el("div", /\bwide\b/u.test(cls || "") ? "wide" : "");
+  const dd = el("dd", cls || "", value); if (raw && raw !== String(value)) dd.title = raw;
+  box.appendChild(el("dt", "", label)); box.appendChild(dd); dl.appendChild(box);
 }
 function renderStats(s) {
   const dl = $("sv-stats"); dl.replaceChildren();
@@ -931,14 +1091,14 @@ function renderStats(s) {
   const tokens = calls.reduce((n, c) => n + (c.total_tokens || 0), 0);
   const first = s.log[0]?.at, last = s.log.at(-1)?.at;
   const minutes = first && last ? Math.max(0, Math.round((Date.parse(last) - Date.parse(first)) / 60000)) : 0;
-  stat(dl, "Allowed", allowed, "ok");
-  stat(dl, "Denied", denied, denied ? "fail" : "");
-  stat(dl, "Framework", frameworkName(s) + (s.delegation_mechanism_revision ? " " + s.delegation_mechanism_revision.slice(0, 7) : ""));
-  stat(dl, "Model", modelName(s));
-  stat(dl, "Signed permissions", s.approval ? s.approval.permission_count + "/" + s.proposal.permissions.length : "—");
-  stat(dl, "Duration", minutes + " min");
-  if (calls.length) { stat(dl, "AI calls", calls.length);
-    stat(dl, s.scripted_provider ? "Tokens (synthetic)" : "Tokens", tokens.toLocaleString("en-US")); }
+  stat(dl, "Allowed", allowed, "num decision allow");
+  stat(dl, "Denied", denied, "num decision deny" + (denied ? " fail" : ""));
+  stat(dl, "Framework", frameworkName(s), "wide");
+  stat(dl, "Model", modelName(s), "wide");
+  stat(dl, "Signed permissions", s.approval ? s.approval.permission_count + "/" + s.proposal.permissions.length : "—", "num signed");
+  stat(dl, "Duration", minutes + " min", "num");
+  if (calls.length) { stat(dl, "Model calls", calls.length, "num");
+    stat(dl, s.scripted_provider ? "Tokens (synthetic)" : "Tokens", tokens.toLocaleString("en-US"), "num"); }
 }
 // Optional experiment labels (metadata only; the server validates them).
 function experimentLabels() {
@@ -966,9 +1126,10 @@ async function renderExperiment(s) {
   const dl = $("sv-exp-stats"); dl.replaceChildren();
   const sec = v => v == null ? "—" : (v / 1000).toFixed(1) + " s";
   const num = v => v == null ? "—" : Number(v).toLocaleString("en-US");
-  stat(dl, "Outcome", x.outcome.category.replaceAll("_", " "));
+  stat(dl, "Outcome", OUTCOMES[x.outcome.category] ?? x.outcome.category.replaceAll("_", " "), "wide", x.outcome.category);
   stat(dl, "Framework", x.mechanism === "capagent" ? "CapAgent" : "DeleMAS");
-  stat(dl, "Model", x.model_id ? x.provider + " / " + x.model_id : "none (scripted, no model stack)");
+  const entry = me.models?.models.find(m => m.provider === x.provider && m.id === x.model_id);
+  stat(dl, "Model", x.model_id ? (entry?.display_name ?? x.provider + " / " + x.model_id) : "none (scripted, no model stack)", "wide");
   stat(dl, "Run class", x.run_class);
   stat(dl, "Total", sec(x.durations.wall.total_ms));
   stat(dl, "Planning", sec(x.durations.wall.planning_ms));
@@ -983,7 +1144,7 @@ async function renderExperiment(s) {
   stat(dl, "Recovery runs", num(x.tasks.recovery_attempts));
   stat(dl, "Verification", x.authorization.verification_ms.median == null ? "—"
     : x.authorization.verification_ms.median + " ms median (" + x.authorization.verification_ms.count + ")");
-  stat(dl, "Acceptance", x.acceptance?.verdict ?? "not_assessed");
+  stat(dl, "Acceptance", (x.acceptance?.verdict ?? "not_assessed").replaceAll("_", " "));
   // In-process completeness is not dataset completeness: name what is still
   // missing (native verifier and Runner lines need offline ingestion).
   const cats = x.completeness.categories ?? {};
@@ -1054,7 +1215,7 @@ const PHASE_LABELS = {"planning": "Orchestrator Planning", "adaptive-execution":
 function renderGemini(s) {
   const calls = s.model_calls ?? [];
   $("sv-gemini-box").hidden = !calls.length;
-  $("sv-model-note").textContent = "(" + modelName(s) + "; diagnostics only: no prompts, no keys)";
+  $("sv-model-note").textContent = "(diagnostics only: no prompts, no keys)";
   appendRows($("sv-gemini"), calls, c => {
     const tr = el("tr");
     tr.appendChild(el("td", "", time(c.at))); tr.appendChild(el("td", "", PHASE_LABELS[c.phase] || c.phase));
@@ -1062,20 +1223,21 @@ function renderGemini(s) {
     tr.appendChild(el("td", c.ok ? "allow" : "deny", c.ok ? "ok" : (c.layer === "budget" ? "discarded (limit)" : "error")));
     tr.appendChild(el("td", "", (c.ms / 1000).toFixed(1) + " s"));
     tr.appendChild(el("td", "", c.total_tokens != null ? c.input_tokens + " + " + c.output_tokens + " = " + c.total_tokens : "—"));
-    tr.appendChild(el("td", "", c.finish || "")); tr.appendChild(el("td", "", (c.tools || []).join(", ")));
-    tr.appendChild(el("td", "", c.error || c.preview || ""));
+    tr.appendChild(presented("td", "", c.finish || "")); tr.appendChild(el("td", "", (c.tools || []).join(", ")));
+    tr.appendChild(presented("td", "", c.error || c.preview || ""));
     return tr;
   });
 }
 function renderGateway(s) {
   appendRows($("sv-gateway"), s.gateway_decisions, d => {
     const tr = el("tr"), r = describeResource(d.resource);
-    tr.appendChild(el("td", "", time(d.at))); tr.appendChild(el("td", "", d.agent)); tr.appendChild(el("td", "", d.tool));
+    tr.appendChild(el("td", "", time(d.at))); tr.appendChild(el("td", "", roleLabel(d.agent))); tr.appendChild(el("td", "op", d.tool));
     tr.appendChild(el("td", "", (r.branch ? r.branch + ": " : "") + r.path));
     tr.appendChild(el("td", d.decision === "allow" ? "allow" : "deny", d.decision === "allow" ? "allowed" : "denied"));
-    tr.appendChild(el("td", "", d.reason === "tests_failed"
-      ? "tests run on the branch commit did not pass (verified Runner FAIL)"
-      : (d.reason || "") + (d.detail ? " — " + d.detail : "")));
+    // The reason as words, the detail as the server wrote it; the raw code in the tooltip.
+    const reason = el("td", "reason", gatewayReason(d.reason) + (d.detail ? ": " + presentText(d.detail) : ""));
+    if (d.reason) reason.title = d.reason + (d.detail ? ": " + d.detail : "");
+    tr.appendChild(reason);
     return tr;
   });
 }
@@ -1286,7 +1448,7 @@ function openReview(s, {readOnly = false} = {}) {
   else renderProfileReview(s);
   for (const [id, items] of [["rv-assumptions", s.proposal.assumptions], ["rv-uncertainties", s.proposal.uncertainties]]) {
     const list = $(id); list.replaceChildren();
-    for (const t of items.length ? items : ["(none)"]) list.appendChild(el("li", "", t));
+    for (const t of items.length ? items : ["(none)"]) list.appendChild(presented("li", "", t));
   }
   renderReviewTree(s.proposal.permissions, readOnly ? new Set(s.approval.permission_ids) : undefined);
   $("rv-password").value = ""; message("rv-msg", "");

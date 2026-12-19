@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DeleMAS · Engineer Console</title>
   <meta name="description" content="DeleMAS: verifiable delegated authorization for multi-agent software engineering.">
-  <link rel="preload" href="/fonts/ibm-plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/fonts/ibm-plex-sans-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/host-grotesk-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/host-grotesk-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/atkinson-hyperlegible-mono-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -17,7 +18,7 @@
       <symbol id="glyph" viewBox="0 0 32 32">
         <rect x="1.5" y="1.5" width="29" height="29" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/>
         <path d="M16 11.5v4.5M8.5 16h15M8.5 16v4.5M16 16v4.5M23.5 16v4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-        <circle cx="16" cy="8.5" r="3.2" fill="#33d1e8"/>
+        <circle class="glyph-root" cx="16" cy="8.5" r="3.2" fill="currentColor"/>
         <rect x="6" y="20.5" width="5" height="5" rx="1.2" fill="currentColor"/>
         <rect x="13.5" y="20.5" width="5" height="5" rx="1.2" fill="currentColor"/>
         <rect x="21" y="20.5" width="5" height="5" rx="1.2" fill="currentColor"/>
@@ -40,26 +41,31 @@
       <div>
         <span class="wordmark"><svg class="glyph" aria-hidden="true"><use href="#glyph"/></svg>
           <span class="name">Dele<b>MAS</b></span></span>
-        <div class="tagline">Delegated authorization · Multi-agent systems</div>
+        <p class="tagline">Delegated authorization for multi-agent systems</p>
       </div>
       <h1 id="login-claim">Verifiable, delegated authority for software engineering agents.</h1>
       <p>Describe a requirement, sign only the permissions you want to grant and follow the agents as they work:
-        every operation is verified, every credential can be revoked, and the merge stays with you.</p>
-      <ol class="chain" aria-label="Delegation path">
-        <li class="human"><span>Engineer</span></li>
-        <li><span>Orchestrator</span></li>
-        <li><span>Specialist agents</span></li>
-        <li><span>Gateway</span></li>
-      </ol>
-      <ul class="feature-list">
-        <li><svg aria-hidden="true"><use href="#i-key"/></svg><span><b>Engineer signature</b> on the approved permissions only</span></li>
-        <li><svg aria-hidden="true"><use href="#i-shield"/></svg><span><b>Gateway</b> with cryptographic verification and OPA policies</span></li>
-        <li><svg aria-hidden="true"><use href="#i-pr"/></svg><span><b>Draft PR</b> only after the tests pass</span></li>
-      </ul>
+        every operation is verified, withdrawing the session’s Root cuts off all the authority delegated from it,
+        and the merge stays with you.</p>
+      <!-- Delegation (left) and enforcement (right): the Gateway is the verification and enforcement
+           point every operation is presented to, not a link of the delegation chain. Worded for both
+           mechanisms: DeleMAS revokes per credential, CapAgent withdraws the Root (no per-Child revocation). -->
+      <figure class="authority-map" aria-labelledby="authority-map-title">
+        <figcaption id="authority-map-title">How authority flows</figcaption>
+        <div class="am-grid">
+          <ol class="am-chain">
+            <li class="am-person"><b>Engineer</b><span>approves and signs the scope</span></li>
+            <li class="am-core"><b>Root issuer</b><span>issues the session’s Root to the Orchestrator: a DeleMAS credential or a CapAgent capability</span></li>
+            <li class="am-agent am-orchestrator"><b>Orchestrator</b><span>delegates a Child to each specialist agent</span></li>
+            <li class="am-agent"><b>Backend, Frontend, Test…</b><span>specialist agents</span></li>
+          </ol>
+          <span class="am-link" aria-hidden="true"></span>
+          <p class="am-gateway"><b>Cloud Access Gateway</b><span>receives each repository operation they present: verifies the delegation with the session’s mechanism, applies the policy, executes it</span></p>
+        </div>
+      </figure>
     </section>
     <section class="login-panel">
       <form id="login-form" class="login-card">
-        <span class="eyebrow">Engineer console</span>
         <h2>Sign in</h2>
         <p class="muted">Use the Software Engineer account of this installation.</p>
         <label class="field"><span>Username</span>
@@ -69,7 +75,7 @@
         <button type="submit" class="btn primary block">Sign in</button>
         <p class="msg error" id="login-error" role="alert"></p>
       </form>
-      <p class="login-foot">DeleMAS · local environment</p>
+      <p class="login-foot">DeleMAS, local environment</p>
     </section>
   </div>
 
@@ -92,15 +98,13 @@
       <!-- ---------- Home ---------- -->
       <section id="home-view" hidden>
         <div class="hero">
-          <span class="eyebrow">New session</span>
-          <h1>What would you like to build today<span id="hello-name"></span>?</h1>
-          <p>Choose a repository, check its policy and describe the requirement. You can follow the rest live.</p>
+          <h1>New session<span id="hello-name"></span></h1>
         </div>
 
         <div class="home-grid">
-          <article class="card">
+          <article class="card repos-card">
             <div class="card-head">
-              <div><span class="eyebrow" id="repo-org"></span><h2>Repositories</h2></div>
+              <h2>Repositories</h2><p class="card-sub" id="repo-org"></p>
             </div>
             <form id="import-form" class="import-row">
               <select id="github-repo" name="github_repo" required aria-label="GitHub repository to import">
@@ -118,51 +122,55 @@
             </div>
           </article>
 
-          <article class="card">
-            <div class="card-head"><div><span class="eyebrow">History</span><h2>Recent sessions</h2></div></div>
+          <form id="composer" class="composer">
+            <div class="composer-context">
+              <span class="chip" id="ctx-repo"><svg aria-hidden="true"><use href="#i-branch"/></svg><span>Select a repository</span></span>
+              <button type="button" class="chip action" id="ctx-policy" disabled>
+                <svg aria-hidden="true"><use href="#i-shield"/></svg><span>Configure policy</span></button>
+            </div>
+            <textarea id="prompt" rows="3" maxlength="4000" aria-label="Requirement"
+              placeholder="Describe the requirement to implement, in natural language. Ctrl + Enter starts Planning."
+              aria-keyshortcuts="Control+Enter Meta+Enter"></textarea>
+            <div class="composer-settings">
+              <div class="framework-select" id="framework-select">
+                <span class="framework-label visually-hidden" id="framework-label">Framework</span>
+                <div class="segmented" role="radiogroup" aria-labelledby="framework-label" title="Delegation framework of the session">
+                  <label title="DeleMAS Delegation Credentials (default)"><input type="radio" name="framework" value="delemas" checked><span>DeleMAS</span></label>
+                  <label id="framework-capagent" title="CapAgent capability chains (comparison baseline)"><input type="radio" name="framework" value="capagent"><span>CapAgent</span></label>
+                </div>
+              </div>
+              <div class="framework-select model-select" id="model-select-box">
+                <span class="framework-label visually-hidden" id="model-label">Model</span>
+                <select id="model-select" aria-labelledby="model-label" title="Provider and model of the session (fixed before Planning)"></select>
+                <select id="reasoning-select" aria-label="Reasoning setting" title="Provider-specific reasoning setting"></select>
+              </div>
+              <details class="exp-labels" id="exp-labels">
+                <summary class="framework-label" title="Optional measurement labels for the experiment">Experiment labels</summary>
+                <div class="exp-label-row">
+                  <select id="exp-run-class" aria-label="Run class">
+                    <option value="unspecified">unspecified</option><option value="warm-up">warm-up</option>
+                    <option value="pilot">pilot</option><option value="validation">validation</option><option value="final">final</option>
+                  </select>
+                  <input id="exp-campaign" placeholder="campaign id" maxlength="80" aria-label="Campaign id">
+                  <input id="exp-repetition" type="number" min="0" placeholder="repetition" aria-label="Repetition">
+                  <input id="exp-requirement" placeholder="requirement id" maxlength="80" aria-label="Requirement id">
+                </div>
+              </details>
+            </div>
+            <div class="composer-bar">
+              <span class="muted small composer-hint" id="composer-hint">Press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to start</span>
+              <button class="send" type="submit" id="send" title="Start Planning (Ctrl + Enter)" aria-label="Start Planning">
+                <span class="send-label">Start Planning</span><svg aria-hidden="true"><use href="#i-send"/></svg></button>
+            </div>
+            <p class="msg" id="composer-msg" role="status"></p>
+          </form>
+
+          <article class="card sessions-card">
+            <div class="card-head"><h2>Recent sessions</h2></div>
             <ul id="session-list" class="session-list"></ul>
           </article>
         </div>
 
-        <form id="composer" class="composer">
-          <div class="composer-context">
-            <span class="chip" id="ctx-repo"><svg aria-hidden="true"><use href="#i-branch"/></svg><span>Select a repository</span></span>
-            <button type="button" class="chip action" id="ctx-policy" disabled>
-              <svg aria-hidden="true"><use href="#i-shield"/></svg><span>Configure policy</span></button>
-            <div class="framework-select" id="framework-select">
-              <span class="framework-label" id="framework-label">Delegation framework</span>
-              <div class="segmented" role="radiogroup" aria-labelledby="framework-label">
-                <label title="DeleMAS Delegation Credentials (default)"><input type="radio" name="framework" value="delemas" checked><span>DeleMAS</span></label>
-                <label id="framework-capagent" title="CapAgent capability chains (comparison baseline)"><input type="radio" name="framework" value="capagent"><span>CapAgent</span></label>
-              </div>
-            </div>
-            <div class="framework-select model-select" id="model-select-box">
-              <span class="framework-label" id="model-label">Model</span>
-              <select id="model-select" aria-labelledby="model-label" title="Provider and model of the session (fixed before Planning)"></select>
-              <select id="reasoning-select" aria-label="Reasoning setting" title="Provider-specific reasoning setting"></select>
-            </div>
-          </div>
-          <details class="exp-labels" id="exp-labels">
-            <summary class="framework-label">Experiment labels (optional)</summary>
-            <div class="exp-label-row">
-              <select id="exp-run-class" aria-label="Run class">
-                <option value="unspecified">unspecified</option><option value="warm-up">warm-up</option>
-                <option value="pilot">pilot</option><option value="validation">validation</option><option value="final">final</option>
-              </select>
-              <input id="exp-campaign" placeholder="campaign id" maxlength="80" aria-label="Campaign id">
-              <input id="exp-repetition" type="number" min="0" placeholder="repetition" aria-label="Repetition">
-              <input id="exp-requirement" placeholder="requirement id" maxlength="80" aria-label="Requirement id">
-            </div>
-          </details>
-          <textarea id="prompt" rows="3" maxlength="4000" aria-label="Requirement"
-            placeholder="Describe the requirement to implement, in natural language"></textarea>
-          <div class="composer-bar">
-            <span class="muted small composer-hint" id="composer-hint">Press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to start</span>
-            <button class="send" type="submit" id="send" title="Start Planning" aria-label="Start Planning">
-              <span class="send-label">Start Planning</span><svg aria-hidden="true"><use href="#i-send"/></svg></button>
-          </div>
-          <p class="msg" id="composer-msg" role="status"></p>
-        </form>
       </section>
 
       <!-- ---------- Session (live) ---------- -->
@@ -172,10 +180,12 @@
           <div class="session-title">
             <span class="badge" id="sv-status"></span>
             <h1 id="sv-requirement"></h1>
+            <button type="button" class="btn ghost small requirement-toggle" id="sv-requirement-toggle" aria-expanded="false"
+              aria-controls="sv-requirement" hidden>Show full requirement</button>
             <p class="meta" id="sv-meta"></p>
           </div>
           <div class="session-actions">
-            <button id="sv-review" class="btn primary" type="button" hidden>Review permissions</button>
+            <button id="sv-review" class="btn primary sign" type="button" hidden>Review permissions</button>
             <button id="sv-authz" class="btn ghost" type="button" hidden>Approved permissions</button>
             <button id="sv-stop" class="btn danger" type="button" hidden>Stop and revoke</button>
           </div>
@@ -187,7 +197,7 @@
         <div class="session-grid">
           <article class="card feed-card">
             <div class="card-head">
-              <div><span class="eyebrow">Live</span><h2>Activity</h2></div>
+              <h2>Activity</h2>
               <label class="follow"><input type="checkbox" id="sv-follow" checked> Follow latest</label>
             </div>
             <ol id="sv-feed" class="feed" aria-label="Session activity" tabindex="0"></ol>
@@ -195,11 +205,11 @@
           <aside class="side">
             <article class="card pr-card" id="sv-pr" hidden></article>
             <article class="card">
-              <span class="eyebrow">Session</span><h2>Summary</h2>
+              <h2>Session summary</h2>
               <dl class="stats" id="sv-stats"></dl>
             </article>
             <article class="card exp-card" id="sv-exp" hidden>
-              <span class="eyebrow">Experiment</span><h2>Measurements</h2>
+              <h2>Experiment measurements</h2>
               <p class="note small" id="sv-exp-synthetic" hidden></p>
               <dl class="stats" id="sv-exp-stats"></dl>
               <p class="muted small" id="sv-exp-complete"></p>
@@ -224,7 +234,7 @@
           </div>
         </details>
         <details class="card details">
-          <summary>Gateway decisions <span class="muted small" id="sv-gateway-note">(Rust verification of the VP + OPA)</span></summary>
+          <summary>Gateway decisions <span class="muted small" id="sv-gateway-note">(Verifiable Presentation verified, then the OPA policy)</span></summary>
           <div class="table-wrap">
             <table class="table compact"><thead><tr><th>Time</th><th>Role</th><th>Operation</th><th>Resource</th><th>Outcome</th><th>Reason</th></tr></thead>
               <tbody id="sv-gateway"></tbody></table>
@@ -254,11 +264,11 @@
         <textarea name="protected_branches" rows="3" class="mono-input"></textarea></label>
       <label class="field"><span>Paths the agents cannot modify <em>(one per line, e.g. <code>.github/</code>; reading stays allowed)</em></span>
         <textarea name="forbidden_path_prefixes" rows="4" class="mono-input"></textarea></label>
-      <label class="field"><span>Agents' work branch</span>
+      <label class="field"><span>Agents’ work branch</span>
         <input name="work_branch_prefix" readonly class="mono-input"></label>
       <label class="switch"><input type="checkbox" name="allow_pull_request"><span></span>
         Allow the creation of a Draft PR</label>
-      <label class="field"><span>Test profile <em>(JSON: the Runner's Docker image, the ordered phases with their
+      <label class="field"><span>Test profile <em>(JSON: the Runner’s Docker image, the ordered phases with their
         commands, and the test sources (edit them below or here). Its fingerprint is part of what you sign)</em></span>
         <textarea name="project_profile" rows="10" spellcheck="false" class="mono"></textarea></label>
       <fieldset class="ts-editor" id="ts-editor">
@@ -303,7 +313,7 @@
       <h3>Staging app</h3>
       <p class="muted">After every merge into <strong>main</strong> the staging service builds that commit and
         publishes it at a local address, reachable from the <em>Open app</em> button on the home page. It is not part of
-        the agents' permissions: only code you approved by merging is run.</p>
+        the agents’ permissions: only code you approved by merging is run.</p>
       <label class="switch"><input type="checkbox" name="enabled"><span></span> Publish main of this repository</label>
       <label class="field"><span>Docker image <em>(explicit version)</em></span>
         <input name="image" placeholder="node:22.15.0-bookworm" spellcheck="false"></label>
@@ -326,7 +336,12 @@
   <dialog id="review-dialog" class="modal wide" aria-labelledby="review-title">
     <div class="modal-head"><h2 id="review-title">Approve these permissions?</h2>
       <button type="button" class="icon-btn light" id="rv-close" aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <p class="muted"><strong id="rv-repo"></strong> · work branch <code id="rv-branch"></code> · framework <span class="pill framework" id="rv-framework"></span> · model <span class="pill model" id="rv-model"></span></p>
+    <dl class="sign-context">
+      <div><dt>Repository</dt><dd><strong id="rv-repo"></strong></dd></div>
+      <div><dt>Work branch</dt><dd><code id="rv-branch"></code></dd></div>
+      <div><dt>Framework</dt><dd><span class="pill framework" id="rv-framework"></span></dd></div>
+      <div><dt>Model</dt><dd><span class="pill model" id="rv-model"></span></dd></div>
+    </dl>
     <p class="note" id="rv-framework-note" hidden></p>
     <p class="note" id="rv-simulated" hidden></p>
     <div class="profile-review" id="rv-profile" hidden>
@@ -369,12 +384,14 @@
       <div id="rv-summary"></div>
     </details>
     <p class="msg warn" id="rv-warnings" role="alert"></p>
-    <label class="field" id="rv-password-field"><span>Engineer password <em>(confirms the Ed25519 signature of the selected permissions)</em></span>
-      <input type="password" id="rv-password" autocomplete="current-password"></label>
-    <p class="msg error" id="rv-msg" role="alert"></p>
-    <div class="modal-foot" id="rv-foot">
-      <button type="button" class="btn ghost danger-text" id="rv-reject">Reject the proposal</button>
-      <button type="button" class="btn primary" id="rv-approve">Approve and sign</button>
+    <div class="signature-block">
+      <label class="field" id="rv-password-field"><span>Engineer password <em>(confirms your signature on the selected permissions only)</em></span>
+        <input type="password" id="rv-password" autocomplete="current-password"></label>
+      <p class="msg error" id="rv-msg" role="alert"></p>
+      <div class="modal-foot" id="rv-foot">
+        <button type="button" class="btn ghost danger-text" id="rv-reject">Reject the proposal</button>
+        <button type="button" class="btn primary sign" id="rv-approve">Approve and sign</button>
+      </div>
     </div>
     <div class="modal-foot" id="rv-readonly-foot" hidden>
       <button type="button" class="btn primary" id="rv-done">Close</button>
