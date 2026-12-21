@@ -6,7 +6,7 @@ import {existsSync} from "node:fs";
 import {
   CapAgentProvider, CapAgentWallet, createCapAgentEngineerPort, loadCapAgentBinding, NATIVE_ADDON
 } from "../../../packages/capagent-mechanism/src/mechanism.mjs";
-import {groupPermissions, scopeForm, TOKENS_PER_CAPABILITY} from "../../../packages/capagent-mechanism/src/encoding.mjs";
+import {groupPermissions, scopeForm} from "../../../packages/capagent-mechanism/src/encoding.mjs";
 import {CapAgentVerifier} from "../src/capagent-verifier.ts";
 import {VerificationRejectedError} from "../src/errors.ts";
 
@@ -117,14 +117,17 @@ test("root revocation at the provider invalidates the Root and every Child", {sk
     validity_seconds: 60, credential_status: status, permissions: rootPerms}));
 });
 
-test("encoding: directory scope, bundle splitting and fail-closed limits", {skip}, () => {
+test("encoding: directory scope, one exact capability per operation and fail-closed limits", {skip}, () => {
   assert.equal(scopeForm(dir("")), "gitea://gitea.local/acme/app/branches/main/~/");
   assert.equal(scopeForm(file("docs/a.md")), "gitea://gitea.local/acme/app/branches/main/~/docs/a.md");
   assert.ok(!scopeForm(file("docs2/a.md")).startsWith(scopeForm(dir("docs"))));
   const many = Array.from({length: 40}, (_, i) => ({resource: file(`f${i}.ts`), operation: "read_file"}));
   const g = groupPermissions(many);
-  assert.equal(g.length, Math.ceil(40 / TOKENS_PER_CAPABILITY));
-  assert.ok(scopeForm(file("x/".repeat(200) + "a.ts")).startsWith("~"));
+  // Adaptation delemas-resource-size-v1: canonical URIs, no split at 15 resources.
+  assert.equal(g.length, 1);
+  assert.deepEqual(g[0].resources, many.map(p => p.resource));
+  // A scope form longer than a canonical resource has none (fail closed, no hash).
+  assert.equal(scopeForm(file("x/".repeat(520) + "a.ts")), "-");
 });
 
 test("internal revalidation: once, same admitted presentation and context, fresh verification", {skip}, async () => {

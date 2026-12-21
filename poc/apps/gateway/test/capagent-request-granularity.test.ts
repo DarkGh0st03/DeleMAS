@@ -10,7 +10,7 @@ import {
   CapAgentProvider, CapAgentWallet, createCapAgentEngineerPort, loadCapAgentBinding, NATIVE_ADDON
 } from "../../../packages/capagent-mechanism/src/mechanism.mjs";
 import {
-  KEY, requestBinding, requestParamsBound, groupedRequestParams, resourceToken, parseRequestGranularity
+  KEY, requestBinding, requestParamsBound, groupedRequestParams, exactResourceValue, parseRequestGranularity, MAX_GROUPED_PERMISSIONS
 } from "../../../packages/capagent-mechanism/src/encoding.mjs";
 import {CapAgentVerifier} from "../src/capagent-verifier.ts";
 import {VerificationRejectedError} from "../src/errors.ts";
@@ -82,9 +82,10 @@ test("equivalence on exact-only chains: same verified result, fewer requests", {
     const pa = JSON.parse(a), pb = JSON.parse(b);
     assert.equal(pa.requests.length, perms.length);
     assert.ok(pb.requests.length <= pa.requests.length);
-    // Every grouped request covers one operation and at most 15 permissions.
+    // Every grouped request covers one operation and at most MAX_GROUPED_PERMISSIONS
+    // permissions (adaptation delemas-resource-size-v1: no split at 15).
     for (const r of pb.requests) {
-      assert.ok(r.covers.length >= 1 && r.covers.length <= 15);
+      assert.ok(r.covers.length >= 1 && r.covers.length <= MAX_GROUPED_PERMISSIONS);
       assert.equal(new Set(r.covers.map((i: number) => perms[i]!.operation)).size, 1);
     }
     // Fewer requests -> smaller evidence. With as many requests as permissions
@@ -126,7 +127,7 @@ test("an out-of-scope token under a prefix grant is refused in both granularitie
   const victim = reads[0]!, inside = {resource: file("docs/a.md"), operation: "read_file"};
   const forged = s.binding.derive(key, docsCap, JSON.stringify({expires_at: Math.floor(Date.now() / 1000) + 60,
     flags: ["verifyable"], restrictions: [
-      {key: KEY.rid, mode: "whitelist", value: [resourceToken(inside.resource), resourceToken(victim.resource)].join(";")},
+      {key: KEY.rid, mode: "whitelist", value: [exactResourceValue(inside.resource), exactResourceValue(victim.resource)].join(";")},
       {key: KEY.ccid, mode: "lock", value: "forged"}, {key: KEY.csub, mode: "lock", value: ids.backend}]}));
   const cids = {rootId: "root-g", rootHolder: ids.orchestrator, childId: "forged", childHolder: ids.backend};
   const bind = requestBinding("gateway", "f-1");
@@ -198,5 +199,6 @@ test("withdrawn Root: grouped requests fail like single ones", {skip}, async () 
 test("a grouped request cannot mix operations", {skip}, () => {
   const bind = requestBinding("gateway", "m-1");
   assert.throws(() => groupedRequestParams([reads[0]!, updates[1]!], {rootId: "r"}, bind), /mixes operations/);
-  assert.throws(() => groupedRequestParams(reads.slice(0, 16), {rootId: "r"}, bind), /size/);
+  const many = Array.from({length: MAX_GROUPED_PERMISSIONS + 1}, (_, i) => ({resource: `${repo}/files/g${i}.ts`, operation: "read_file"}));
+  assert.throws(() => groupedRequestParams(many, {rootId: "r"}, bind), /size/);
 });

@@ -40,7 +40,7 @@ The verifier accepts only the format of its configuration (no fallback).
 
 ## 3. When a grouped request is equivalent
 
-A request covers 2-15 required permissions only if all of them
+A request covers 2-128 required permissions only if all of them
 
 1. have the same operation (`op` is a lock with one value);
 2. are exact resources covered by the **same** capability of the presenter's
@@ -48,7 +48,9 @@ A request covers 2-15 required permissions only if all of them
 3. that capability's chain is **exact-only** (Root: an exact group; Child:
    an exact group derived from an exact parent group).
 
-Its parameters are `op`, `rid = t1,...,tm` (tokens in the order of `covers`),
+Its parameters are `op`, `rid = u1,...,um` (canonical resource URIs in the
+order of `covers`; 96-bit tokens before the adaptation of 21/12/2026,
+[`CAPAGENT_RESOURCE_SIZE_ADAPTATION.md`](CAPAGENT_RESOURCE_SIZE_ADAPTATION.md)),
 `res = -`, the four identification parameters and `aud`/`chal`. Every other
 permission keeps the per-permission request and parameters.
 
@@ -56,23 +58,24 @@ permission keeps the per-permission request and parameters.
 grouped request, exactly the checks it evaluates for each per-permission
 request with the same chain: chain validity and shrink, HKDF from C0, request
 expiry and leaf expiry (correction), `op` lock, identification locks, the
-parameter hash (audience, challenge) and, for each token, membership in the
-narrowest `rid` whitelist. There is no `res` restriction on such a chain, so
+parameter hash (audience, challenge) and, for each resource, membership in
+the narrowest `rid` whitelist. There is no `res` restriction on such a chain, so
 `res` is not evaluated in either form. Hence the grouped request is accepted
 if and only if every per-permission request would be.
 
 **Fail-closed on prefix chains.** `res = -` is not a scope form and is never
 a prefix of one (prefix grants are `gitea://.../` values), so any grouped
 request on a chain with a prefix restriction is rejected by the library. This
-matters because the library cannot relate a token to a prefix: a dishonest
-delegator could add, under a directory grant, a token of a file outside the
-directory; per-permission requests are then rejected through `res`, and
-grouped requests through the sentinel (test "an out-of-scope token under a
-prefix grant is refused in both granularities").
+matters because the library does not relate a `rid` element to a prefix: a
+dishonest delegator could add, under a directory grant, an exact resource
+outside the directory; per-permission requests are then rejected through
+`res`, and grouped requests through the sentinel (test "an out-of-scope
+token under a prefix grant is refused in both granularities"; the forged
+element is now a URI).
 
 **Structure.** `covers` must partition the required permissions (every index
-once, ascending inside a request, 1-15 per request); the parameter hash binds
-the token list, so a request presented for other permissions or in another
+once, ascending inside a request, 1-128 per request); the parameter hash binds
+the resource list, so a request presented for other permissions or in another
 order fails. Replay protection (one uid per request), request expiry,
 admission records, revalidation, OPA, audit and receipts are unchanged.
 
@@ -88,7 +91,9 @@ Fewer requests and therefore fewer copies of the chain and fewer
 `cap_verify` calls when several exact permissions share a capability; no
 effect when each permission lies on a different capability or under a prefix
 grant (then the `covers` fields add a few bytes). Measured in the offline
-campaign (E2, E7, E9) for both configurations.
+campaign (E2, E7, E9) for both configurations, before the resource-size
+adaptation; since 21/12/2026 all exact permissions of one operation share one
+capability, so one grouped request covers them (up to 128).
 
 ## 5. Status
 

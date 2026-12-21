@@ -3,9 +3,10 @@
  *
  * Classification: INTEGRATION ADAPTER (binding only). It calls exclusively the
  * public API of Yan-ice/CapAgent (include/capability.h, include/crypto/keypair.h)
- * compiled, unmodified, from the pinned commit (see build.sh). It does not
- * reimplement or alter derivation, HKDF, signatures, restriction semantics or
- * verification.
+ * compiled from the pinned commit with the declared dimensional adaptation
+ * patches/delemas-resource-size-v1.patch (see build.sh and README). It does
+ * not reimplement or alter derivation, HKDF, signatures, restriction
+ * semantics or verification.
  *
  * The only logic outside the library is the OPTIONAL `enforceLeafExpiry` check
  * in verify(): a PROTOCOL-CONFORMANCE CORRECTION (paper, Alg. 3 line 5: IsValid
@@ -29,6 +30,8 @@
  *   inspect(capOrReqJson, isRequest) -> {depth, expires_at[], sid, uid?, request_expires_at?}
  *   lastTimings() -> {operation, parse_ns, core_ns, serialize_ns}   measurement of the last call
  *   statusName(code) -> string
+ *   capagentCommit, capagentPatch           pinned commit and declared adaptation (id sha256:...)
+ *   limits                                   dimensional limits of the compiled library
  *
  * `parent`, `cap` and `root` are either capability JSON (as produced by the
  * library) or a handle returned by loadCapability(). A handle only avoids
@@ -53,6 +56,8 @@
 #include "crypto/keypair.h"
 
 #define MAX_JSON (4u * 1024u * 1024u)
+/* Spec of one capability: the restriction values of one node plus JSON framing. */
+#define MAX_SPEC (CAP_INFO_VALUE_POOL_LEN + 64u * 1024u)
 
 /* Node-API type tags: an External is accepted only as what it was created as. */
 static const napi_type_tag KEY_TAG = {0x6361706167656e74ULL, 0x6b65792d65643235ULL};
@@ -213,12 +218,15 @@ static cap_info_t *info_from_spec(const char *spec_json) {
             !cJSON_IsString(m) || !cJSON_IsString(v)) goto bad;
         int mode = mode_of(m->valuestring);
         size_t vl = strlen(v->valuestring);
-        if (mode < 0 || vl > 255) goto bad;
+        if (mode < 0 || vl > CAP_RESTRICT_VALUE_MAX_LEN) goto bad;
+        uint8_t *val = vl > 0 ? cap_info_value_alloc(info, vl) : NULL;
+        if (vl > 0 && !val) goto bad; /* the values of one node exceed CAP_INFO_VALUE_POOL_LEN */
         cap_restrict_t *r = &info->restricts[info->restrict_count++];
         r->key = (uint8_t)k->valueint;
         r->mode = (uint8_t)mode;
-        r->value_len = (uint8_t)vl;
-        memcpy(r->value, v->valuestring, vl);
+        r->value_len = (uint32_t)vl;
+        r->value = val;
+        if (vl > 0) memcpy(val, v->valuestring, vl);
     }
     cJSON_Delete(spec);
     return info;
@@ -270,7 +278,7 @@ static napi_value js_generate(napi_env env, napi_callback_info cbinfo) {
     timing_reset("generate");
     int64_t t0 = now_ns();
     EVP_PKEY *pk = get_key(env, argv[0]);
-    char *spec = get_string(env, argv[1], 64 * 1024);
+    char *spec = get_string(env, argv[1], MAX_SPEC);
     char *desc = get_string(env, argv[2], CAP_DESC_MAX_LEN - 1);
     cap_info_t *ci = spec ? info_from_spec(spec) : NULL;
     napi_value out = NULL;
@@ -295,7 +303,7 @@ static napi_value js_derive(napi_env env, napi_callback_info cbinfo) {
     timing_reset("derive");
     int64_t t0 = now_ns();
     EVP_PKEY *pk = get_key(env, argv[0]);
-    char *spec = get_string(env, argv[2], 64 * 1024);
+    char *spec = get_string(env, argv[2], MAX_SPEC);
     cap_info_t *ci = spec ? info_from_spec(spec) : NULL;
     napi_value out = NULL;
     cap_t tmp, *parent = NULL;
@@ -555,6 +563,17 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("statusName", js_status_name);
     napi_value v = make_string(env, CAPAGENT_COMMIT);
     napi_set_named_property(env, exports, "capagentCommit", v);
+    napi_set_named_property(env, exports, "capagentPatch", make_string(env, CAPAGENT_PATCH));
+    napi_value limits; napi_create_object(env, &limits);
+    napi_set_named_property(env, limits, "restrictValueMax", make_int(env, CAP_RESTRICT_VALUE_MAX_LEN));
+    napi_set_named_property(env, limits, "infoValuePool", make_int(env, CAP_INFO_VALUE_POOL_LEN));
+    napi_set_named_property(env, limits, "paramValueMax", make_int(env, CAP_PARAM_VALUE_MAX_LEN));
+    napi_set_named_property(env, limits, "paramsSerializedMax", make_int(env, CAP_PARAMS_SERIALIZED_MAX_LEN));
+    napi_set_named_property(env, limits, "maxRestricts", make_int(env, CAP_MAX_RESTRICTS));
+    napi_set_named_property(env, limits, "specMax", make_int(env, MAX_SPEC));
+    napi_set_named_property(env, limits, "jsonMax", make_int(env, MAX_JSON));
+    napi_object_freeze(env, limits);
+    napi_set_named_property(env, exports, "limits", limits);
     return exports;
 }
 

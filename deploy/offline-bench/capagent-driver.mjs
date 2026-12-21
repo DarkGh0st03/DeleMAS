@@ -26,7 +26,7 @@ import {
 } from "../../poc/packages/capagent-mechanism/src/mechanism.mjs";
 import {
   NAME_MAP, KEY, groupPermissions, planChild, covers, requestBinding, requestParamsBound,
-  groupedRequestParams, requestParams, MAX_GROUPED_PERMISSIONS, resourceToken, scopeForm, GROUPED_RES
+  groupedRequestParams, requestParams, MAX_GROUPED_PERMISSIONS, exactResourceValue, scopeForm, GROUPED_RES
 } from "../../poc/packages/capagent-mechanism/src/encoding.mjs";
 import {CapAgentVerifier} from "../../poc/apps/gateway/src/capagent-verifier.ts";
 
@@ -220,14 +220,14 @@ const release = (binding, h) => { if (typeof binding.releaseCapability === "func
 
 const chainRestrictions = (group, parentGroup) => {
   if (!parentGroup) return [{key: KEY.op, mode: "lock", value: group.op},
-    group.kind === "exact" ? {key: KEY.rid, mode: "whitelist", value: group.tokens.join(";")} : {key: KEY.res, mode: "prefix", value: group.prefix}];
-  if (group.kind === "exact") return [{key: KEY.rid, mode: "whitelist", value: group.tokens.join(";")}];
+    group.kind === "exact" ? {key: KEY.rid, mode: "whitelist", value: group.resources.join(";")} : {key: KEY.res, mode: "prefix", value: group.prefix}];
+  if (group.kind === "exact") return [{key: KEY.rid, mode: "whitelist", value: group.resources.join(";")}];
   return [{key: KEY.res, mode: "prefix", value: group.prefix}];
 };
 /** Request parameters of the native chain: the adapter's op/rid/res and request binding, no id locks. */
 const nativeParams = (perms, bound) => perms.length === 1
-  ? `op=${perms[0].operation};rid=${resourceToken(perms[0].resource)};res=${scopeForm(perms[0].resource)};aud=${bound.aud};chal=${bound.chal}`
-  : `op=${perms[0].operation};rid=${perms.map(p => resourceToken(p.resource)).join(",")};res=${GROUPED_RES};aud=${bound.aud};chal=${bound.chal}`;
+  ? `op=${perms[0].operation};rid=${exactResourceValue(perms[0].resource)};res=${scopeForm(perms[0].resource)};aud=${bound.aud};chal=${bound.chal}`
+  : `op=${perms[0].operation};rid=${perms.map(p => exactResourceValue(p.resource)).join(",")};res=${GROUPED_RES};aud=${bound.aud};chal=${bound.chal}`;
 
 function nativeChainPoint(binding, point, granularity, out) {
   const conf = "capagent-" + granularity;

@@ -104,6 +104,15 @@ Legend
 
 ## F. CapAgent restriction and resource limits
 
+> **Update 21/12/2026.** The table below is the inventory before the
+> resource-size adaptation. Since `delemas-resource-size-v1` restriction and
+> parameter values reach 131199 bytes, exact resources are canonical URIs
+> (no tokens, no bundles, at most 128 per capability), directory scope forms
+> reach 1024 bytes and a longer one maps to `-`. See
+> [`CAPAGENT_RESOURCE_SIZE_ADAPTATION.md`](CAPAGENT_RESOURCE_SIZE_ADAPTATION.md)
+> for the new limits and the remaining bounds (2 MB presentation, 128 KiB
+> wallet wire).
+
 | Location (constant) | Value | Rationale | Enforced at | Scope | Kind | Impact | Raise? |
 |---|---|---|---|---|---|---|---|
 | `capagent: include/capability.h:34` `CAP_RESTRICT_VALUE_MAX_LEN 256`, with `uint8_t value_len` (`:72`); checked in `core/capability.c:712`, `core/serialize.c:139` | effective restriction value ≤ 255 bytes | "Restriction value payload size in cap_restrict_t (bytes 0–255 inclusive)" | C library | CapAgent-UP | RES (wire format) | R | No |
@@ -269,7 +278,7 @@ Legend
   2. 160 calls / 1M tokens per session.
   3. 24 Children / 25 decisions.
   4. 128 permissions per Root: a cryptographic parameter on the DeleMAS side, mirrored on the CapAgent side.
-- Probably adequate: 15 / 8 / 16 per Task, 256 per proposal, wallet sizes, CapAgent restriction sizes (15 tokens per capability scales by bundling), Gateway body and evidence sizes.
+- Probably adequate: 15 / 8 / 16 per Task, 256 per proposal, wallet sizes, CapAgent restriction sizes (15 tokens per capability scaled by bundling; widened on 21/12/2026, see section F), Gateway body and evidence sizes.
 
 ## Retained limits and decisions
 

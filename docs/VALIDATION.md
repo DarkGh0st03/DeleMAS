@@ -915,3 +915,24 @@ requirements: `RANDOMIZED_BATCH_VERIFICATION.md`; limited validation data:
   core-node 9/9; adapter 42/42; examples check; console 175/175; gateway
   320 passed, 0 failed. The experiment manifest records `randomized-batch`
   when the setting is unset.
+
+## 22. CapAgent resource-size adaptation (21/12/2026, this branch only)
+
+Design, limits and open issues: `CAPAGENT_RESOURCE_SIZE_ADAPTATION.md`;
+evidence: `docs/reproducibility/capagent-resource-size-2026-12-21/`.
+
+- Binding 14/14 (5 new); `capagent-resource-size.test.ts` 8/8 (new);
+  existing CapAgent tests 25/25 (two adapted to the new representation).
+- Differential check against `cdd8f5c` with the original-format binding:
+  300 deterministic scenarios, 7128 decisions, 0 differences.
+- Node suites: console 175/175, plan contracts 53/53, gateway 328 passed and
+  3 skipped (real Gitea), agent runtime 260/260, Orchestrator runtime
+  468/468, Orchestrator 81/81, Runner 63/63, mcp-shared 43/43.
+- Scripted Docker sessions through the console (browser checks: DeleMAS
+  29/29, CapAgent per-permission 30/30, CapAgent grouped 30/30), each
+  completed with a Draft PR and 36 Gateway decisions; the
+  CapAgent manifests record `mechanism.capagent_adaptation`, the DeleMAS
+  manifest `null`; earlier sessions export unchanged.
+- Offline campaign smoke, both CapAgent configurations, all campaigns:
+  20306 observations, 3 failed (E4-n128 per-permission, presentation above
+  2 MB, rejected).

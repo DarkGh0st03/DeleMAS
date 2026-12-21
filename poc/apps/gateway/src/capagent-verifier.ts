@@ -16,7 +16,8 @@
  * docs/CAPAGENT_REQUEST_GRANULARITY.md): "per-permission" (reference) accepts
  * only version-1 presentations, one request per required permission;
  * "grouped" accepts only version-2 presentations, where one request may cover
- * 2-15 exact permissions of the same operation through a `rid` list. The
+ * 2-128 exact permissions of the same operation through a `rid` list of their
+ * canonical URIs (adaptation delemas-resource-size-v1). The
  * verifier never accepts the other format (no silent fallback).
  *
  * Deliberately NOT done (not part of CapAgent): DID resolution, holder
@@ -31,7 +32,7 @@ import type {
 } from "./types.ts";
 import {createHash} from "node:crypto";
 import {
-  requestBinding, requestParamsBound, groupedRequestParams, parseRequestGranularity, MAX_GROUPED_PERMISSIONS
+  requestBinding, requestParamsBound, groupedRequestParams, parseRequestGranularity, MAX_GROUPED_PERMISSIONS, LIMITS
 } from "../../../packages/capagent-mechanism/src/encoding.mjs";
 
 export interface CapAgentBinding {
@@ -76,7 +77,11 @@ interface Presentation {
   /** Request i covers the required permissions covers[i] (version 1: [[0],[1],...]). */
   requests:string[];covers:number[][];
 }
-const REQUEST_MAX=256*1024;
+/** One request JSON carries its chain hex-encoded: C0, the Root and (depth 1)
+ * the Child node, each at most the value pool plus 4 KiB of headers (fixed
+ * part and 255 restriction headers), plus small fixed fields. The whole
+ * presentation stays bounded by the 2 MB check below (unchanged). */
+const REQUEST_MAX=2*2*(LIMITS.infoValuePool+4096)+64*1024;
 function parse(raw:string,granularity:"per-permission"|"grouped",required:number):Presentation{
   const v=JSON.parse(raw) as Record<string,unknown>;
   if(!v||typeof v!=="object"||Array.isArray(v)||v.mechanism!=="capagent"||
@@ -93,7 +98,7 @@ function parse(raw:string,granularity:"per-permission"|"grouped",required:number
       depth:v.depth,requests:v.requests as string[],covers:(v.requests as string[]).map((_,i)=>[i])};
   }
   // grouped: every required permission covered exactly once; indices ascending
-  // inside a request; a request covers 1..15 permissions.
+  // inside a request; a request covers 1..MAX_GROUPED_PERMISSIONS permissions.
   if(v.version!==2||v.granularity!=="grouped"||
      Object.keys(v).sort().join()!=="credential_id,depth,granularity,mechanism,requests,root_credential_id,version")
     throw Error("malformed");
@@ -245,7 +250,7 @@ export class CapAgentVerifier implements VerifierPort {
       const bound=requestBinding(audience,challenge);
       for(let i=0;i<p.requests.length;i++){
         const covered=p.covers[i]!.map(j=>required[j]!);
-        // A grouped request: one operation, exact tokens, res sentinel (fails
+        // A grouped request: one operation, exact resource URIs, res sentinel (fails
         // closed under any prefix restriction). Single requests keep their
         // per-permission parameters unchanged.
         const params=covered.length===1?requestParamsBound(covered[0]!,ids,bound):groupedRequestParams(covered,ids,bound);

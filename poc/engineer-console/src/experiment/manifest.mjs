@@ -180,7 +180,11 @@ export function buildManifest({session, request, labels, limits, envVars = proce
       // null for sessions recorded before the variant field existed (14/12/2026);
       // their CapAgent sessions used one request per permission.
       variant: session.delegation_mechanism_variant ?? null,
-      capagent_upstream_revision: session.delegation_mechanism_revision ?? null},
+      capagent_upstream_revision: session.delegation_mechanism_revision ?? null,
+      // Declared local adaptation of the CapAgent library ("delemas-resource-size-v1 sha256:...");
+      // null for sessions recorded before 21/12/2026 (unadapted library, 96-bit tokens, at most
+      // 15 exact resources per capability) and for DeleMAS sessions.
+      capagent_adaptation: session.delegation_mechanism_adaptation ?? null},
     model: mc ? {
       provider: mc.provider, model: mc.model, model_status: mc.model_status,
       reasoning: mc.reasoning, roles: mc.roles, catalog_sha256: mc.catalog_sha256,

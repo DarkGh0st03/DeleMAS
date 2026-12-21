@@ -10,7 +10,7 @@
  * Restriction keys (name map stored as a `lock` on key 255 of every root C0,
  * as in the authors' name-map convention):
  *   op   (1)  lock       operation of every permission in this capability
- *   rid  (2)  whitelist  exact resources: 96-bit SHA-256 tokens of the canonical URI
+ *   rid  (2)  whitelist  exact resources: their canonical resource URIs, verbatim
  *   res  (3)  prefix     directory scope: scope form of the resource (see scopeForm)
  *   rcid (4)  lock       DeleMAS id of the Root credential (set at depth 0)
  *   rsub (5)  lock       identity the Root was delegated to (Orchestrator)
@@ -22,10 +22,16 @@
  * CapAgent capabilities are bearer tokens (paper §4.3).
  *
  * Precision: one capability per (operation, exact|directory) group, so the
- * operation x resource relation is never widened. A whitelist value is at most
- * 255 bytes (CAP_RESTRICT_VALUE_MAX_LEN), i.e. 15 tokens: larger groups are
- * split into several capabilities (a "bundle"). Values that do not fit the
- * library limits fail closed.
+ * operation x resource relation is never widened. Exact resources are listed
+ * by their canonical URI (DeleMAS adaptation delemas-resource-size-v1 of the
+ * library, see services/capagent-node/README.md): all the exact resources of
+ * one operation fit one whitelist (at most 128 URIs of at most 1024 bytes),
+ * so a group is never split. A canonical URI is used verbatim only if it
+ * contains none of the separators of CapAgent's whitelists and parameters
+ * (';' between whitelist tokens and parameters, ',' between parameter list
+ * elements) and no whitespace; the platform's canonical Gitea URIs never do
+ * (path segments [A-Za-z0-9_@.-], branch percent-encoded). Any other value
+ * fails closed: no ambiguous or truncated representation is ever produced.
  *
  * The Gateway ALWAYS supplies every parameter (op, rid, res, rcid, rsub, ccid,
  * csub, aud, chal): the public artifact checks only parameters that are present
@@ -36,19 +42,41 @@ import {createHash} from "node:crypto";
 
 export const NAME_MAP = "op=1;rid=2;res=3;rcid=4;rsub=5;ccid=6;csub=7";
 export const KEY = Object.freeze({op: 1, rid: 2, res: 3, rcid: 4, rsub: 5, ccid: 6, csub: 7, names: 255});
-export const TOKENS_PER_CAPABILITY = 15;
+/**
+ * Dimensioning (adaptation delemas-resource-size-v1, mirrored by the binding's
+ * `limits`, checked by loadCapAgentBinding): at most 128 permissions per
+ * credential (DeleMAS MAX_REQUIRED_PERMISSIONS) and canonical resource URIs of
+ * at most 1024 bytes (the platform's Gitea scope grammar,
+ * gitea-permission-containment.mjs), so a whitelist or a request list of all
+ * of them is at most 128 * 1024 + 127 bytes.
+ */
+export const MAX_PERMISSIONS = 128;
+export const MAX_RESOURCE_BYTES = 1024;
+export const LIMITS = Object.freeze({
+  restrictValueMax: MAX_PERMISSIONS * MAX_RESOURCE_BYTES + (MAX_PERMISSIONS - 1),
+  infoValuePool: 132 * 1024,
+  paramValueMax: MAX_PERMISSIONS * MAX_RESOURCE_BYTES + (MAX_PERMISSIONS - 1)
+});
+export const ADAPTATION = "delemas-resource-size-v1";
 const MAX_VALUE = 255;
-const MAX_PARAM = 256;
 const SCOPED_OPS = new Set(["read_file", "update_file", "create_file", "list_directory"]);
 const VALUE = /^[A-Za-z0-9._~:/@%+-]+$/u; // no ';' or '=' (parameter/list separators)
+// RFC 3986 characters accepted by DeleMAS ResourceUri, minus ';' and ',' (CapAgent separators).
+const URI_VALUE = /^[A-Za-z0-9\-._~:/?#[\]@!$&'()*+=%]+$/u;
 
 function fail(message) { throw new Error("CapAgent encoding: " + message); }
 
-/** Exact-resource token: base64url(SHA-256(canonical URI)) truncated to 96 bits. */
-export function resourceToken(resource) {
-  if (typeof resource !== "string" || !resource.startsWith("gitea://") || resource.length > 2048)
+/**
+ * Exact-resource value: the canonical URI itself (no hash, no truncation).
+ * Fails closed if it could be confused with a separator of the whitelist
+ * (';') or of a request list (','), contains whitespace, or exceeds the
+ * dimensioned length.
+ */
+export function exactResourceValue(resource) {
+  if (typeof resource !== "string" || !resource.startsWith("gitea://") ||
+      Buffer.byteLength(resource, "utf8") > MAX_RESOURCE_BYTES || !URI_VALUE.test(resource))
     fail("invalid resource");
-  return createHash("sha256").update(resource, "utf8").digest("base64url").slice(0, 16);
+  return resource;
 }
 
 /**
@@ -57,8 +85,7 @@ export function resourceToken(resource) {
  * file/directory URI it mirrors the containment of Core Rust
  * ResourceUri::contains_resource for the SAME operation: a directory grant
  * covers that directory and everything below it. Other resources have no
- * scope form ("-"); a scope form longer than a CapAgent parameter maps to
- * "~" + token, which no prefix grant can match (fail closed).
+ * scope form ("-"), which no prefix grant can match (fail closed).
  */
 export function scopeForm(resource) {
   if (typeof resource !== "string" || !resource.startsWith("gitea://")) fail("invalid resource");
@@ -69,14 +96,13 @@ export function scopeForm(resource) {
   if (path.some(s => !s || s === "." || s === ".." || !VALUE.test(s))) return "-";
   const base = "gitea://" + p.slice(0, 5).join("/") + "/~/";
   const form = base + path.join("/") + (p[5] === "directories" && path.length ? "/" : "");
-  return form.length <= MAX_PARAM && VALUE.test(form) ? form : "~" + resourceToken(resource);
+  return form.length <= MAX_RESOURCE_BYTES && VALUE.test(form) ? form : "-";
 }
 
 function isDirectoryGrant(permission) {
   if (!SCOPED_OPS.has(permission.operation)) return false;
   const form = scopeForm(permission.resource);
-  return permission.resource.slice(8).split("/")[5] === "directories" && form.endsWith("/") &&
-    !form.startsWith("~");
+  return permission.resource.slice(8).split("/")[5] === "directories" && form.endsWith("/");
 }
 
 function checkValue(v, label) {
@@ -85,12 +111,12 @@ function checkValue(v, label) {
 }
 
 function checkPermissions(permissions) {
-  if (!Array.isArray(permissions) || permissions.length < 1 || permissions.length > 128) fail("permission list");
+  if (!Array.isArray(permissions) || permissions.length < 1 || permissions.length > MAX_PERMISSIONS) fail("permission list");
   const seen = new Set();
   for (const p of permissions) {
     if (!p || typeof p.resource !== "string" || typeof p.operation !== "string") fail("permission");
     checkValue(p.operation, "operation");
-    resourceToken(p.resource);
+    exactResourceValue(p.resource);
     const id = p.operation + "\n" + p.resource;
     if (seen.has(id)) fail("duplicate permission");
     seen.add(id);
@@ -110,22 +136,22 @@ export function groupPermissions(permissions) {
   }
   const groups = [];
   for (const [op, list] of exact) {
-    for (let i = 0; i < list.length; i += TOKENS_PER_CAPABILITY) {
-      const part = list.slice(i, i + TOKENS_PER_CAPABILITY);
-      groups.push({op, kind: "exact", tokens: part.map(p => resourceToken(p.resource)), permissions: part});
-    }
+    const resources = list.map(p => exactResourceValue(p.resource));
+    if (Buffer.byteLength(resources.join(";"), "utf8") > LIMITS.restrictValueMax)
+      fail("exact resources exceed the CapAgent restriction limit");
+    groups.push({op, kind: "exact", resources, permissions: list});
   }
   for (const d of dirs) {
-    if (d.prefix.length > MAX_VALUE) fail("directory scope exceeds the CapAgent restriction limit");
+    if (d.prefix.length > MAX_RESOURCE_BYTES) fail("directory scope exceeds the CapAgent restriction limit");
     groups.push(d);
   }
   return groups;
 }
 
-/** Whether a capability descriptor covers a permission (same op; token or prefix). */
+/** Whether a capability descriptor covers a permission (same op; exact resource or prefix). */
 export function covers(group, permission) {
   if (group.op !== permission.operation) return false;
-  if (group.kind === "exact") return group.tokens.includes(resourceToken(permission.resource));
+  if (group.kind === "exact") return group.resources.includes(exactResourceValue(permission.resource));
   const form = scopeForm(permission.resource);
   return form.startsWith(group.prefix);
 }
@@ -135,7 +161,7 @@ export function rootRestrictions(group, {rootId, holder}) {
   return [
     {key: KEY.op, mode: "lock", value: checkValue(group.op, "operation")},
     group.kind === "exact"
-      ? {key: KEY.rid, mode: "whitelist", value: group.tokens.join(";")}
+      ? {key: KEY.rid, mode: "whitelist", value: group.resources.join(";")}
       : {key: KEY.res, mode: "prefix", value: group.prefix},
     {key: KEY.rcid, mode: "lock", value: checkValue(rootId, "root id")},
     {key: KEY.rsub, mode: "lock", value: checkValue(holder, "holder")}
@@ -151,7 +177,7 @@ export function rootRestrictions(group, {rootId, holder}) {
 export function childRestrictions(parentGroup, childGroup, {childId, holder}) {
   if (childGroup.op !== parentGroup.op) fail("operation change");
   const r = [];
-  if (childGroup.kind === "exact") r.push({key: KEY.rid, mode: "whitelist", value: childGroup.tokens.join(";")});
+  if (childGroup.kind === "exact") r.push({key: KEY.rid, mode: "whitelist", value: childGroup.resources.join(";")});
   else if (parentGroup.kind === "prefix") r.push({key: KEY.res, mode: "prefix", value: childGroup.prefix});
   else fail("directory scope under an exact grant");
   r.push({key: KEY.ccid, mode: "lock", value: checkValue(childId, "child id")});
@@ -212,7 +238,7 @@ export function requestParams(permission, ids, audience, challenge) {
 export function requestParamsBound(permission, ids, binding) {
   return [
     "op=" + idValue(permission.operation, "operation"),
-    "rid=" + resourceToken(permission.resource),
+    "rid=" + exactResourceValue(permission.resource),
     "res=" + scopeForm(permission.resource),
     ...idParams(ids),
     "aud=" + binding.aud,
@@ -229,7 +255,7 @@ export function requestParamsBound(permission, ids, binding) {
  *                   configuration of the comparison, unchanged);
  *   grouped         one request per group of exact permissions covered by the
  *                   SAME capability whose chain has no prefix restriction,
- *                   with the resource tokens as one comma-separated `rid`
+ *                   with the canonical resource URIs as one comma-separated `rid`
  *                   list (the artifact checks every element against the
  *                   whitelist, paper Tab. 1: p subset of a); every other
  *                   permission keeps its own request.
@@ -237,8 +263,8 @@ export function requestParamsBound(permission, ids, binding) {
  */
 export const REQUEST_GRANULARITIES = Object.freeze(["per-permission", "grouped"]);
 export const DEFAULT_REQUEST_GRANULARITY = "per-permission";
-/** At most 15 tokens of 16 characters plus 14 commas = 254 <= 256 bytes (CAP_PARAM_VALUE_MAX_LEN). */
-export const MAX_GROUPED_PERMISSIONS = TOKENS_PER_CAPABILITY;
+/** Every exact permission of a capability (at most 128 URIs and 127 commas <= CAP_PARAM_VALUE_MAX_LEN). */
+export const MAX_GROUPED_PERMISSIONS = MAX_PERMISSIONS;
 /**
  * `res` value of a grouped request. It is never a valid scope form and no
  * prefix restriction can match it: if the request's chain carried a prefix
@@ -257,20 +283,22 @@ export function parseRequestGranularity(value) {
 }
 
 /**
- * Parameter text of one grouped request: 2..15 exact permissions with the
- * same operation, tokens in the order given (the verifier rebuilds the same
- * text from the required permissions; the parameter hash binds it).
+ * Parameter text of one grouped request: 2..128 exact permissions with the
+ * same operation, resource URIs in the order given (the verifier rebuilds the
+ * same text from the required permissions; the parameter hash binds it).
  */
 export function groupedRequestParams(permissions, ids, binding) {
   if (!Array.isArray(permissions) || permissions.length < 2 || permissions.length > MAX_GROUPED_PERMISSIONS)
     fail("grouped request size");
   const op = permissions[0].operation;
   if (permissions.some(p => p.operation !== op)) fail("grouped request mixes operations");
-  const tokens = permissions.map(p => resourceToken(p.resource));
-  if (new Set(tokens).size !== tokens.length) fail("duplicate token in grouped request");
+  const resources = permissions.map(p => exactResourceValue(p.resource));
+  if (new Set(resources).size !== resources.length) fail("duplicate resource in grouped request");
+  const rid = resources.join(",");
+  if (Buffer.byteLength(rid, "utf8") > LIMITS.paramValueMax) fail("grouped request exceeds the CapAgent parameter limit");
   return [
     "op=" + idValue(op, "operation"),
-    "rid=" + tokens.join(","),
+    "rid=" + rid,
     "res=" + GROUPED_RES,
     ...idParams(ids),
     "aud=" + binding.aud,

@@ -158,3 +158,101 @@ test("capability handles: explicit release frees them and a released handle fail
   // The JSON form is unaffected and still verifies.
   assert.equal(cap.verify(c0, cap.request(null, c2, p), p, true).status, 0);
 });
+
+/* ---------------------------------------------------------------------------
+ * Dimensional adaptation delemas-resource-size-v1 (patches/): restriction and
+ * parameter values long enough for DeleMAS canonical resource URIs. The
+ * restriction semantics are the library's; only the sizes changed.
+ */
+const LIM = {restrictValueMax: 131199, infoValuePool: 132 * 1024, paramValueMax: 131199};
+const uri = (n, tag = "") => { // an ASCII value of exactly n bytes, distinct per tag
+  const head = "gitea://gitea.local/acme/app/branches/main/files/" + tag;
+  return head + "x".repeat(n - head.length);
+};
+
+test("adaptation: declared patch and limits are exported", {skip}, () => {
+  assert.match(cap.capagentPatch, /^delemas-resource-size-v1 sha256:[0-9a-f]{64}$/u);
+  for (const [k, v] of Object.entries(LIM)) assert.equal(cap.limits[k], v, k);
+  assert.ok(cap.limits.paramsSerializedMax >= LIM.infoValuePool);
+  assert.ok(Object.isFrozen(cap.limits));
+});
+
+function exactChain(values, childValues) {
+  const p = cap.keyGenerate(), e = cap.keyGenerate(), o = cap.keyGenerate();
+  const c0 = cap.generate(p, spec([{key: 255, mode: "lock", value: NAMES}]), "root");
+  const c1 = cap.derive(e, c0, spec([{key: 1, mode: "lock", value: "read_file"},
+    {key: 2, mode: "whitelist", value: values.join(";")}]));
+  const c2 = childValues ? cap.derive(o, c1, spec([{key: 2, mode: "whitelist", value: childValues.join(";")}],
+    {flags: ["verifyable"]})) : null;
+  return {c0, c1, c2};
+}
+const ok = (c0, c, rid) => {
+  const p = `op=read_file;rid=${rid};res=-;chal=k`;
+  return cap.verify(c0, cap.request(null, c, p), p, true).status;
+};
+
+test("adaptation: values beyond the original 255 bytes, without truncation", {skip}, () => {
+  for (const n of [255, 256, 257, 300, 1024]) {
+    const a = uri(n, "a"), b = uri(n, "b");
+    const {c0, c1, c2} = exactChain([a, b], [b]);
+    assert.equal(ok(c0, c1, a), 0, `root accepts ${n}`);
+    assert.equal(ok(c0, c2, b), 0, `child accepts ${n}`);
+    assert.equal(ok(c0, c2, a), 103, `child refuses the other value (${n})`);
+    // Same long prefix, differing only in the last byte: no truncation.
+    const near = a.slice(0, -1) + "y";
+    assert.equal(ok(c0, c1, near), 103, `last byte is significant (${n})`);
+    // Serialized and parsed again (JSON, loadCapability) the same decisions hold.
+    const h = cap.loadCapability(c2);
+    assert.equal(ok(c0, h, b), 0);
+    cap.releaseCapability(h);
+    assert.equal(cap.inspect(c2, false).depth, 3);
+  }
+});
+
+test("adaptation: whitelist and request list at the dimensioned maximum", {skip}, () => {
+  const values = Array.from({length: 128}, (_, i) => uri(1024, String(i).padStart(3, "0")));
+  assert.equal(values.join(";").length, LIM.restrictValueMax);
+  const {c0, c1, c2} = exactChain(values, values.slice(64));
+  assert.equal(ok(c0, c1, values[0]), 0);
+  assert.equal(ok(c0, c2, values[127]), 0);
+  assert.equal(ok(c0, c2, values[0]), 103);
+  // A list parameter of all 128 values (','-separated) is checked element by element.
+  const list = values.join(",");
+  assert.equal(list.length, LIM.paramValueMax);
+  assert.equal(ok(c0, c1, list), 0);
+  assert.equal(ok(c0, c2, values.slice(64).join(",")), 0);
+  assert.equal(ok(c0, c2, values.slice(63).join(",")), 103);
+});
+
+test("adaptation: values beyond the limits fail closed", {skip}, () => {
+  const k = cap.keyGenerate();
+  const c0 = cap.generate(k, spec([{key: 255, mode: "lock", value: NAMES}]), "root");
+  const tooLong = "a".repeat(LIM.restrictValueMax + 1);
+  assert.throws(() => cap.derive(k, c0, spec([{key: 2, mode: "whitelist", value: tooLong}])), /invalid derive/u);
+  // Values of one node beyond the pool (two values that are each within the limit).
+  const big = "a".repeat(LIM.restrictValueMax);
+  assert.throws(() => cap.derive(k, c0, spec([{key: 2, mode: "whitelist", value: big},
+    {key: 3, mode: "prefix", value: "b".repeat(LIM.infoValuePool - LIM.restrictValueMax + 1)}])), /invalid derive/u);
+  const {c1} = exactChain([uri(100, "a")]);
+  const longParam = `op=read_file;rid=${"a".repeat(LIM.paramValueMax + 1)};chal=k`;
+  assert.throws(() => cap.request(null, c1, longParam), /invalid params/u);
+  const r = cap.request(null, c1, "op=read_file;rid=x;chal=k");
+  assert.equal(cap.verify(c0, r, longParam, true).status, -1);
+});
+
+test("adaptation: a capability of the original wire format is rejected, not misread", {skip}, () => {
+  // Wire value_len is 4 bytes now; a 1-byte-length node (original format) cannot
+  // parse as the same capability: it is refused or verifies against nothing.
+  const {c0, c1} = exactChain([uri(60, "a")]);
+  const j = JSON.parse(c1);
+  const hex = j.meminfo_chain[0];
+  // Shorten the first restriction length field to one byte (original layout).
+  const fixed = (64 + 8 + 4 + 1) * 2;
+  const mutated = hex.slice(0, fixed + 4) + hex.slice(fixed + 4, fixed + 6) + hex.slice(fixed + 12);
+  j.meminfo_chain[0] = mutated;
+  const p = `op=read_file;rid=${uri(60, "a")};res=-;chal=k`;
+  let status;
+  try { status = cap.verify(c0, cap.request(null, JSON.stringify(j), p), p, true).status; }
+  catch { status = "refused"; }
+  assert.notEqual(status, 0);
+});

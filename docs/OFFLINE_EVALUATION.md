@@ -6,6 +6,14 @@ model behaviour**. It complements the end-to-end sessions
 ([`MEASUREMENT.md`](MEASUREMENT.md)), which remain the Level-3 evidence.
 No model provider, external network service or credential is used.
 
+Since 21/12/2026 the CapAgent side runs with the resource-size adaptation
+([`CAPAGENT_RESOURCE_SIZE_ADAPTATION.md`](CAPAGENT_RESOURCE_SIZE_ADAPTATION.md)):
+exact resources are canonical URIs, one exact capability per operation.
+CapAgent results produced before that date (96-bit tokens, at most 15 per
+capability) are not comparable with later runs; E8 then compares plaintext
+URIs on both sides. With per-permission requests, E4 at n = k = 128 exceeds
+the Gateway's 2 MB presentation bound and is recorded as failed.
+
 ## 1. Measurement levels and layers
 
 | Level | What | Tools |
@@ -57,7 +65,7 @@ depth policy), so depth >= 2 is measured at the `native-chain` layer.
 | `k` | requested = disclosed permissions of the presentation (count) |
 | `d` | depth of the presenting credential; the Root is depth 0 (DeleMAS: ancestors in `hierarchy`; CapAgent: native chain length `d + 2`, including C0 and the Root capability) |
 | `a` | DeleMAS: distinct ancestor permission objects in the presentation (`pp` entries over all hierarchy levels), derived from the sample |
-| `g` | CapAgent: capabilities in the leaf credential (groups by operation and scope, at most 15 exact tokens each) |
+| `g` | CapAgent: capabilities in the leaf credential (groups by operation and scope; at most 15 exact tokens each before 21/12/2026, one exact group per operation with its canonical URIs since the resource-size adaptation) |
 | `r` | mean URI length of the requested resources (characters) |
 | `p` | Root representation: `exact`, `directory/<dirs>`, `mixed/<dirs>`, `leaf-directory` |
 | `h` | share of `update_file` among the permissions, or `g<N>` for N operation kinds |

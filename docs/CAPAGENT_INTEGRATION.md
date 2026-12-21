@@ -30,6 +30,13 @@ the OPA policy are identical to `main`.
   binaries. `services/capagent-node/build.sh` fetches the pinned revision,
   refuses a modified tree, and compiles it locally when the image is built.
   Do not publish images that contain the compiled library.
+- **Local adaptation (21/12/2026).** The build applies one declared patch,
+  `delemas-resource-size-v1`, that widens the library's restriction and
+  parameter size limits and changes nothing else
+  ([`CAPAGENT_RESOURCE_SIZE_ADAPTATION.md`](CAPAGENT_RESOURCE_SIZE_ADAPTATION.md)).
+  The patch file holds the changed lines with short upstream excerpts as
+  diff context; the original revision plus the patch reconstruct the
+  compiled sources.
 
 All credit for the CapAgent mechanism belongs to its authors. Everything else
 under the `capagent` name in this repository is integration code written for
@@ -89,7 +96,8 @@ The choice is a property of the **session**, not of the installation.
 
 | Component | Class | Notes |
 |---|---|---|
-| CapAgent `core/` (generate, derive, request, verify; HKDF chain; restriction modes) | **1. Original CapAgent mechanism** | Unmodified, pinned revision, compiled with the authors' flags (`-std=gnu11`, `-O3 -DNDEBUG`, then `-O2`) |
+| CapAgent `core/` (generate, derive, request, verify; HKDF chain; restriction modes) | **1. Original CapAgent mechanism** | Pinned revision, compiled with the authors' flags (`-std=gnu11`, `-O3 -DNDEBUG`, then `-O2`); algorithms and checks unmodified |
+| `patches/delemas-resource-size-v1.patch` (value pools, 32-bit length fields, buffer sizes) | 3. Integration adapter (dimensional adaptation, 21/12/2026) | Data layout only; [`CAPAGENT_RESOURCE_SIZE_ADAPTATION.md`](CAPAGENT_RESOURCE_SIZE_ADAPTATION.md) |
 | `src/`, `services/delemas-*`, accumulator, status lists, DID resolution, VP holder signature | **2. DeleMAS-specific mechanism** | Unchanged from `main`; not executed in CapAgent sessions |
 | `services/capagent-node` (Node-API binding) | **3. CapAgent integration adapter** | Calls only the public API (`include/capability.h`, `include/crypto/keypair.h`) |
 | `poc/packages/capagent-mechanism/src/encoding.mjs` | 3. Integration adapter | Expresses `(resource, operation)` permissions with CapAgent's own `lock`, `whitelist` and `prefix` modes; builds the complete parameter map |
@@ -123,7 +131,7 @@ These differences are part of the comparison and are not hidden.
 
 | Aspect | DeleMAS | CapAgent (as integrated) |
 |---|---|---|
-| Permission representation | `operation` on a hierarchical resource URI, accumulated in the credential | one capability per (operation, exact or directory) group; exact resources as 96-bit tokens in a whitelist of at most 15 per capability; directories as `prefix` |
+| Permission representation | `operation` on a hierarchical resource URI, accumulated in the credential | one capability per (operation, exact or directory) group; exact resources as their canonical URIs in one whitelist per operation (at most 128; before 21/12/2026: 96-bit tokens, at most 15 per capability); directories as `prefix` |
 | Identity and holder binding | VP signed by the holder's key; DIDs resolved on-chain | bearer capabilities; requests are signed as by the authors' clients, but the signature is not part of the access decision (paper §4.3); ids and holder names are locked values, not authentication |
 | Delegation-chain verification | issuer-authenticated commitments with recursive parent binding, public material | HKDF chain recomputed from the provider's reference root C0, a secret of the verifier side |
 | Depth | trusted depth policy in the Rust verifier | `derivable` flag (Root derivable, Child not) and the adapter's depth equality |
@@ -161,7 +169,7 @@ shown in the session list, the session header, the permission review, the
 session summary and the Gateway decisions. It is also stored in the session
 record, which is the console's session export (`GET /api/sessions/<id>`).
 
-Tests of the binding against the original library:
+Tests of the binding (original library with the declared adaptation):
 
 ```bash
 services/capagent-node/build.sh /tmp/capagent-node
@@ -217,7 +225,7 @@ Planning, review, Gateway, OPA, Gitea, Runner and chain services).
   their security regressions, OPA and the Solidity tests pass, both with
   and without the CapAgent binding. The CI job "CapAgent binding and
   mechanism tests" builds the binding from the pinned upstream revision
-  and runs the binding and mechanism tests.
+  with the declared adaptation and runs the binding and mechanism tests.
 - **Equivalence with `main`.** The same scripted scenarios were run on an
   image built from `main` and on an image built from this branch, with
   DeleMAS and with CapAgent. The scenarios cover planning, approval,

@@ -1,0 +1,512 @@
+diff --git a/core/capability.c b/core/capability.c
+index b11d366..dfe16bd 100644
+--- a/core/capability.c
++++ b/core/capability.c
+@@ -40,6 +40,37 @@ static int generate_random_id(uint8_t* id, size_t len) {
+     return crypto_random(id, len);
+ }
+ 
++/* DeleMAS adaptation: reserve space for a restriction value in the node's value pool. */
++uint8_t *cap_info_value_alloc(cap_info_t *info, size_t value_len) {
++    if (!info || value_len > CAP_RESTRICT_VALUE_MAX_LEN ||
++        value_len > (size_t)CAP_INFO_VALUE_POOL_LEN - info->value_pool_used) {
++        return NULL;
++    }
++    uint8_t *p = info->value_pool + info->value_pool_used;
++    info->value_pool_used += (uint32_t)value_len;
++    return p;
++}
++
++/* DeleMAS adaptation: after the header and restriction table of `src` have been
++ * copied into `dst`, place every restriction value in dst's own pool (in order). */
++static int cap_info_rebind_values(cap_info_t *dst, const cap_info_t *src) {
++    dst->value_pool_used = 0;
++    for (uint8_t i = 0; i < src->restrict_count; i++) {
++        uint32_t len = src->restricts[i].value_len;
++        if (len == 0) {
++            dst->restricts[i].value = NULL;
++            continue;
++        }
++        uint8_t *v = cap_info_value_alloc(dst, len);
++        if (!v || !src->restricts[i].value) {
++            return -1;
++        }
++        memcpy(v, src->restricts[i].value, len);
++        dst->restricts[i].value = v;
++    }
++    return 0;
++}
++
+ /* Internal helper: Create a new cap_info_t instance */
+ static cap_info_t* cap_info_create(const cap_info_t* info) {
+     if (!info) return NULL;
+@@ -54,6 +85,10 @@ static cap_info_t* cap_info_create(const cap_info_t* info) {
+     size_t info_size = offsetof(cap_info_t, restricts) +
+                        (size_t)info->restrict_count * sizeof(cap_restrict_t);
+     memcpy(new_info, info, info_size);
++    if (cap_info_rebind_values(new_info, info) != 0) {
++        free(new_info);
++        return NULL;
++    }
+ 
+     // Ensure signature field is initialized to zero before signing
+     // This is already done by memset above, but explicitly zero to be safe
+@@ -612,12 +647,12 @@ cap_status_t cap_verify(const cap_t* ref_cap, const cap_verify_t* request,
+ 
+         // Check if this intermediate node is marked as GATEWAY
+         if (gateway_cb != NULL && (parent_info->flags & CAP_FLAG_GATEWAY)) {
+-            CAP_TMP_ALLOC(meta_buf_raw, 4096u);
++            CAP_TMP_ALLOC(meta_buf_raw, cap_info_wire_len(child_info));
+             uint8_t *meta_buf = (uint8_t *)meta_buf_raw;
+             if (!meta_buf) {
+                 return CAP_ERROR_OUT_OF_MEMORY;
+             }
+-            int meta_len = cap_info_to_buffer(child_info, meta_buf, 4096u);
++            int meta_len = cap_info_to_buffer(child_info, meta_buf, cap_info_wire_len(child_info));
+             if (meta_len < 0) {
+                 CAP_TMP_FREE(meta_buf_raw);
+                 return CAP_ERROR_BUFFER_OVERFLOW;
+@@ -635,12 +670,12 @@ cap_status_t cap_verify(const cap_t* ref_cap, const cap_verify_t* request,
+ 
+         // Compute info bytes of child for HKDF derivation
+         // Recall derivation: HKDF(parent key + child info + sid as salt) = child key.
+-        CAP_TMP_ALLOC(info_buf_raw, 4096u);
++        CAP_TMP_ALLOC(info_buf_raw, cap_info_wire_len(child_info));
+         uint8_t *info_buf = (uint8_t *)info_buf_raw;
+         if (!info_buf) {
+             return CAP_ERROR_OUT_OF_MEMORY;
+         }
+-        int info_len = cap_info_to_buffer(child_info, info_buf, 4096u);
++        int info_len = cap_info_to_buffer(child_info, info_buf, cap_info_wire_len(child_info));
+         if (info_len < 0) {
+             CAP_TMP_FREE(info_buf_raw);
+             return CAP_ERROR_BUFFER_OVERFLOW;
+@@ -720,10 +755,15 @@ int cap_add_restrict(cap_t* cap, uint8_t key, cap_restrict_mode_t mode,
+ 
+     for (size_t i = 0; i < info->restrict_count; i++) {
+         if (info->restricts[i].key == key) {
++            uint8_t *v = value_len > 0 ? cap_info_value_alloc(info, value_len) : NULL;
++            if (value_len > 0 && !v) {
++                return -1;
++            }
+             info->restricts[i].mode = (uint8_t)mode;
+-            info->restricts[i].value_len = (uint8_t)value_len;
++            info->restricts[i].value_len = (uint32_t)value_len;
++            info->restricts[i].value = v;
+             if (value_len > 0) {
+-                memcpy(info->restricts[i].value, value, value_len);
++                memcpy(v, value, value_len);
+             }
+             return 0;
+         }
+@@ -733,12 +773,17 @@ int cap_add_restrict(cap_t* cap, uint8_t key, cap_restrict_mode_t mode,
+         return -1;
+     }
+ 
++    uint8_t *v = value_len > 0 ? cap_info_value_alloc(info, value_len) : NULL;
++    if (value_len > 0 && !v) {
++        return -1;
++    }
+     cap_restrict_t* r = &info->restricts[info->restrict_count];
+     r->key = key;
+     r->mode = (uint8_t)mode;
+-    r->value_len = (uint8_t)value_len;
++    r->value_len = (uint32_t)value_len;
++    r->value = v;
+     if (value_len > 0) {
+-        memcpy(r->value, value, value_len);
++        memcpy(v, value, value_len);
+     }
+ 
+     info->restrict_count++;
+@@ -746,7 +791,7 @@ int cap_add_restrict(cap_t* cap, uint8_t key, cap_restrict_mode_t mode,
+ }
+ 
+ /* Get capability restriction value */
+-const uint8_t* cap_get_restrict(const cap_t* cap, uint8_t key, uint8_t* out_len) {
++const uint8_t* cap_get_restrict(const cap_t* cap, uint8_t key, uint32_t* out_len) {
+     if (!cap || !node_to_cap_info(&cap->cap_info_chain)) {
+         return NULL;
+     }
+@@ -793,13 +838,13 @@ cap_status_t cap_generate_with_pkey(EVP_PKEY* issuer_key, cap_t* cap, const cap_
+ 
+     cap_signature_preimage_from_hash(new_info->signature, cap->parent_key_hash);
+ 
+-    CAP_TMP_ALLOC(sign_buf_raw, 4096u);
++    CAP_TMP_ALLOC(sign_buf_raw, cap_info_wire_len(new_info));
+     uint8_t *sign_buf = (uint8_t *)sign_buf_raw;
+     if (!sign_buf) {
+         free(new_info);
+         return CAP_ERROR_OUT_OF_MEMORY;
+     }
+-    int sign_len = cap_info_to_buffer(new_info, sign_buf, 4096u);
++    int sign_len = cap_info_to_buffer(new_info, sign_buf, cap_info_wire_len(new_info));
+     if (sign_len < 0) {
+         CAP_TMP_FREE(sign_buf_raw);
+         free(new_info);
+@@ -834,13 +879,13 @@ cap_status_t cap_generate_with_pkey(EVP_PKEY* issuer_key, cap_t* cap, const cap_
+         return CAP_ERROR_INVALID_PARAMETER;
+     }
+ 
+-    CAP_TMP_ALLOC(info_buf_raw, 4096u);
++    CAP_TMP_ALLOC(info_buf_raw, cap_info_wire_len(new_info));
+     uint8_t *info_buf = (uint8_t *)info_buf_raw;
+     if (!info_buf) {
+         free(new_info);
+         return CAP_ERROR_OUT_OF_MEMORY;
+     }
+-    int info_len = cap_info_to_buffer(new_info, info_buf, 4096u);
++    int info_len = cap_info_to_buffer(new_info, info_buf, cap_info_wire_len(new_info));
+     if (info_len < 0) {
+         CAP_TMP_FREE(info_buf_raw);
+         free(new_info);
+@@ -908,14 +953,14 @@ cap_status_t cap_derive_with_pkey(EVP_PKEY* issuer_key, cap_t* parent_cap, cap_t
+     }
+     cap_signature_preimage_from_hash(new_info->signature, child->parent_key_hash);
+ 
+-    CAP_TMP_ALLOC(sign_buf_raw, 4096u);
++    CAP_TMP_ALLOC(sign_buf_raw, cap_info_wire_len(new_info));
+     uint8_t *sign_buf = (uint8_t *)sign_buf_raw;
+     if (!sign_buf) {
+         free(new_info);
+         free(child);
+         return CAP_ERROR_OUT_OF_MEMORY;
+     }
+-    int sign_len = cap_info_to_buffer(new_info, sign_buf, 4096u);
++    int sign_len = cap_info_to_buffer(new_info, sign_buf, cap_info_wire_len(new_info));
+     if (sign_len < 0) {
+         CAP_TMP_FREE(sign_buf_raw);
+         free(new_info);
+@@ -942,14 +987,14 @@ cap_status_t cap_derive_with_pkey(EVP_PKEY* issuer_key, cap_t* parent_cap, cap_t
+     strncpy(child->description, parent_cap->description, CAP_DESC_MAX_LEN - 1);
+ 
+     /* 派生新的capability key */
+-    CAP_TMP_ALLOC(info_buf_raw, 4096u);
++    CAP_TMP_ALLOC(info_buf_raw, cap_info_wire_len(new_info));
+     uint8_t *info_buf = (uint8_t *)info_buf_raw;
+     if (!info_buf) {
+         free(new_info);
+         free(child);
+         return CAP_ERROR_OUT_OF_MEMORY;
+     }
+-    int info_len = cap_info_to_buffer(new_info, info_buf, 4096u);
++    int info_len = cap_info_to_buffer(new_info, info_buf, cap_info_wire_len(new_info));
+     if (info_len < 0) {
+         printf("invalid 3======\n");
+         CAP_TMP_FREE(info_buf_raw);
+@@ -1024,7 +1069,12 @@ cap_status_t cap_dup(const cap_t* src, cap_t* dst) {
+             cap_free(dst);
+             return CAP_ERROR_OUT_OF_MEMORY;
+         }
+-        memcpy(dst_info, src_info, sizeof(cap_info_t));
++        memcpy(dst_info, src_info, offsetof(cap_info_t, value_pool));
++        if (cap_info_rebind_values(dst_info, src_info) != 0) {
++            free(dst_info);
++            cap_free(dst);
++            return CAP_ERROR_OUT_OF_MEMORY;
++        }
+ 
+         dst_current->data = dst_info;
+ 
+@@ -1061,12 +1111,12 @@ cap_status_t cap_audit(EVP_PKEY* issuer_key, const cap_t* cap) {
+         return CAP_ERROR_INVALID_PARAMETER;
+     }
+ 
+-    CAP_TMP_ALLOC(temp_raw, 4096u);
++    CAP_TMP_ALLOC(temp_raw, cap_info_wire_len(info));
+     uint8_t *temp = (uint8_t *)temp_raw;
+     if (!temp) {
+         return CAP_ERROR_OUT_OF_MEMORY;
+     }
+-    int tlen = cap_info_to_buffer(info, temp, 4096u);
++    int tlen = cap_info_to_buffer(info, temp, cap_info_wire_len(info));
+     if (tlen < 0) {
+         CAP_TMP_FREE(temp_raw);
+         return CAP_ERROR_INVALID_PARAMETER;
+@@ -1091,7 +1141,11 @@ static void* cap_info_copy(void* src_data) {
+         cap_info_t* src_info = (cap_info_t*)src_data;
+         cap_info_t* dst_info = (cap_info_t*)malloc(sizeof(cap_info_t));
+         if (dst_info) {
+-            memcpy(dst_info, src_info, sizeof(cap_info_t));
++            memcpy(dst_info, src_info, offsetof(cap_info_t, value_pool));
++            if (cap_info_rebind_values(dst_info, src_info) != 0) {
++                free(dst_info);
++                return NULL;
++            }
+         }
+         return dst_info;
+     }
+@@ -1133,7 +1187,12 @@ cap_status_t cap_request_with_pkey(EVP_PKEY* issuer_key, cap_t* parent_cap, cap_
+         list_destroy_full(&request->cap_info_chain.next, NULL);
+         return CAP_ERROR_OUT_OF_MEMORY;
+     }
+-    memcpy(dst_head_info, src_head_info, sizeof(cap_info_t));
++    memcpy(dst_head_info, src_head_info, offsetof(cap_info_t, value_pool));
++    if (cap_info_rebind_values(dst_head_info, src_head_info) != 0) {
++        free(dst_head_info);
++        list_destroy_full(&request->cap_info_chain.next, NULL);
++        return CAP_ERROR_OUT_OF_MEMORY;
++    }
+     request->cap_info_chain.data = dst_head_info;
+ 
+     /* Fill the verify info:
+diff --git a/core/params.c b/core/params.c
+index 85722ef..e4e0319 100644
+--- a/core/params.c
++++ b/core/params.c
+@@ -14,6 +14,13 @@ static void write_u16_le(uint8_t *dst, uint16_t v) {
+     dst[1] = (uint8_t)((v >> 8) & 0xffu);
+ }
+ 
++/* DeleMAS adaptation: parameter values longer than 65535 bytes need a 32-bit length. */
++static void write_u32_le(uint8_t *dst, uint32_t v) {
++    for (int i = 0; i < 4; i++) {
++        dst[i] = (uint8_t)((v >> (8 * i)) & 0xffu);
++    }
++}
++
+ /* Canonical order for hashing: sort by key, then value_len, then value bytes (stable for duplicates). */
+ static int cmp_param_entry_for_serialize(const void *a, const void *b) {
+     const cap_param_entry_t *ea = (const cap_param_entry_t *)a;
+@@ -64,7 +71,7 @@ static int cap_params_to_buffer(const cap_params_t* params, uint8_t* buf, size_t
+             CAP_TMP_FREE(sorted_raw);
+             return -1;
+         }
+-        need += 1u + (size_t)entry->key_len + 2u + (size_t)entry->value_len;
++        need += 1u + (size_t)entry->key_len + 4u + (size_t)entry->value_len;
+     }
+     if (need > CAP_PARAMS_SERIALIZED_MAX_LEN || need > buf_len) {
+         CAP_TMP_FREE(sorted_raw);
+@@ -79,8 +86,8 @@ static int cap_params_to_buffer(const cap_params_t* params, uint8_t* buf, size_t
+         buf[off++] = entry->key_len;
+         memcpy(buf + off, entry->key, entry->key_len);
+         off += entry->key_len;
+-        write_u16_le(buf + off, entry->value_len);
+-        off += 2;
++        write_u32_le(buf + off, entry->value_len);
++        off += 4;
+         if (entry->value_len > 0) {
+             memcpy(buf + off, entry->value, entry->value_len);
+             off += entry->value_len;
+@@ -151,14 +158,19 @@ int cap_params_parse_text(const char *param_data, const char *name_key_map, cap_
+             }
+         }
+ 
++        if (vlen > (size_t)CAP_PARAMS_VALUE_POOL_LEN - out->value_pool_used) {
++            free(work);
++            return -1;
++        }
++        uint8_t *value = out->value_pool + out->value_pool_used;
++        out->value_pool_used += (uint32_t)vlen;
+         cap_param_entry_t *entry = &out->entries[out->count++];
+         entry->key_len = (uint8_t)klen;
+         memcpy(entry->key, kstr, klen);
+         entry->key[klen] = '\0';
+-        entry->value_len = (uint16_t)vlen;
+-        if (vlen > 0) {
+-            memcpy(entry->value, vstr, vlen);
+-        }
++        entry->value_len = (uint32_t)vlen;
++        memcpy(value, vstr, vlen);
++        entry->value = value;
+     }
+ 
+     free(work);
+diff --git a/core/serialize.c b/core/serialize.c
+index 60e0159..ecd64bf 100644
+--- a/core/serialize.c
++++ b/core/serialize.c
+@@ -38,10 +38,11 @@ static uint32_t read_u32_le(const uint8_t *src) {
+     return v;
+ }
+ 
+-static size_t cap_info_wire_size(const cap_info_t *info) {
++/* Wire size of cap_info_to_buffer(); public for the DeleMAS adaptation (buffers sized per node). */
++size_t cap_info_wire_len(const cap_info_t *info) {
+     size_t n = CAP_INFO_WIRE_FIXED_LEN;
+     for (uint8_t i = 0; i < info->restrict_count; i++) {
+-        n += 3u + (size_t)info->restricts[i].value_len;
++        n += 6u + (size_t)info->restricts[i].value_len; /* key(1) | mode(1) | value_len(4) */
+     }
+     return n;
+ }
+@@ -76,7 +77,7 @@ int cap_info_to_buffer(const cap_info_t* cap_info, uint8_t *buf, size_t buf_len)
+         return -1;
+     }
+ 
+-    size_t need = cap_info_wire_size(cap_info);
++    size_t need = cap_info_wire_len(cap_info);
+     if (need > buf_len) {
+         return -1;
+     }
+@@ -94,7 +95,8 @@ int cap_info_to_buffer(const cap_info_t* cap_info, uint8_t *buf, size_t buf_len)
+         const cap_restrict_t *r = &cap_info->restricts[i];
+         buf[off++] = r->key;
+         buf[off++] = r->mode;
+-        buf[off++] = r->value_len;
++        write_u32_le(buf + off, r->value_len);
++        off += 4;
+         if (r->value_len > 0) {
+             memcpy(buf + off, r->value, r->value_len);
+             off += r->value_len;
+@@ -129,22 +131,28 @@ int cap_info_from_buffer(cap_info_t* cap_info, const uint8_t *buf, size_t buf_le
+     }
+ 
+     for (uint8_t i = 0; i < cap_info->restrict_count; i++) {
+-        if (off + 3 > buf_len) {
++        if (off + 6 > buf_len) {
+             memset(cap_info, 0, sizeof(cap_info_t));
+             return -1;
+         }
+         cap_info->restricts[i].key = buf[off++];
+         cap_info->restricts[i].mode = buf[off++];
+-        cap_info->restricts[i].value_len = buf[off++];
++        cap_info->restricts[i].value_len = read_u32_le(buf + off);
++        off += 4;
+         if (cap_info->restricts[i].value_len > CAP_RESTRICT_VALUE_MAX_LEN) {
+             memset(cap_info, 0, sizeof(cap_info_t));
+             return -1;
+         }
+-        if (off + cap_info->restricts[i].value_len > buf_len) {
++        if (cap_info->restricts[i].value_len > buf_len - off) {
+             memset(cap_info, 0, sizeof(cap_info_t));
+             return -1;
+         }
+         if (cap_info->restricts[i].value_len > 0) {
++            cap_info->restricts[i].value = cap_info_value_alloc(cap_info, cap_info->restricts[i].value_len);
++            if (!cap_info->restricts[i].value) {
++                memset(cap_info, 0, sizeof(cap_info_t));
++                return -1;
++            }
+             memcpy(cap_info->restricts[i].value, buf + off, cap_info->restricts[i].value_len);
+             off += cap_info->restricts[i].value_len;
+         }
+@@ -208,7 +216,7 @@ static char *cap_to_json_heap_string(const cap_t *cap) {
+ 
+         const cap_info_t *info = node_to_cap_info(current_node);
+ 
+-        size_t info_size = cap_info_wire_size(info);
++        size_t info_size = cap_info_wire_len(info);
+         char *meminfo_hex = malloc(info_size * 2 + 1);
+         if (meminfo_hex) {
+             uint8_t *tmp = malloc(info_size);
+@@ -467,7 +475,7 @@ static char *cap_request_to_json_heap_string(const cap_verify_t *req) {
+ 
+         const cap_info_t *info = node_to_cap_info(current_node);
+ 
+-        size_t info_size = cap_info_wire_size(info);
++        size_t info_size = cap_info_wire_len(info);
+         char *meminfo_hex = malloc(info_size * 2 + 1);
+         if (meminfo_hex) {
+             uint8_t *tmp = malloc(info_size);
+diff --git a/include/capability.h b/include/capability.h
+index 85595e0..f2fa0a0 100644
+--- a/include/capability.h
++++ b/include/capability.h
+@@ -30,8 +30,18 @@
+ /* Maximum length of capability description */
+ #define CAP_DESC_MAX_LEN 256
+ 
+-/* Restriction value payload size in cap_restrict_t (bytes 0–255 inclusive) */
+-#define CAP_RESTRICT_VALUE_MAX_LEN 256
++/* DeleMAS adaptation (delemas-resource-size-v1): restriction and parameter
++ * values are sized to carry DeleMAS canonical resource identifiers directly.
++ * At most 128 permissions per credential and canonical Gitea resource URIs of
++ * at most 1024 bytes: an exact-resource whitelist of 128 URIs with 127 ';'
++ * separators is 128 * 1024 + 127 = 131199 bytes (the same bound applies to a
++ * ','-separated request parameter). The values of one cap_info (or of one
++ * parameter set) live in a per-structure pool: the whitelist plus the other
++ * values of the same node (at most four locks of at most 255 bytes and the
++ * name map), rounded up to 132 KiB. Original values: 256 (value_len uint8_t,
++ * so 255 in practice), 256 per parameter value, 2048 per parameter set. */
++#define CAP_RESTRICT_VALUE_MAX_LEN 131199u
++#define CAP_INFO_VALUE_POOL_LEN (132u * 1024u)
+ 
+ /* Maximum number of restrictions per cap_info (restrict_count is uint8_t: 0..255 entries) */
+ #define CAP_MAX_RESTRICTS 255
+@@ -42,8 +52,10 @@
+ /* Request params constraints */
+ #define CAP_PARAMS_MAX_ENTRIES 64
+ #define CAP_PARAM_KEY_MAX_LEN 63
+-#define CAP_PARAM_VALUE_MAX_LEN 256
+-#define CAP_PARAMS_SERIALIZED_MAX_LEN 2048
++#define CAP_PARAM_VALUE_MAX_LEN 131199u
++#define CAP_PARAMS_VALUE_POOL_LEN (132u * 1024u)
++/* count(2) + per entry key_len(1) | key | value_len(4) + all values */
++#define CAP_PARAMS_SERIALIZED_MAX_LEN (2u + CAP_PARAMS_MAX_ENTRIES * (1u + CAP_PARAM_KEY_MAX_LEN + 4u) + CAP_PARAMS_VALUE_POOL_LEN)
+ 
+ /* Capability flags */
+ typedef enum {
+@@ -64,13 +76,15 @@ typedef enum {
+     CAP_LIMIT_MODE_BLACKLIST = 5, /* Restriction value is ';' separated deny-list tokens */
+ } cap_restrict_mode_t;
+ 
+-/* Capability limitation: wire layout is key(1) | mode(1) | value_len(1) | value[value_len] */
++/* Capability limitation: wire layout is key(1) | mode(1) | value_len(4, little endian) | value[value_len]
++ * (DeleMAS adaptation; original: value_len(1)). `value` points into the value_pool of the
++ * cap_info_t that owns the restriction (cap_info_value_alloc). */
+ #pragma pack(push, 1)
+ typedef struct {
+     uint8_t key;
+     uint8_t mode; /* cap_restrict_mode_t */
+-    uint8_t value_len;
+-    uint8_t value[CAP_RESTRICT_VALUE_MAX_LEN];
++    uint32_t value_len;
++    uint8_t *value;
+ } cap_restrict_t;
+ #pragma pack(pop)
+ 
+@@ -88,6 +102,10 @@ typedef struct {
+  /* Restricts (0–255 entries) */
+  uint8_t restrict_count;
+  cap_restrict_t restricts[CAP_MAX_RESTRICTS];
++
++ /* Storage of the restriction values of this node (DeleMAS adaptation; not part of the wire). */
++ uint32_t value_pool_used;
++ uint8_t value_pool[CAP_INFO_VALUE_POOL_LEN];
+ } cap_info_t;
+ 
+ /**
+@@ -158,14 +176,16 @@ typedef struct {
+ typedef struct {
+     uint8_t key_len;
+     char key[CAP_PARAM_KEY_MAX_LEN + 1];
+-    uint16_t value_len;
+-    uint8_t value[CAP_PARAM_VALUE_MAX_LEN];
++    uint32_t value_len;
++    const uint8_t *value; /* points into the value_pool of the owning cap_params_t (DeleMAS adaptation) */
+ } cap_param_entry_t;
+ 
+ /* Request params container */
+ typedef struct {
+     uint16_t count;
+     cap_param_entry_t entries[CAP_PARAMS_MAX_ENTRIES];
++    uint32_t value_pool_used;
++    uint8_t value_pool[CAP_PARAMS_VALUE_POOL_LEN];
+ } cap_params_t;
+ 
+ /* ==================== Interface Definitions ==================== */
+@@ -250,10 +270,21 @@ int cap_add_restrict(cap_t* cap, uint8_t key, cap_restrict_mode_t mode,
+  *
+  * @param cap     Capability
+  * @param key     Restriction key (0–255)
+- * @param out_len If non-NULL, set to value length (0–255)
++ * @param out_len If non-NULL, set to value length (0–CAP_RESTRICT_VALUE_MAX_LEN)
+  * @return        Pointer to value bytes inside cap_info, or NULL if not found
+  */
+-const uint8_t* cap_get_restrict(const cap_t* cap, uint8_t key, uint8_t* out_len);
++const uint8_t* cap_get_restrict(const cap_t* cap, uint8_t key, uint32_t* out_len);
++
++/**
++ * DeleMAS adaptation: reserves value_len bytes for a restriction value in the
++ * value pool of `info`. Returns NULL when the value or the pool limit is exceeded.
++ */
++uint8_t *cap_info_value_alloc(cap_info_t *info, size_t value_len);
++
++/**
++ * DeleMAS adaptation: wire size of cap_info_to_buffer() for `info`.
++ */
++size_t cap_info_wire_len(const cap_info_t *info);
+ 
+ /**
+  * Serialize capability to json(simplified version)

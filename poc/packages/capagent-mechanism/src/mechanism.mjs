@@ -3,7 +3,10 @@
  *
  * Component classification (see docs/CAPAGENT_VARIANT.md):
  *   ORIGINAL MECHANISM  generate / derive / request / verify of the authors'
- *                       library (services/capagent-node, unmodified C code).
+ *                       library (services/capagent-node), with only the
+ *                       declared dimensional adaptation delemas-resource-size-v1
+ *                       (value sizes; no change to derivation, verification or
+ *                       restriction semantics).
  *   INTEGRATION ADAPTER everything in this file: where the provider root C0
  *                       lives, which capability covers which DeleMAS
  *                       permission (encoding.mjs), the credential envelope that
@@ -38,7 +41,8 @@ import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {
   NAME_MAP, KEY, groupPermissions, rootRestrictions, childRestrictions, planChild, covers,
-  requestBinding, requestParamsBound, groupedRequestParams, parseRequestGranularity, MAX_GROUPED_PERMISSIONS
+  requestBinding, requestParamsBound, groupedRequestParams, parseRequestGranularity, MAX_GROUPED_PERMISSIONS,
+  LIMITS, ADAPTATION
 } from "./encoding.mjs";
 
 export const BACKEND = "capagent";
@@ -67,12 +71,20 @@ const spec = (restrictions, expiresAt, flags) => JSON.stringify({expires_at: exp
 const DID = /^did:[A-Za-z0-9._:%-]{1,250}$/u;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 
-/** Loads the fixed binding (production) or an injected one (tests). */
+/**
+ * Loads the fixed binding (production) or an injected one (tests). The
+ * binding must be built with the adaptation this adapter is dimensioned for
+ * (same limits): a binding over the unadapted library, or with other limits,
+ * is refused (fail closed) instead of rejecting long identifiers at run time.
+ */
 export function loadCapAgentBinding(path = NATIVE_ADDON) {
   const require = createRequire(import.meta.url);
   const b = require(path);
   for (const fn of ["keyGenerate", "generate", "derive", "request", "verify", "inspect"])
     if (typeof b[fn] !== "function") fail("binding incomplete");
+  if (typeof b.capagentPatch !== "string" || !b.capagentPatch.startsWith(ADAPTATION + " sha256:") || !b.limits ||
+      Object.entries(LIMITS).some(([k, v]) => b.limits[k] !== v))
+    fail("binding not built with the " + ADAPTATION + " adaptation");
   return b;
 }
 
@@ -132,7 +144,7 @@ export class CapAgentProvider {
  * unchanged). Only `capagent.capabilities[].cap` carries authority; the other
  * fields are descriptive metadata bound by the `lock` restrictions.
  */
-function envelope({id, issuer, holder, validFrom, expiresAt, status, permissions, depth, rootId, rootHolder, parentId, capabilities, commit}) {
+function envelope({id, issuer, holder, validFrom, expiresAt, status, permissions, depth, rootId, rootHolder, parentId, capabilities, commit, adaptation}) {
   return {
     "@context": ["https://www.w3.org/ns/credentials/v2"],
     type: ["VerifiableCredential", "DelegationCredential"],
@@ -141,7 +153,7 @@ function envelope({id, issuer, holder, validFrom, expiresAt, status, permissions
     ...(status ? {credentialStatus: status} : {}),
     credentialSubject: {sub: holder, per: permissions.map(p => ({resource: p.resource, operation: p.operation}))},
     capagent: {
-      mechanism: BACKEND, commit, depth, root_credential_id: rootId, root_holder: rootHolder,
+      mechanism: BACKEND, commit, adaptation, depth, root_credential_id: rootId, root_holder: rootHolder,
       ...(parentId ? {parent_credential_id: parentId} : {}),
       capabilities
     }
@@ -153,7 +165,7 @@ function validEnvelope(c) {
     c.capagent.mechanism === BACKEND && (c.capagent.depth === 0 || c.capagent.depth === 1) &&
     Array.isArray(c.capagent.capabilities) && c.capagent.capabilities.length > 0 &&
     c.capagent.capabilities.every(x => x && typeof x.cap === "string" && typeof x.op === "string" &&
-      (x.kind === "exact" ? Array.isArray(x.tokens) : typeof x.prefix === "string")) &&
+      (x.kind === "exact" ? Array.isArray(x.resources) : typeof x.prefix === "string")) &&
     c.credentialSubject && DID.test(c.credentialSubject.sub) && Array.isArray(c.credentialSubject.per);
 }
 
@@ -179,14 +191,14 @@ export function createCapAgentEngineerPort({binding, provider, identities}) {
       // C0 is parsed once for all the groups of the bundle (same cap_t for the library).
       const c0 = typeof binding.loadCapability === "function" ? binding.loadCapability(c0json) : c0json;
       const capabilities = groups.map(g => ({
-        op: g.op, kind: g.kind, ...(g.kind === "exact" ? {tokens: g.tokens} : {prefix: g.prefix}),
+        op: g.op, kind: g.kind, ...(g.kind === "exact" ? {resources: g.resources} : {prefix: g.prefix}),
         cap: binding.derive(key, c0, spec(rootRestrictions(g, {rootId: snap.credential_id, holder: orchestrator}),
           expiresAt, ["derivable", "verifyable"]))
       }));
       return envelope({
         id: snap.credential_id, issuer: engineer, holder: orchestrator, validFrom: issuedAt, expiresAt,
         status: snap.credential_status, permissions: snap.permissions, depth: 0, rootId: snap.credential_id,
-        rootHolder: orchestrator, capabilities, commit: binding.capagentCommit
+        rootHolder: orchestrator, capabilities, commit: binding.capagentCommit, adaptation: binding.capagentPatch
       });
     },
     async revokeRoot(credentialId) {
@@ -251,7 +263,7 @@ export class CapAgentWallet {
     const capabilities = plan.map(({parentIndex, group}) => {
       const parentCap = parent.capagent.capabilities[parentIndex];
       return {
-        op: group.op, kind: group.kind, ...(group.kind === "exact" ? {tokens: group.tokens} : {prefix: group.prefix}),
+        op: group.op, kind: group.kind, ...(group.kind === "exact" ? {resources: group.resources} : {prefix: group.prefix}),
         // Descriptive: whether the parent capability is exact or a prefix grant.
         // A grouped request is possible only when the whole chain is exact.
         parent_kind: parentCap.kind,
@@ -263,7 +275,7 @@ export class CapAgentWallet {
       id: body.credential_id, issuer: this.identity, holder, validFrom: issuedAt, expiresAt,
       status: body.credential_status, permissions: body.permissions, depth: 1,
       rootId: parent.capagent.root_credential_id, rootHolder: parent.capagent.root_holder,
-      parentId: parent.id, capabilities, commit: this.#binding.capagentCommit
+      parentId: parent.id, capabilities, commit: this.#binding.capagentCommit, adaptation: this.#binding.capagentPatch
     });
   }
 
@@ -298,7 +310,8 @@ export class CapAgentWallet {
       return {signed_vp: JSON.stringify(presentation)};
     }
     // grouped: permissions covered by the same exact capability of an
-    // exact-only chain share one request (at most 15); all others stay single.
+    // exact-only chain share one request (MAX_GROUPED_PERMISSIONS, i.e. all of
+    // them within the DeleMAS bound); all others stay single.
     const groupable = c => c.kind === "exact" && (depth === 0 || c.parent_kind === "exact");
     const groups = [], open = new Map();
     perms.forEach((p, i) => {

@@ -263,7 +263,7 @@ export async function startTrustedCore(config) {
  * throws: an unavailable binding only disables the CapAgent option.
  */
 async function startCapAgentMechanism({local, config}) {
-  const out = {ok: false, detail: "not started", credentials: undefined, revision: undefined};
+  const out = {ok: false, detail: "not started", credentials: undefined, revision: undefined, adaptation: undefined};
   try {
     const {CapAgentProvider, createCapAgentEngineerPort, loadCapAgentBinding, NATIVE_ADDON} =
       await import("../../packages/capagent-mechanism/src/mechanism.mjs");
@@ -293,9 +293,12 @@ async function startCapAgentMechanism({local, config}) {
     registerCapAgentVerifierFactory(() => new CapAgentVerifier(binding, provider, identities,
       {requestGranularity, ...(timing ? {timing} : {})}));
     out.revision = binding.capagentCommit;
+    // Declared local adaptation of the library (dimensional limits only).
+    out.adaptation = binding.capagentPatch;
     out.requestGranularity = requestGranularity;
     out.ok = true;
-    out.detail = `ready (CapAgent ${binding.capagentCommit.slice(0, 7)}, original library; ` +
+    out.detail = `ready (CapAgent ${binding.capagentCommit.slice(0, 7)}, original library with the ` +
+      `${binding.capagentPatch.split(" ")[0]} adaptation; ` +
       `one wallet for each of the ${WALLET_ROLES.length} roles; ${requestGranularity} requests)`;
   } catch (error) {
     out.ok = false; out.credentials = undefined;

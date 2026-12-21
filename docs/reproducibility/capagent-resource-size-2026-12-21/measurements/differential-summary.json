@@ -1,0 +1,24 @@
+{
+  "scenarios": 300,
+  "seed": 20261221,
+  "decisions": 7128,
+  "differences": 0,
+  "before": "experiment/capagent-comparison @ cdd8f5c with the binding over the unmodified library",
+  "after": "this commit, binding with delemas-resource-size-v1",
+  "outcomes_after": {
+    "ok": 300,
+    "refused": 2614,
+    "accepted": 1800,
+    "not_held": 2314,
+    "presented": 50,
+    "ACCEPTED": 50
+  },
+  "outcomes_before": {
+    "ok": 300,
+    "refused": 2614,
+    "accepted": 1800,
+    "not_held": 2314,
+    "presented": 50,
+    "ACCEPTED": 50
+  }
+}
