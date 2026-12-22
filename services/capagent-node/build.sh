@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Builds the CapAgent Node-API binding against the CapAgent library at a pinned
-# commit, with ONE declared local adaptation applied at build time:
-# patches/delemas-resource-size-v1.patch (dimensional limits of restriction and
-# parameter values; see README). The CapAgent sources are fetched at build time
-# and are never committed to this repository (licence not declared; see README).
+# commit, with TWO declared local patches applied in order at build time (see
+# README): patches/delemas-resource-size-v1.patch (dimensional limits of
+# restriction and parameter values) and patches/delemas-pool-init-v1.patch
+# (the value pools of the first patch are not cleared in full). The CapAgent
+# sources are fetched at build time and are never committed to this repository
+# (licence not declared; see README).
 #
 #   services/capagent-node/build.sh OUT_DIR
 #
@@ -33,15 +35,18 @@ git -C "$SRC" checkout -q "$COMMIT"
 [ "$(git -C "$SRC" rev-parse HEAD)" = "$COMMIT" ] || { echo "CapAgent commit mismatch" >&2; exit 2; }
 # Original sources: refuse to build from a modified tree.
 [ -z "$(git -C "$SRC" status --porcelain --untracked-files=no --ignore-submodules=all)" ] || { echo "CapAgent tree modified" >&2; exit 2; }
-# The declared adaptation is applied to an exported copy of the pinned commit
-# (the checkout stays pristine); it must apply exactly, without fuzz.
-PATCH="$HERE/patches/delemas-resource-size-v1.patch"
-PATCH_ID=delemas-resource-size-v1
-PATCH_SHA256=$(sha256sum "$PATCH" | cut -d' ' -f1)
+# The declared patches are applied to an exported copy of the pinned commit
+# (the checkout stays pristine); they must apply exactly, without fuzz.
+PATCH_IDS=(delemas-resource-size-v1 delemas-pool-init-v1)
+PATCH_RECORD=
 LIB="$OUT/lib"
 rm -rf "$LIB" && mkdir -p "$LIB"
 git -C "$SRC" archive "$COMMIT" core include | tar -x -C "$LIB"
-(cd "$LIB" && git init -q && git apply --whitespace=nowarn -p1 "$PATCH") || { echo "CapAgent adaptation does not apply to $COMMIT" >&2; exit 2; }
+git -C "$LIB" init -q
+for id in "${PATCH_IDS[@]}"; do
+  (cd "$LIB" && git apply --whitespace=nowarn -p1 "$HERE/patches/$id.patch") || { echo "CapAgent patch $id does not apply to $COMMIT" >&2; exit 2; }
+  PATCH_RECORD="${PATCH_RECORD:+$PATCH_RECORD; }$id sha256:$(sha256sum "$HERE/patches/$id.patch" | cut -d' ' -f1)"
+done
 if [ ! -f "$CJ/cJSON.c" ]; then
   git clone -q --depth 1 --branch "$CJSON_TAG" https://github.com/DaveGamble/cJSON "$CJ"
 fi
@@ -72,12 +77,12 @@ gcc $CFLAGS -w -c "$CJ/cJSON.c" -o "$OUT/obj/cJSON.o"
 OBJS+=("$OUT/obj/cJSON.o")
 gcc -O2 -fPIC -shared -Wall -Wno-format-truncation \
   -Werror=implicit-function-declaration -Werror=int-conversion \
-  -DCAPAGENT_COMMIT="\"$COMMIT\"" -DCAPAGENT_PATCH="\"$PATCH_ID sha256:$PATCH_SHA256\"" -DNODE_GYP_MODULE_NAME=capagent \
+  -DCAPAGENT_COMMIT="\"$COMMIT\"" -DCAPAGENT_PATCH="\"$PATCH_RECORD\"" -DNODE_GYP_MODULE_NAME=capagent \
   -I "$NODE_INCLUDE" -I "$LIB/include" -I "$LIB/core" -I "$OUT/include" \
   -Wl,--unresolved-symbols=ignore-in-object-files \
   "$HERE/src/capagent_napi.c" "${OBJS[@]}" \
   -o "$OUT/capagent.node"
-{ echo "capagent_commit=$COMMIT"; echo "capagent_patch=$PATCH_ID sha256:$PATCH_SHA256";
+{ echo "capagent_commit=$COMMIT"; echo "capagent_patch=$PATCH_RECORD";
   echo "cjson=$CJSON_TAG $(git -C "$CJ" rev-parse HEAD 2>/dev/null || echo n/a)";
   echo "cflags=$CFLAGS"; gcc --version | head -1;
   echo "openssl=node $(node -p 'process.versions.openssl' 2>/dev/null || echo n/a) (symbols resolved in the Node binary)"; } > "$OUT/BUILD_INFO"

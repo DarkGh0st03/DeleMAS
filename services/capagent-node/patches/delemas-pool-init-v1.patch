@@ -1,0 +1,94 @@
+diff --git a/core/capability.c b/core/capability.c
+index dfe16bd..9bfc41e 100644
+--- a/core/capability.c
++++ b/core/capability.c
+@@ -80,7 +80,7 @@ static cap_info_t* cap_info_create(const cap_info_t* info) {
+ 
+     // Zero entire struct first to ensure trailing unused bytes are zero
+     // This ensures consistent hash/signature regardless of original garbage data
+-    memset(new_info, 0, sizeof(cap_info_t));
++    memset(new_info, 0, offsetof(cap_info_t, value_pool)); /* DeleMAS: the value pool is written only where used */
+ 
+     size_t info_size = offsetof(cap_info_t, restricts) +
+                        (size_t)info->restrict_count * sizeof(cap_restrict_t);
+diff --git a/core/params.c b/core/params.c
+index e4e0319..7263c84 100644
+--- a/core/params.c
++++ b/core/params.c
+@@ -102,7 +102,7 @@ int cap_params_parse_text(const char *param_data, const char *name_key_map, cap_
+         return -1;
+     }
+     (void)name_key_map;
+-    memset(out, 0, sizeof(*out));
++    memset(out, 0, offsetof(cap_params_t, value_pool)); /* DeleMAS: the value pool is written only where used */
+     if (*param_data == '\0') {
+         return 0;
+     }
+diff --git a/core/serialize.c b/core/serialize.c
+index ecd64bf..c57eb7e 100644
+--- a/core/serialize.c
++++ b/core/serialize.c
+@@ -111,7 +111,7 @@ int cap_info_from_buffer(cap_info_t* cap_info, const uint8_t *buf, size_t buf_le
+         return -1;
+     }
+ 
+-    memset(cap_info, 0, sizeof(cap_info_t));
++    memset(cap_info, 0, offsetof(cap_info_t, value_pool));
+     if (buf_len < CAP_INFO_WIRE_FIXED_LEN) {
+         return -1;
+     }
+@@ -126,13 +126,13 @@ int cap_info_from_buffer(cap_info_t* cap_info, const uint8_t *buf, size_t buf_le
+     cap_info->restrict_count = buf[off++];
+ 
+     if (cap_info->restrict_count > CAP_MAX_RESTRICTS) {
+-        memset(cap_info, 0, sizeof(cap_info_t));
++        memset(cap_info, 0, offsetof(cap_info_t, value_pool));
+         return -1;
+     }
+ 
+     for (uint8_t i = 0; i < cap_info->restrict_count; i++) {
+         if (off + 6 > buf_len) {
+-            memset(cap_info, 0, sizeof(cap_info_t));
++            memset(cap_info, 0, offsetof(cap_info_t, value_pool));
+             return -1;
+         }
+         cap_info->restricts[i].key = buf[off++];
+@@ -140,17 +140,17 @@ int cap_info_from_buffer(cap_info_t* cap_info, const uint8_t *buf, size_t buf_le
+         cap_info->restricts[i].value_len = read_u32_le(buf + off);
+         off += 4;
+         if (cap_info->restricts[i].value_len > CAP_RESTRICT_VALUE_MAX_LEN) {
+-            memset(cap_info, 0, sizeof(cap_info_t));
++            memset(cap_info, 0, offsetof(cap_info_t, value_pool));
+             return -1;
+         }
+         if (cap_info->restricts[i].value_len > buf_len - off) {
+-            memset(cap_info, 0, sizeof(cap_info_t));
++            memset(cap_info, 0, offsetof(cap_info_t, value_pool));
+             return -1;
+         }
+         if (cap_info->restricts[i].value_len > 0) {
+             cap_info->restricts[i].value = cap_info_value_alloc(cap_info, cap_info->restricts[i].value_len);
+             if (!cap_info->restricts[i].value) {
+-                memset(cap_info, 0, sizeof(cap_info_t));
++                memset(cap_info, 0, offsetof(cap_info_t, value_pool));
+                 return -1;
+             }
+             memcpy(cap_info->restricts[i].value, buf + off, cap_info->restricts[i].value_len);
+@@ -346,7 +346,7 @@ int cap_from_json_buffer(cap_t* cap, const char* json) {
+         if (!info) {
+             goto cleanup;
+         }
+-        memset(info, 0, sizeof(cap_info_t));
++        memset(info, 0, offsetof(cap_info_t, value_pool));
+ 
+         uint8_t *wire = (uint8_t*)malloc(bin_len);
+         if (!wire) {
+@@ -625,7 +625,7 @@ int cap_request_from_json_buffer(cap_verify_t* req, const char* json) {
+         if (!info) {
+             goto cleanup;
+         }
+-        memset(info, 0, sizeof(cap_info_t));
++        memset(info, 0, offsetof(cap_info_t, value_pool));
+ 
+         uint8_t *wire = (uint8_t*)malloc(bin_len);
+         if (!wire) {

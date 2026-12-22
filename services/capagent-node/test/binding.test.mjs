@@ -171,7 +171,7 @@ const uri = (n, tag = "") => { // an ASCII value of exactly n bytes, distinct pe
 };
 
 test("adaptation: declared patch and limits are exported", {skip}, () => {
-  assert.match(cap.capagentPatch, /^delemas-resource-size-v1 sha256:[0-9a-f]{64}$/u);
+  assert.match(cap.capagentPatch, /^delemas-resource-size-v1 sha256:[0-9a-f]{64}; delemas-pool-init-v1 sha256:[0-9a-f]{64}$/u);
   for (const [k, v] of Object.entries(LIM)) assert.equal(cap.limits[k], v, k);
   assert.ok(cap.limits.paramsSerializedMax >= LIM.infoValuePool);
   assert.ok(Object.isFrozen(cap.limits));

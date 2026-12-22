@@ -90,8 +90,9 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     cp services/delemas-core-node/target/release/libdelemas_core_node.so /out/delemas-core.node
 
 # ------------------------------------------------------- capagent-build ----
-# Comparison platform only. Builds the Node-API binding over the ORIGINAL,
-# UNMODIFIED CapAgent library (Yan-ice/CapAgent, pinned revision), fetched at
+# Comparison platform only. Builds the Node-API binding over the original
+# CapAgent library (Yan-ice/CapAgent, pinned revision) with the two declared
+# patches of services/capagent-node/patches, fetched at
 # build time and never committed or redistributed by this repository. See
 # services/capagent-node/README.md and docs/CAPAGENT_INTEGRATION.md.
 FROM ${NODE_IMAGE} AS capagent-build

@@ -51,9 +51,8 @@ jobs:
 
   capagent:
     # Comparison platform: the original CapAgent library, fetched at the pinned
-    # revision, with the declared dimensional adaptation
-    # (services/capagent-node/patches/delemas-resource-size-v1.patch) applied
-    # and compiled here (never committed), then the binding tests and
+    # revision, with the two declared patches of services/capagent-node/patches
+    # (resource sizes and pool initialization) applied and compiled here (never committed), then the binding tests and
     # the CapAgent tests of the Gateway and Orchestrator runtime with it.
     name: CapAgent binding and mechanism tests
     runs-on: ubuntu-24.04
@@ -67,13 +66,13 @@ jobs:
           cache-dependency-path: poc/package-lock.json
       - name: Install pinned dependencies
         run: npm --prefix poc ci --ignore-scripts --no-audit --no-fund
-      - name: Build the binding over CapAgent b335d83 with delemas-resource-size-v1
+      - name: Build the binding over CapAgent b335d83 with the declared patches
         run: |
           services/capagent-node/build.sh "$RUNNER_TEMP/capagent-node"
           cat "$RUNNER_TEMP/capagent-node/BUILD_INFO"
           mkdir -p poc/packages/capagent-mechanism/native
           cp "$RUNNER_TEMP/capagent-node/capagent.node" poc/packages/capagent-mechanism/native/
-      - name: Binding against the adapted library
+      - name: Binding against the patched library
         run: CAPAGENT_NODE="$RUNNER_TEMP/capagent-node/capagent.node" node --test services/capagent-node/test/binding.test.mjs
       - name: Gateway and Orchestrator runtime with CapAgent
         working-directory: poc

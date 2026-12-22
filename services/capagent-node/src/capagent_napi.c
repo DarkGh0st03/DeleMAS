@@ -3,9 +3,10 @@
  *
  * Classification: INTEGRATION ADAPTER (binding only). It calls exclusively the
  * public API of Yan-ice/CapAgent (include/capability.h, include/crypto/keypair.h)
- * compiled from the pinned commit with the declared dimensional adaptation
- * patches/delemas-resource-size-v1.patch (see build.sh and README). It does
- * not reimplement or alter derivation, HKDF, signatures, restriction
+ * compiled from the pinned commit with the declared local patches
+ * patches/delemas-resource-size-v1.patch (dimensional adaptation) and
+ * patches/delemas-pool-init-v1.patch (its memory initialization); see build.sh
+ * and README. It does not reimplement or alter derivation, HKDF, signatures, restriction
  * semantics or verification.
  *
  * The only logic outside the library is the OPTIONAL `enforceLeafExpiry` check
@@ -30,7 +31,7 @@
  *   inspect(capOrReqJson, isRequest) -> {depth, expires_at[], sid, uid?, request_expires_at?}
  *   lastTimings() -> {operation, parse_ns, core_ns, serialize_ns}   measurement of the last call
  *   statusName(code) -> string
- *   capagentCommit, capagentPatch           pinned commit and declared adaptation (id sha256:...)
+ *   capagentCommit, capagentPatch           pinned commit and declared patches ("id sha256:...; ...")
  *   limits                                   dimensional limits of the compiled library
  *
  * `parent`, `cap` and `root` are either capability JSON (as produced by the
@@ -47,6 +48,7 @@
 #define _POSIX_C_SOURCE 200809L
 #define NAPI_VERSION 8
 #include <node_api.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -188,12 +190,14 @@ static int mode_of(const char *s) {
     return -1;
 }
 
-/* Builds a cap_info_t from the JSON spec (heap, zeroed). Returns NULL on invalid spec. */
+/* Builds a cap_info_t from the JSON spec (heap; everything but the unused part of the value pool is initialized). Returns NULL on invalid spec. */
 static cap_info_t *info_from_spec(const char *spec_json) {
     cJSON *spec = cJSON_Parse(spec_json);
     if (!spec || !cJSON_IsObject(spec)) { cJSON_Delete(spec); return NULL; }
-    cap_info_t *info = calloc(1, sizeof(cap_info_t));
+    /* The value pool is written only where used (cap_info_value_alloc). */
+    cap_info_t *info = malloc(sizeof(cap_info_t));
     if (!info) { cJSON_Delete(spec); return NULL; }
+    memset(info, 0, offsetof(cap_info_t, value_pool));
     cJSON *exp = cJSON_GetObjectItemCaseSensitive(spec, "expires_at");
     cJSON *flags = cJSON_GetObjectItemCaseSensitive(spec, "flags");
     cJSON *rs = cJSON_GetObjectItemCaseSensitive(spec, "restrictions");
@@ -338,7 +342,7 @@ static napi_value js_request(napi_env env, napi_callback_info cbinfo) {
     cap_t tmp, *cap = NULL;
     int owned = 0;
     cap_verify_t req; memset(&req, 0, sizeof req);
-    cap_params_t *params = calloc(1, sizeof(cap_params_t));
+    cap_params_t *params = malloc(sizeof(cap_params_t)); /* initialized by cap_params_parse_text() */
     int req_made = 0;
     if ((t != napi_null && !pk) || !params_txt || !params) { out = throw_err(env, "capagent: invalid request arguments"); goto done; }
     if (cap_arg(env, argv[1], &tmp, &cap, &owned) != 0) { out = throw_err(env, "capagent: invalid capability"); goto done; }
@@ -384,7 +388,7 @@ static napi_value js_verify(napi_env env, napi_callback_info cbinfo) {
     cap_t tmp, *root = NULL;
     int root_owned = 0;
     cap_verify_t req; memset(&req, 0, sizeof req);
-    cap_params_t *params = calloc(1, sizeof(cap_params_t));
+    cap_params_t *params = malloc(sizeof(cap_params_t)); /* initialized by cap_params_parse_text() */
     int req_loaded = 0;
     int status;
     if (!req_json || !params_txt || !params) { out = throw_err(env, "capagent: invalid verify arguments"); goto done; }
