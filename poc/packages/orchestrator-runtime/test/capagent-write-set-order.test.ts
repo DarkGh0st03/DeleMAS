@@ -1,8 +1,8 @@
 /**
  * CapAgent mechanism, write-set permission order: Prepare, the presentation and Execute
  * (and the strict reverification) must follow ONE canonical order. CapAgent
- * verification is positional (requests[i] against required[i]); the original
- * library is used unchanged. Real CapAgentVerifier + real write-set harness
+ * verification is positional: each request binds the resources of the required
+ * permissions it covers, in their order. Real CapAgentVerifier + real write-set harness
  * (Gateway admissions, owner staging, Execute, strict reverification, Gitea fake).
  */
 import {existsSync} from "node:fs";
@@ -92,7 +92,14 @@ test("CapAgent verification stays strict: order, missing, extra, duplicate and o
  await reject([x,y],[y,x],"evidence in a different order than the required permissions");
  await reject([x,y],[x,y,z],"missing permission (fewer requests than required)");
  await reject([x,y,z],[x,y],"extra permission (more requests than required)");
- await reject([x,x],[x,x],"duplicate permission");
+ // Duplicate: the wallet refuses to build the request, and the verifier refuses
+ // on its own a presentation that covers the same permission twice.
+ assert.throws(()=>cap.present([x,x],"aud","ch-dup"),/duplicate/u);
+ const twice=[1,2].map(()=>JSON.parse(cap.present([x],"aud","ch-dup")));
+ const dup={...twice[0],requests:twice.map((v,i)=>({covers:[i],request:v.requests[0].request}))};
+ assert.notEqual(dup.requests[0].request,dup.requests[1].request);
+ await assert.rejects(cap.verifier.verifyMultiple({presenter:"backend",audience:"aud",challenge:"ch-dup",
+  required_permissions:[x,x],signed_vp:JSON.stringify(dup)} as never),undefined,"duplicate permission");
  await reject([x,y],[{...x,operation:"create_file"},y],"evidence bound to another operation");
  await reject([x,y],[{...x,resource:x.resource.replace("/a.ts","/zz.ts")},y],"evidence bound to another path");
 });

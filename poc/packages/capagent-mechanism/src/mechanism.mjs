@@ -4,9 +4,10 @@
  * Component classification (see docs/CAPAGENT_VARIANT.md):
  *   ORIGINAL MECHANISM  generate / derive / request / verify of the authors'
  *                       library (services/capagent-node), with only the
- *                       declared dimensional adaptation delemas-resource-size-v1
- *                       (value sizes; no change to derivation, verification or
- *                       restriction semantics).
+ *                       declared patches delemas-resource-size-v1 (value sizes)
+ *                       and delemas-pool-init-v1 (memory initialization of the
+ *                       first); no change to derivation, verification or
+ *                       restriction semantics.
  *   INTEGRATION ADAPTER everything in this file: where the provider root C0
  *                       lives, which capability covers which DeleMAS
  *                       permission (encoding.mjs), the credential envelope that
@@ -42,7 +43,7 @@ import {fileURLToPath} from "node:url";
 import {
   NAME_MAP, KEY, groupPermissions, rootRestrictions, childRestrictions, planChild, covers,
   requestBinding, requestParamsBound, groupedRequestParams, parseRequestGranularity, MAX_GROUPED_PERMISSIONS,
-  LIMITS, ADAPTATION
+  LIMITS, PATCHES, CONFORMANCE_CHECKS
 } from "./encoding.mjs";
 
 export const BACKEND = "capagent";
@@ -71,20 +72,24 @@ const spec = (restrictions, expiresAt, flags) => JSON.stringify({expires_at: exp
 const DID = /^did:[A-Za-z0-9._:%-]{1,250}$/u;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 
+const PATCH_RECORD = new RegExp("^" + PATCHES.map(id => id + " sha256:[0-9a-f]{64}").join("; ") + "$", "u");
 /**
  * Loads the fixed binding (production) or an injected one (tests). The
- * binding must be built with the adaptation this adapter is dimensioned for
- * (same limits): a binding over the unadapted library, or with other limits,
- * is refused (fail closed) instead of rejecting long identifiers at run time.
+ * binding must be built with exactly the declared patches and the limits this
+ * adapter is dimensioned for, and must offer the conformance checks that the
+ * Gateway requests: any other binding is refused (fail closed) instead of
+ * failing, or omitting a check, at run time.
  */
 export function loadCapAgentBinding(path = NATIVE_ADDON) {
   const require = createRequire(import.meta.url);
   const b = require(path);
   for (const fn of ["keyGenerate", "generate", "derive", "request", "verify", "inspect"])
     if (typeof b[fn] !== "function") fail("binding incomplete");
-  if (typeof b.capagentPatch !== "string" || !b.capagentPatch.startsWith(ADAPTATION + " sha256:") || !b.limits ||
+  if (!PATCH_RECORD.test(b.capagentPatch ?? "") || !b.limits ||
       Object.entries(LIMITS).some(([k, v]) => b.limits[k] !== v))
-    fail("binding not built with the " + ADAPTATION + " adaptation");
+    fail("binding not built with the declared patches " + PATCHES.join(", "));
+  if (!Array.isArray(b.conformanceChecks) || b.conformanceChecks.join() !== CONFORMANCE_CHECKS.join())
+    fail("binding without the conformance checks " + CONFORMANCE_CHECKS.join(", "));
   return b;
 }
 
@@ -218,8 +223,8 @@ export function createCapAgentEngineerPort({binding, provider, identities}) {
 export class CapAgentWallet {
   #binding; #key; #role; #identities; #store = new Map(); #granularity; #handles = new Map();
   /**
-   * `requestGranularity` (trusted configuration, default "per-permission"):
-   * see encoding.mjs. It changes only how many requests a presentation
+   * `requestGranularity` (trusted configuration, default "grouped"): see
+   * encoding.mjs. It changes only how many requests a presentation
    * carries, never which capability covers a permission.
    */
   constructor({binding, role, identities, requestGranularity}) {
@@ -265,7 +270,6 @@ export class CapAgentWallet {
       return {
         op: group.op, kind: group.kind, ...(group.kind === "exact" ? {resources: group.resources} : {prefix: group.prefix}),
         // Descriptive: whether the parent capability is exact or a prefix grant.
-        // A grouped request is possible only when the whole chain is exact.
         parent_kind: parentCap.kind,
         cap: this.#binding.derive(this.#key, this.#capability(parentCap.cap),
           spec(childRestrictions(parentCap, group, {childId: body.credential_id, holder}), expiresAt, ["verifyable"]))
@@ -309,14 +313,12 @@ export class CapAgentWallet {
       };
       return {signed_vp: JSON.stringify(presentation)};
     }
-    // grouped: permissions covered by the same exact capability of an
-    // exact-only chain share one request (MAX_GROUPED_PERMISSIONS, i.e. all of
-    // them within the DeleMAS bound); all others stay single.
-    const groupable = c => c.kind === "exact" && (depth === 0 || c.parent_kind === "exact");
+    // grouped: permissions covered by the same capability (hence with the same
+    // operation) share one request, up to MAX_GROUPED_PERMISSIONS, i.e. all of
+    // them within the DeleMAS bound; different capabilities stay separate.
     const groups = [], open = new Map();
     perms.forEach((p, i) => {
       const c = coverOf[i];
-      if (!groupable(caps[c])) { groups.push({cap: c, covers: [i]}); return; }
       let g = open.get(c);
       if (!g || g.covers.length >= MAX_GROUPED_PERMISSIONS) { g = {cap: c, covers: []}; open.set(c, g); groups.push(g); }
       g.covers.push(i);

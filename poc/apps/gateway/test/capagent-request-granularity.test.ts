@@ -1,7 +1,8 @@
-// CapAgent request granularity (adapter sensitivity variant, 15/12/2026).
-// The "grouped" presentation must be accepted exactly when the reference
-// "per-permission" presentation of the same permissions is accepted, and must
-// never authorize anything the reference would refuse. Original library only;
+// CapAgent request granularity (15/12/2026; grouping under a prefix restriction
+// since 22/12/2026, see also capagent-common-directory.test.ts). The "grouped"
+// presentation must be accepted exactly when the "per-permission" presentation
+// of the same permissions is accepted, and must never authorize anything that
+// single requests would not.
 // skipped when the binding is not built (packages/capagent-mechanism/native).
 import {test} from "node:test";
 import assert from "node:assert/strict";
@@ -57,8 +58,9 @@ const verify = (v: CapAgentVerifier, presenter: string, perms: Perm[], vp: strin
   v.verifyMultiple({presenter: presenter as never, audience: "gateway", challenge, required_permissions: perms, signed_vp: vp});
 const rejected = async (p: Promise<unknown>) => assert.rejects(p, VerificationRejectedError);
 
-test("configuration: two granularities, default per-permission, anything else refused", () => {
-  assert.equal(parseRequestGranularity(undefined), "per-permission");
+test("configuration: two granularities, default grouped, anything else refused", () => {
+  assert.equal(parseRequestGranularity(undefined), "grouped");
+  assert.equal(parseRequestGranularity("per-permission"), "per-permission");
   assert.equal(parseRequestGranularity("grouped"), "grouped");
   assert.throws(() => parseRequestGranularity("batched"));
 });
@@ -101,25 +103,30 @@ test("equivalence on exact-only chains: same verified result, fewer requests", {
   assert.equal(v0.hierarchy_depth, 0);
 });
 
-test("prefix chains keep one request per permission (and still verify)", {skip}, async () => {
+test("prefix chains: one request per capability, same verified result as single requests", {skip}, async () => {
   const s = setup();
-  const inDocs = [{resource: file("docs/a.md"), operation: "read_file"}, {resource: file("docs/b.md"), operation: "read_file"},
-    {resource: file("docs/c.md"), operation: "read_file"}];
-  const {child} = await issue(s, [...inDocs, reads[0]!, reads[1]!]);
+  const inDocs = ["docs/a.md", "docs/guide/b.md", "docs/guide/c.md"].map(p => ({resource: file(p), operation: "read_file"}));
   const perms = [...inDocs, reads[0]!, reads[1]!];
+  const {child} = await issue(s, perms);
   const vp = present(s.grp.backend, child, child.id, perms, "x-1");
   const p = JSON.parse(vp);
-  // three singletons under the directory grant, one group for the exact reads
-  assert.deepEqual(p.requests.map((r: {covers: number[]}) => r.covers), [[0], [1], [2], [3, 4]]);
-  const r = await verify(s.verifier("grouped"), "backend", perms, vp, "x-1");
-  assert.equal(r.permissions.length, 5);
+  // The files under the directory grant share its capability; the exact reads share theirs.
+  assert.deepEqual(p.requests.map((r: {covers: number[]}) => r.covers), [[0, 1, 2], [3, 4]]);
+  // The presentation carries neither the files nor their common directory.
+  assert.deepEqual(Object.keys(p.requests[0]).sort(), ["covers", "request"]);
+  const grouped = await verify(s.verifier("grouped"), "backend", perms, vp, "x-1");
+  const single = await verify(s.verifier("per-permission"), "backend", perms,
+    present(s.per.backend, child, child.id, perms, "x-2"), "x-2");
+  assert.deepEqual(grouped, single);
+  assert.deepEqual(grouped.permissions.map(x => x.resource), perms.map(x => x.resource));
 });
 
 test("an out-of-scope token under a prefix grant is refused in both granularities", {skip}, async () => {
   // A dishonest Orchestrator derives, under the docs/ prefix capability, a Child
   // whose rid whitelist also names src/f0.ts (the library cannot relate tokens
   // to prefixes). Per-permission: the res parameter of src/f0.ts fails the
-  // prefix. Grouped: res is the sentinel, which fails every prefix.
+  // prefix. Grouped: res is the common directory of the two files, the branch
+  // root, which is outside docs/ and fails the same prefix.
   const s = setup();
   const {root} = await issue(s, [{resource: file("docs/a.md"), operation: "read_file"}]);
   const docsCap = root.capagent.capabilities.find((c: {kind: string}) => c.kind === "prefix").cap;

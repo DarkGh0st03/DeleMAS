@@ -1,0 +1,142 @@
+{
+ "schema": "capagent-common-directory-equivalence/v1",
+ "seed": 20261222,
+ "encoding": "common-directory-v1",
+ "binding": {
+  "commit": "b335d83cfb7e5ad069062d13386f9fa710cd31d6",
+  "patches": "delemas-resource-size-v1 sha256:1fd0839572db9b5ad42229bd6267e9e834fd0115523aacb55dc87769f924d9de; delemas-pool-init-v1 sha256:64638560cdeede7109a0cee464c79ad54731aaa3e0cf1b05459b28191482d384",
+  "conformance_checks": [
+   "root-node",
+   "leaf-validity"
+  ]
+ },
+ "groups": 24000,
+ "accepted": 8458,
+ "refused": 15542,
+ "individual_requests": 92957,
+ "undue_acceptances": 0,
+ "discrepancies_on_issued_chains": 0,
+ "fail_closed_differences_on_other_chains": 730,
+ "by_chain": {
+  "exact (Root)": {
+   "groups": 3000,
+   "accepted": 1195,
+   "refused": 1805,
+   "individual_requests": 12764,
+   "grouped_accepts_individual_refuses": 0,
+   "grouped_refuses_individual_accepts": 0,
+   "oracle_mismatch": 0,
+   "sets": {
+    "other-operation": 634,
+    "authorized": 1194,
+    "arbitrary": 593,
+    "one-outside": 579
+   }
+  },
+  "exact > exact": {
+   "groups": 3000,
+   "accepted": 1229,
+   "refused": 1771,
+   "individual_requests": 11041,
+   "grouped_accepts_individual_refuses": 0,
+   "grouped_refuses_individual_accepts": 0,
+   "oracle_mismatch": 0,
+   "sets": {
+    "authorized": 1229,
+    "one-outside": 624,
+    "arbitrary": 549,
+    "other-operation": 598
+   }
+  },
+  "prefix (Root)": {
+   "groups": 3000,
+   "accepted": 1212,
+   "refused": 1788,
+   "individual_requests": 14034,
+   "grouped_accepts_individual_refuses": 0,
+   "grouped_refuses_individual_accepts": 0,
+   "oracle_mismatch": 0,
+   "sets": {
+    "authorized": 1185,
+    "arbitrary": 612,
+    "one-outside": 582,
+    "other-operation": 621
+   }
+  },
+  "prefix > exact": {
+   "groups": 3000,
+   "accepted": 1162,
+   "refused": 1838,
+   "individual_requests": 10932,
+   "grouped_accepts_individual_refuses": 0,
+   "grouped_refuses_individual_accepts": 0,
+   "oracle_mismatch": 0,
+   "sets": {
+    "other-operation": 604,
+    "authorized": 1162,
+    "arbitrary": 647,
+    "one-outside": 587
+   }
+  },
+  "prefix > prefix": {
+   "groups": 3000,
+   "accepted": 1229,
+   "refused": 1771,
+   "individual_requests": 13638,
+   "grouped_accepts_individual_refuses": 0,
+   "grouped_refuses_individual_accepts": 0,
+   "oracle_mismatch": 0,
+   "sets": {
+    "authorized": 1228,
+    "arbitrary": 592,
+    "other-operation": 591,
+    "one-outside": 589
+   }
+  },
+  "prefix > prefix + exact": {
+   "groups": 3000,
+   "accepted": 1212,
+   "refused": 1788,
+   "individual_requests": 11041,
+   "grouped_accepts_individual_refuses": 0,
+   "grouped_refuses_individual_accepts": 0,
+   "oracle_mismatch": 0,
+   "sets": {
+    "other-operation": 540,
+    "arbitrary": 632,
+    "authorized": 1212,
+    "one-outside": 616
+   }
+  },
+  "dishonest delegator: whitelist beyond the prefix": {
+   "groups": 3000,
+   "accepted": 704,
+   "refused": 2296,
+   "individual_requests": 6775,
+   "grouped_accepts_individual_refuses": 0,
+   "grouped_refuses_individual_accepts": 0,
+   "oracle_mismatch": 0,
+   "sets": {
+    "authorized": 1176,
+    "other-operation": 612,
+    "arbitrary": 639,
+    "one-outside": 573
+   }
+  },
+  "prefix ending inside a segment (not issued by the adapter)": {
+   "groups": 3000,
+   "accepted": 515,
+   "refused": 2485,
+   "individual_requests": 12732,
+   "grouped_accepts_individual_refuses": 0,
+   "grouped_refuses_individual_accepts": 730,
+   "oracle_mismatch": 0,
+   "sets": {
+    "authorized": 1172,
+    "arbitrary": 599,
+    "one-outside": 583,
+    "other-operation": 646
+   }
+  }
+ }
+}

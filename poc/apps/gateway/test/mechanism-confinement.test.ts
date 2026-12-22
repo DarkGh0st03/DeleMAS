@@ -10,7 +10,7 @@ import {roleWalletSocket} from "../../../packages/agent-runtime/src/native-crypt
 const ids = {engineer: "did:example:e", orchestrator: "did:example:o", backend: "did:example:b"};
 let bindingCalls = 0;
 const binding = {
-  verify: () => { bindingCalls++; return {status: 0, library_status: 0, leaf_expired: false, depth: 3}; },
+  verify: () => { bindingCalls++; return {status: 0, library_status: 0, leaf_expired: false, root_mismatch: false, depth: 3}; },
   inspect: () => ({uid: "u", request_expires_at: Math.floor(Date.now() / 1000) + 8, expires_at: [0], depth: 3})
 };
 const roots = {rootFor: () => "root"};

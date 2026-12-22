@@ -1122,7 +1122,7 @@ export class EngineerSessions {
         // Declared adaptation of the library (absent in sessions before 21/12/2026: unadapted b335d83).
         ...(this.#core.capagent.adaptation ? {delegation_mechanism_adaptation: this.#core.capagent.adaptation} : {}),
         // Adapter request granularity in force for this session (trusted configuration).
-        delegation_mechanism_variant: "capagent-" + (this.#core.capagent.requestGranularity ?? "per-permission")}
+        delegation_mechanism_variant: "capagent-" + (this.#core.capagent.requestGranularity ?? "grouped")}
         : {delegation_mechanism_variant: "delemas"}),
       request_id: request.id, requirement: request.requirement,
       repository: request.repository, base_sha: request.base_sha,

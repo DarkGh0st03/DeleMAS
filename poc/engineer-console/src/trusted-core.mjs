@@ -169,7 +169,7 @@ export function walletEnvironment({local, trust, anvilUrl, chainId = 31337, role
  * names) and its socket. No EVM key, no DID material, no governance key, no
  * other role's token: CapAgent does not need them.
  */
-export function capagentWalletEnvironment({local, role, requestGranularity = "per-permission"}) {
+export function capagentWalletEnvironment({local, role, requestGranularity = "grouped"}) {
   if (!WALLET_ROLES.includes(role)) throw Error("Invalid wallet role: " + role);
   const env = {
     ADAPTER_SIGNING_ROLE: role.toLowerCase(),
@@ -298,7 +298,7 @@ async function startCapAgentMechanism({local, config}) {
     out.requestGranularity = requestGranularity;
     out.ok = true;
     out.detail = `ready (CapAgent ${binding.capagentCommit.slice(0, 7)}, original library with the ` +
-      `${binding.capagentPatch.split(" ")[0]} adaptation; ` +
+      `patches ${binding.capagentPatch.replace(/ sha256:[0-9a-f]+/gu, "")}; ` +
       `one wallet for each of the ${WALLET_ROLES.length} roles; ${requestGranularity} requests)`;
   } catch (error) {
     out.ok = false; out.credentials = undefined;

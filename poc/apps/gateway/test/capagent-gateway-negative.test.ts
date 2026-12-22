@@ -85,7 +85,7 @@ test("negatives never reach the executor", {skip}, async () => {
   // 4. tampered request (one hex digit of the request flipped)
   const p5 = w.prepare("backend", "src/a.ts");
   const t = JSON.parse(w.present(w.backend, w.cBackend, p5.required_permission, p5));
-  t.requests[0] = t.requests[0].replace(/"([0-9a-f]{16})/u, (_: string, h: string) =>
+  t.requests[0].request = t.requests[0].request.replace(/"([0-9a-f]{16})/u, (_: string, h: string) =>
     '"' + (h[0] === "a" ? "b" : "a") + h.slice(1));
   await denied(p5.request_id, JSON.stringify(t));
   // 5. malformed presentation

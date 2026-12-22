@@ -204,8 +204,10 @@ services:
       # docs/RANDOMIZED_BATCH_VERIFICATION.md) or "individual" (one pairing
       # check per witness).
       DELEMAS_MEMBERSHIP_VERIFICATION: ${DELEMAS_MEMBERSHIP_VERIFICATION:-randomized-batch}
-      # CapAgent adapter sensitivity variant (comparison platform): per-permission | grouped
-      DELEMAS_CAPAGENT_REQUESTS: ${DELEMAS_CAPAGENT_REQUESTS:-per-permission}
+      # CapAgent sessions (comparison platform): "grouped" (reference, default:
+      # one request per capability used, see docs/CAPAGENT_REQUEST_GRANULARITY.md)
+      # or "per-permission" (differential tests and earlier measurements only).
+      DELEMAS_CAPAGENT_REQUESTS: ${DELEMAS_CAPAGENT_REQUESTS:-grouped}
       # EVM receipt polling interval (ms, 50-7000) of the trusted native
       # clients. 250 ms is the default of THIS local Anvil stack (the client
       # library's own interval for a local node); 7000 reproduces the library

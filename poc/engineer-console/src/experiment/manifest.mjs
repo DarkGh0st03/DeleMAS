@@ -17,6 +17,7 @@ import {readFileSync, readdirSync, statSync, existsSync} from "node:fs";
 import {cpus, totalmem, platform, release, arch} from "node:os";
 import {dirname, join, relative} from "node:path";
 import {fileURLToPath} from "node:url";
+import {GROUPED_ENCODING} from "../../../packages/capagent-mechanism/src/encoding.mjs";
 
 export const MANIFEST_SCHEMA = "delemas-experiment-manifest/v1";
 export const RUN_CLASSES = Object.freeze(["unspecified", "warm-up", "pilot", "validation", "final"]);
@@ -147,7 +148,7 @@ export function effectiveSwitches(e = process.env) {
       a2a_poll_max_ms: env("DELEMAS_A2A_POLL_MAX_MS", e),
       // CapAgent adapter request granularity (installation-wide trusted setting;
       // the session's own value is mechanism.variant).
-      capagent_requests: env("DELEMAS_CAPAGENT_REQUESTS", e) ?? "per-permission"
+      capagent_requests: env("DELEMAS_CAPAGENT_REQUESTS", e) ?? "grouped"
     },
     instrumentation: {
       experiment_timing: e.DELEMAS_EXPERIMENT_TIMING === "1",
@@ -181,10 +182,14 @@ export function buildManifest({session, request, labels, limits, envVars = proce
       // their CapAgent sessions used one request per permission.
       variant: session.delegation_mechanism_variant ?? null,
       capagent_upstream_revision: session.delegation_mechanism_revision ?? null,
-      // Declared local adaptation of the CapAgent library ("delemas-resource-size-v1 sha256:...");
+      // Declared local patches of the CapAgent library ("delemas-resource-size-v1 sha256:...;
+      // delemas-pool-init-v1 sha256:..."; the second one since 22/12/2026);
       // null for sessions recorded before 21/12/2026 (unadapted library, 96-bit tokens, at most
       // 15 exact resources per capability) and for DeleMAS sessions.
-      capagent_adaptation: session.delegation_mechanism_adaptation ?? null},
+      capagent_adaptation: session.delegation_mechanism_adaptation ?? null,
+      // Encoding of grouped CapAgent requests. Absent in manifests recorded before
+      // 22/12/2026: grouping of exact-only chains, one request per file under a directory.
+      capagent_grouped_encoding: session.delegation_mechanism_variant === "capagent-grouped" ? GROUPED_ENCODING : null},
     model: mc ? {
       provider: mc.provider, model: mc.model, model_status: mc.model_status,
       reasoning: mc.reasoning, roles: mc.roles, catalog_sha256: mc.catalog_sha256,

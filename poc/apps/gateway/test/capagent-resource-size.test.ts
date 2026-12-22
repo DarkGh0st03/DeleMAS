@@ -215,9 +215,18 @@ test("C: a binding without the adaptation is refused at load", () => {
   const fake = join(d, "binding.cjs");
   writeFileSync(fake, "for (const f of ['keyGenerate','generate','derive','request','verify','inspect']) exports[f] = () => {};" +
     "exports.capagentCommit = 'b335d83cfb7e5ad069062d13386f9fa710cd31d6';");
-  assert.throws(() => loadCapAgentBinding(fake), /not built with the delemas-resource-size-v1 adaptation/u);
+  assert.throws(() => loadCapAgentBinding(fake), /not built with the declared patches/u);
   writeFileSync(join(d, "other.cjs"), "for (const f of ['keyGenerate','generate','derive','request','verify','inspect']) exports[f] = () => {};" +
     "exports.capagentPatch = 'delemas-resource-size-v1 sha256:' + '0'.repeat(64);" +
     "exports.limits = {restrictValueMax: 255, infoValuePool: 135168, paramValueMax: 131199};");
   assert.throws(() => loadCapAgentBinding(join(d, "other.cjs")), /not built with/u);
+  // Declared patches and limits, but without the conformance checks of Alg. 3.
+  const zeros = "' + '0'.repeat(64)";
+  const stub = "for (const f of ['keyGenerate','generate','derive','request','verify','inspect']) exports[f] = () => {};" +
+    `exports.capagentPatch = 'delemas-resource-size-v1 sha256:${zeros} + '; delemas-pool-init-v1 sha256:${zeros};` +
+    "exports.limits = {restrictValueMax: 131199, infoValuePool: 135168, paramValueMax: 131199};";
+  writeFileSync(join(d, "checks.cjs"), stub);
+  assert.throws(() => loadCapAgentBinding(join(d, "checks.cjs")), /without the conformance checks/u);
+  writeFileSync(join(d, "full.cjs"), stub + "exports.conformanceChecks = ['root-node', 'leaf-validity'];");
+  assert.doesNotThrow(() => loadCapAgentBinding(join(d, "full.cjs")));
 });

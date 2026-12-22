@@ -88,7 +88,7 @@ test("documented defaults of the operational switches are preserved", () => {
     DELEMAS_AUTH_TIMING: "${DELEMAS_AUTH_TIMING:-0}",
     DELEMAS_EXPERIMENT_TIMING: "${DELEMAS_EXPERIMENT_TIMING:-0}",
     DELEMAS_SECRET_PROBE: "${DELEMAS_SECRET_PROBE:-0}",
-    DELEMAS_CAPAGENT_REQUESTS: "${DELEMAS_CAPAGENT_REQUESTS:-per-permission}"
+    DELEMAS_CAPAGENT_REQUESTS: "${DELEMAS_CAPAGENT_REQUESTS:-grouped}"
   });
   assert.equal(appEnvironment("deploy/compose.scripted.yaml").get("DELEMAS_FREE_MODES"), "1");
 });

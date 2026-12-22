@@ -3,22 +3,25 @@
  *
  * Classification:
  *  - ORIGINAL MECHANISM: cap_verify (Alg. 3) of the authors' library, called
- *    once per required permission through services/capagent-node.
+ *    once per request through services/capagent-node.
  *  - INTEGRATION ADAPTER: selecting the provider root C0 for the presented
  *    Root id, building the COMPLETE parameter map (encoding.mjs), mapping the
  *    result onto VerifiedDelegation, and rejecting a repeated request uid
  *    (the authors' MCP adapter does the same; their REST adapter does not).
- *  - PROTOCOL-CONFORMANCE CORRECTION (declared): the leaf capability must be
- *    valid (paper Alg. 3 line 5). The public artifact does not check it
- *    the integration always does, and reports it separately.
+ *  - PROTOCOL-CONFORMANCE CORRECTIONS (declared): the root node of the request
+ *    must be the reference root's node (paper Alg. 3, line 2) and the leaf
+ *    capability must be valid (line 5). The public artifact does not make these
+ *    two checks; the integration always does, and reports them separately.
  *
  * Request granularity (ADAPTER, trusted configuration, see
- * docs/CAPAGENT_REQUEST_GRANULARITY.md): "per-permission" (reference) accepts
- * only version-1 presentations, one request per required permission;
- * "grouped" accepts only version-2 presentations, where one request may cover
- * 2-128 exact permissions of the same operation through a `rid` list of their
- * canonical URIs (adaptation delemas-resource-size-v1). The
- * verifier never accepts the other format (no silent fallback).
+ * docs/CAPAGENT_REQUEST_GRANULARITY.md): "grouped" (reference, default) accepts
+ * only version-2 presentations, where one request may cover 2-128 permissions
+ * of the same operation through a `rid` list of their canonical URIs
+ * (adaptation delemas-resource-size-v1) and their common directory in `res`;
+ * "per-permission" accepts only version-1 presentations, one request per
+ * required permission. The verifier never accepts the other format (no silent
+ * fallback). It rebuilds every parameter, the common directory included, from
+ * the required permissions of the prepared operation.
  *
  * Deliberately NOT done (not part of CapAgent): DID resolution, holder
  * signature checks, status lists, selective disclosure. The presenter is
@@ -36,8 +39,8 @@ import {
 } from "../../../packages/capagent-mechanism/src/encoding.mjs";
 
 export interface CapAgentBinding {
-  verify(root:unknown,request:string,params:string,enforceLeafExpiry:boolean):
-    {status:number;library_status:number;leaf_expired:boolean;depth:number;
+  verify(root:unknown,request:string,params:string,enforceConformance:boolean):
+    {status:number;library_status:number;leaf_expired:boolean;root_mismatch:boolean;depth:number;
      uid?:string;request_expires_at?:number;leaf_expires_at?:number;
      deserialize_ns?:number;cap_verify_ns?:number};
   inspect(json:string,isRequest:boolean):{uid?:string;request_expires_at?:number;expires_at:number[];depth:number};
@@ -54,7 +57,7 @@ export interface CapAgentVerifierTiming {
    *                 calls, request inspection (adapter + mechanism)
    *  binding_us     the Node-API verify calls as seen from JS: marshalling, C
    *                 deserialization of root/request/parameters, cap_verify,
-   *                 leaf-expiry correction, result object
+   *                 conformance checks (root node, leaf validity), result object
    *  deserialize_us C deserialization inside the binding (cap_from_json_buffer,
    *                 cap_request_from_json_buffer, cap_params_parse_text)
    *  cap_verify_us  the ORIGINAL cap_verify() alone, timed in C
@@ -250,20 +253,23 @@ export class CapAgentVerifier implements VerifierPort {
       const bound=requestBinding(audience,challenge);
       for(let i=0;i<p.requests.length;i++){
         const covered=p.covers[i]!.map(j=>required[j]!);
-        // A grouped request: one operation, exact resource URIs, res sentinel (fails
-        // closed under any prefix restriction). Single requests keep their
-        // per-permission parameters unchanged.
+        // The parameters are rebuilt here from the permissions of the prepared
+        // operation, never read from the presentation. A grouped request has one
+        // operation, the exact resource URIs in order (rid) and their common
+        // directory (res), which this verifier computes itself.
         const params=covered.length===1?requestParamsBound(covered[0]!,ids,bound):groupedRequestParams(covered,ids,bound);
         const tl=process.hrtime.bigint();
         const v=this.#binding.verify(root,p.requests[i]!,params,true);
         binding_us+=us(tl);
         deserialize_us+=(v.deserialize_ns??0)/1000;
         cap_verify_us+=(v.cap_verify_ns??0)/1000;
-        if(v.status!==0||v.depth!==2+p.depth){
+        // root_mismatch: Alg. 3, line 2 (binding conformance check); an answer
+        // without it is a rejection.
+        if(v.status!==0||v.root_mismatch!==false||v.depth!==2+p.depth){
           // Diagnostic only (status codes, no capability material).
           if(process.env.DELEMAS_CAPAGENT_DEBUG==="1")
             console.error(JSON.stringify({capagent_reject:{index:i,status:v.status,
-              library_status:v.library_status,leaf_expired:v.leaf_expired,depth:v.depth,
+              library_status:v.library_status,leaf_expired:v.leaf_expired,root_mismatch:v.root_mismatch,depth:v.depth,
               claimed_depth:p.depth,role,operation:covered[0]!.operation,covered:covered.length}}));
           throw new VerificationRejectedError("CapAgent rejected the request");
         }

@@ -12,14 +12,14 @@ import {GatewayRuntime} from "../src/runtime.ts";
 
 const ids = {engineer: "did:example:e", orchestrator: "did:example:o"};
 const newCapAgent = () => new CapAgentVerifier(
-  {verify: () => ({status: 0, library_status: 0, leaf_expired: false, depth: 2}),
+  {verify: () => ({status: 0, library_status: 0, leaf_expired: false, root_mismatch: false, depth: 2}),
    inspect: () => ({expires_at: [0], depth: 2})},
   {rootFor: () => undefined}, ids);
 const capagent = newCapAgent();
 const nativeLike = Object.create(DirectCoreRustVerifier.prototype);
 const duck = {verify: async () => ({}), verifyMultiple: async () => ({}), allowsGiteaScopeCoverage: true};
 const subclass = new (class extends CapAgentVerifier {})(
-  {verify: () => ({status: 0, library_status: 0, leaf_expired: false, depth: 2}),
+  {verify: () => ({status: 0, library_status: 0, leaf_expired: false, root_mismatch: false, depth: 2}),
    inspect: () => ({expires_at: [0], depth: 2})}, {rootFor: () => undefined}, ids);
 
 test("only the two concrete verifiers are trusted; each maps to exactly one mechanism", () => {

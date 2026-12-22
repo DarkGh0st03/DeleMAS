@@ -26,7 +26,7 @@ import {
 } from "../../poc/packages/capagent-mechanism/src/mechanism.mjs";
 import {
   NAME_MAP, KEY, groupPermissions, planChild, covers, requestBinding, requestParamsBound,
-  groupedRequestParams, requestParams, MAX_GROUPED_PERMISSIONS, exactResourceValue, scopeForm, GROUPED_RES
+  groupedRequestParams, requestParams, MAX_GROUPED_PERMISSIONS, exactResourceValue, scopeForm, commonScope
 } from "../../poc/packages/capagent-mechanism/src/encoding.mjs";
 import {CapAgentVerifier} from "../../poc/apps/gateway/src/capagent-verifier.ts";
 
@@ -227,7 +227,7 @@ const chainRestrictions = (group, parentGroup) => {
 /** Request parameters of the native chain: the adapter's op/rid/res and request binding, no id locks. */
 const nativeParams = (perms, bound) => perms.length === 1
   ? `op=${perms[0].operation};rid=${exactResourceValue(perms[0].resource)};res=${scopeForm(perms[0].resource)};aud=${bound.aud};chal=${bound.chal}`
-  : `op=${perms[0].operation};rid=${perms.map(p => exactResourceValue(p.resource)).join(",")};res=${GROUPED_RES};aud=${bound.aud};chal=${bound.chal}`;
+  : `op=${perms[0].operation};rid=${perms.map(p => exactResourceValue(p.resource)).join(",")};res=${commonScope(perms.map(p => p.resource))};aud=${bound.aud};chal=${bound.chal}`;
 
 function nativeChainPoint(binding, point, granularity, out) {
   const conf = "capagent-" + granularity;
@@ -241,7 +241,7 @@ function nativeChainPoint(binding, point, granularity, out) {
     const c0 = binding.generate(keys[0], spec([{key: KEY.names, mode: "lock", value: NAME_MAP}], ["derivable", "verifyable"]), "bench");
     const gen = nowUs() - t;
     const h0 = binding.loadCapability(c0);
-    let bundle = null, kinds = [];
+    let bundle = null;
     const levelUs = [], levelBytes = [], levelCaps = [];
     let failed = null;
     for (let j = 0; j <= d && !failed; j++) {
@@ -252,16 +252,14 @@ function nativeChainPoint(binding, point, granularity, out) {
         if (j === 0) {
           const groups = groupPermissions(levels[0]);
           bundle = groups.map(g => ({...g, cap: binding.derive(keys[1], h0, spec(chainRestrictions(g, null), flags))}));
-          kinds = groups.map(g => g.kind === "exact");
         } else {
           const plan = planChild(bundle, levels[j]);
           const next = plan.map(({parentIndex, group}) => {
             const parent = binding.loadCapability(bundle[parentIndex].cap);
             parents.push(parent);
-            return {...group, exactChain: kinds[parentIndex] && group.kind === "exact",
+            return {...group,
               cap: binding.derive(keys[j + 1], parent, spec(chainRestrictions(group, bundle[parentIndex]), flags))};
           });
-          kinds = next.map(x => x.exactChain);
           bundle = next;
         }
         levelUs.push(nowUs() - t);
@@ -284,7 +282,6 @@ function nativeChainPoint(binding, point, granularity, out) {
       const open = new Map();
       requested.forEach((p, i) => {
         const c = coverOf[i];
-        if (!kinds[c]) { groups.push([i]); return; }
         let g = open.get(c);
         if (!g || g.length >= MAX_GROUPED_PERMISSIONS) { g = []; open.set(c, g); groups.push(g); }
         g.push(i);

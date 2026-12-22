@@ -58,6 +58,10 @@ export const LIMITS = Object.freeze({
   paramValueMax: MAX_PERMISSIONS * MAX_RESOURCE_BYTES + (MAX_PERMISSIONS - 1)
 });
 export const ADAPTATION = "delemas-resource-size-v1";
+/** Declared local patches of the library, in application order (services/capagent-node/patches). */
+export const PATCHES = Object.freeze([ADAPTATION, "delemas-pool-init-v1"]);
+/** Alg. 3 checks that the binding adds to cap_verify() when asked (see capagent_napi.c). */
+export const CONFORMANCE_CHECKS = Object.freeze(["root-node", "leaf-validity"]);
 const MAX_VALUE = 255;
 const SCOPED_OPS = new Set(["read_file", "update_file", "create_file", "list_directory"]);
 const VALUE = /^[A-Za-z0-9._~:/@%+-]+$/u; // no ';' or '=' (parameter/list separators)
@@ -80,23 +84,75 @@ export function exactResourceValue(resource) {
 }
 
 /**
+ * Hierarchical reading of a canonical Gitea file or directory URI: `base`
+ * identifies host, owner, repository and branch; `directory` holds the path
+ * segments of the directory itself or of the directory that contains the file;
+ * `form` is the scope form. null for every other resource (no hierarchy).
+ */
+function scopeOf(resource) {
+  if (typeof resource !== "string" || !resource.startsWith("gitea://")) fail("invalid resource");
+  const p = resource.slice(8).split("/");
+  if (p.length < 6 || p[3] !== "branches" || (p[5] !== "directories" && p[5] !== "files")) return null;
+  const path = p.slice(6), file = p[5] === "files";
+  if (file && path.length === 0) return null;
+  // Only canonical path segments: as in Core Rust, a percent-encoded separator,
+  // a query or a fragment never gets a hierarchical form.
+  if (path.some(s => !s || s === "." || s === ".." || /[%?#\\]/u.test(s) || !VALUE.test(s))) return null;
+  const base = "gitea://" + p.slice(0, 5).join("/") + "/~/";
+  const form = base + path.join("/") + (!file && path.length ? "/" : "");
+  if (form.length > MAX_RESOURCE_BYTES || !VALUE.test(form)) return null;
+  return {base, directory: file ? path.slice(0, -1) : path, form};
+}
+
+/**
+ * `res` value of a resource without a hierarchical form. No prefix restriction
+ * matches it (they are all "gitea://.../~/..." values), so it fails closed. It
+ * is not empty: the artifact's parser drops empty values, and an absent
+ * parameter is not checked.
+ */
+export const NO_SCOPE = "-";
+
+/**
  * Scope form used by directory (prefix) grants: the branch prefix followed by
  * the path, with a trailing "/" for directories. For a canonical Gitea
  * file/directory URI it mirrors the containment of Core Rust
  * ResourceUri::contains_resource for the SAME operation: a directory grant
- * covers that directory and everything below it. Other resources have no
- * scope form ("-"), which no prefix grant can match (fail closed).
+ * covers that directory and everything below it. (Only difference, stricter: a
+ * FILE whose path equals the granted directory, which no Git tree can contain
+ * next to that directory, is not covered.) Other resources have no scope form
+ * (NO_SCOPE), which no prefix grant can match (fail closed).
  */
 export function scopeForm(resource) {
-  if (typeof resource !== "string" || !resource.startsWith("gitea://")) fail("invalid resource");
-  const p = resource.slice(8).split("/");
-  if (p.length < 6 || p[3] !== "branches" || (p[5] !== "directories" && p[5] !== "files")) return "-";
-  const path = p.slice(6);
-  if (p[5] === "files" && path.length === 0) return "-";
-  if (path.some(s => !s || s === "." || s === ".." || !VALUE.test(s))) return "-";
-  const base = "gitea://" + p.slice(0, 5).join("/") + "/~/";
-  const form = base + path.join("/") + (p[5] === "directories" && path.length ? "/" : "");
-  return form.length <= MAX_RESOURCE_BYTES && VALUE.test(form) ? form : "-";
+  return scopeOf(resource)?.form ?? NO_SCOPE;
+}
+
+/**
+ * Common directory of a grouped request: the scope form of the deepest
+ * directory that contains every given resource, computed on whole path
+ * segments. NO_SCOPE when a resource has no hierarchical form or the resources
+ * are not all in the same repository and branch.
+ *
+ * Equivalence (docs/CAPAGENT_REQUEST_GRANULARITY.md): for every prefix P
+ * issued by this adapter (the scope form of a directory, hence ending in "/"),
+ *   P is a prefix of commonScope(X)  <=>  P is a prefix of scopeForm(x) for every x in X,
+ * so CapAgent's original prefix rule, evaluated once on this value, decides as
+ * it would on each resource. For any other prefix the implication from left to
+ * right still holds: the grouped check can only refuse more. The value is used
+ * for that predicate only; it grants nothing and never replaces the exact
+ * resources, which are listed in `rid` and bound by the parameter hash.
+ */
+export function commonScope(resources) {
+  if (!Array.isArray(resources) || resources.length < 1) fail("common scope");
+  const scopes = resources.map(scopeOf);
+  const first = scopes[0];
+  if (scopes.some(s => s === null || s.base !== first.base)) return NO_SCOPE;
+  let depth = first.directory.length;
+  for (const {directory} of scopes) {
+    let i = 0;
+    while (i < depth && i < directory.length && directory[i] === first.directory[i]) i++;
+    depth = i;
+  }
+  return first.base + first.directory.slice(0, depth).map(s => s + "/").join("");
 }
 
 function isDirectoryGrant(permission) {
@@ -251,29 +307,23 @@ export function requestParamsBound(permission, ids, binding) {
 /**
  * Request granularity of the CapAgent integration (an ADAPTER choice, not a
  * CapAgent mechanism: the library and Alg. 2/3 are the same in both):
- *   per-permission  one request per required permission (reference
- *                   configuration of the comparison, unchanged);
- *   grouped         one request per group of exact permissions covered by the
- *                   SAME capability whose chain has no prefix restriction,
- *                   with the canonical resource URIs as one comma-separated `rid`
- *                   list (the artifact checks every element against the
- *                   whitelist, paper Tab. 1: p subset of a); every other
- *                   permission keeps its own request.
- * Sensitivity variant: see docs/CAPAGENT_REQUEST_GRANULARITY.md.
+ *   grouped         (reference configuration, default) one request for all the
+ *                   required permissions covered by the SAME capability, hence
+ *                   with the same operation. The canonical resource URIs form
+ *                   one comma-separated `rid` list (the artifact checks every
+ *                   element against the whitelist, paper Tab. 1: p subset of
+ *                   a); `res` is their common directory, one value as the
+ *                   original prefix rule requires (see commonScope);
+ *   per-permission  one request per required permission. Kept for differential
+ *                   tests and to reproduce earlier measurements.
+ * See docs/CAPAGENT_REQUEST_GRANULARITY.md.
  */
-export const REQUEST_GRANULARITIES = Object.freeze(["per-permission", "grouped"]);
-export const DEFAULT_REQUEST_GRANULARITY = "per-permission";
-/** Every exact permission of a capability (at most 128 URIs and 127 commas <= CAP_PARAM_VALUE_MAX_LEN). */
+export const REQUEST_GRANULARITIES = Object.freeze(["grouped", "per-permission"]);
+export const DEFAULT_REQUEST_GRANULARITY = "grouped";
+/** Identifier of the grouped request encoding, recorded with measurements. */
+export const GROUPED_ENCODING = "common-directory-v1";
+/** Every permission of a capability (at most 128 URIs and 127 commas <= CAP_PARAM_VALUE_MAX_LEN). */
 export const MAX_GROUPED_PERMISSIONS = MAX_PERMISSIONS;
-/**
- * `res` value of a grouped request. It is never a valid scope form and no
- * prefix restriction can match it: if the request's chain carried a prefix
- * restriction, the library rejects the request (fail closed), because one
- * prefix check on a composite value would cover only its first element.
- * It is not empty: the artifact's parser drops empty values, and an absent
- * parameter is not checked.
- */
-export const GROUPED_RES = "-";
 
 /** Trusted configuration value -> granularity; anything else fails closed. */
 export function parseRequestGranularity(value) {
@@ -283,9 +333,11 @@ export function parseRequestGranularity(value) {
 }
 
 /**
- * Parameter text of one grouped request: 2..128 exact permissions with the
- * same operation, resource URIs in the order given (the verifier rebuilds the
- * same text from the required permissions; the parameter hash binds it).
+ * Parameter text of one grouped request: 2..128 permissions with the same
+ * operation, resource URIs in the order given and their common directory. The
+ * verifier rebuilds the same text, the common directory included, from the
+ * permissions of the prepared operation; the presentation carries neither, and
+ * the parameter hash binds both.
  */
 export function groupedRequestParams(permissions, ids, binding) {
   if (!Array.isArray(permissions) || permissions.length < 2 || permissions.length > MAX_GROUPED_PERMISSIONS)
@@ -299,7 +351,7 @@ export function groupedRequestParams(permissions, ids, binding) {
   return [
     "op=" + idValue(op, "operation"),
     "rid=" + rid,
-    "res=" + GROUPED_RES,
+    "res=" + commonScope(resources),
     ...idParams(ids),
     "aud=" + binding.aud,
     "chal=" + binding.chal
