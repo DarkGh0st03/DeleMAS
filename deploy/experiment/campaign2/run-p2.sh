@@ -61,13 +61,15 @@ for W in $ONLY; do
   $SC exec -T app sh -c 'env | grep -E "^DELEMAS_"' | sort > "$B/container.env"
   grep -qx "DELEMAS_MEMBERSHIP_VERIFICATION=randomized-batch" "$B/container.env" &&
     grep -qx "DELEMAS_CAPAGENT_REQUESTS=grouped" "$B/container.env" || { log "configuration gate FAILED"; exit 1; }
-  deploy/experiment/check-config.sh > "$B/check-config.txt" 2>&1 || { log "check-config FAILED"; exit 1; }
+  REQUIRE_SOURCE_COMMIT=1 deploy/experiment/check-config.sh > "$B/check-config.txt" 2>&1 || { log "check-config FAILED"; exit 1; }
   for i in $(seq 1 "$REPS"); do
     if [ $((i % 2)) -eq 1 ]; then order="delemas capagent"; else order="capagent delemas"; fi
     for m in $order; do
       s=$(spent)
       if node -e 'process.exit(Number(process.argv[1])+Number(process.argv[2])>Number(process.argv[3])?1:0)' "$s" "$WORST" "$MAX_USD"; then :; else
         log "budget stop: spent~$s USD, next worst case $WORST, budget $MAX_USD"; break 3; fi
+      # Effective configuration checked again before every paid session.
+      REQUIRE_SOURCE_COMMIT=1 deploy/experiment/check-config.sh > "$B/check-config-last.txt" 2>&1 || { log "check-config FAILED before $W rep $i $m: refusing"; exit 1; }
       node "$HERE/driver.mjs" --label "r$(printf %03d "$i")-$m" --mechanism "$m" --repo "$REPO" \
         --requirement-file "$B/requirement.txt" --out "$B/sessions" --campaign "$CAMPAIGN" --repetition "$i" \
         --requirement-id "$W" --run-class "${RUN_CLASS:-final}" --expected success --note primary \
