@@ -2,7 +2,8 @@
 
 Branch `experiment/capagent-comparison` only (21/12/2026). It changes the
 dimensional limits with which CapAgent represents resources and parameters,
-and nothing else. Evidence:
+and nothing else. The correction of its memory initialization (22/12/2026) is
+a separate patch, described in §9. Evidence:
 [`reproducibility/capagent-resource-size-2026-12-21/`](reproducibility/capagent-resource-size-2026-12-21/README.md).
 
 ## 1. Original revision and motivation
@@ -186,3 +187,26 @@ Historical results and files are not modified.
 - **Unaffected:** DeleMAS measurements (no DeleMAS code changed), E10
   (DeleMAS trust layer only), and the functional validations of decisions
   (the differential check shows identical decisions).
+
+## 9. Correction of the memory initialization (`delemas-pool-init-v1`, 22/12/2026)
+
+- **Defect.** The library clears a whole `cap_info_t` or `cap_params_t`
+  before filling it. The adaptation placed a 132 KiB value pool at the end of
+  both structures, so every parsed node and every parameter list cleared
+  132 KiB, even for values of a few bytes. The effect was on time only: about
+  43 µs to 114 µs for the verification of a small request.
+- **Correction.** `services/capagent-node/patches/delemas-pool-init-v1.patch`
+  (`sha256:64638560cdeede7109a0cee464c79ad54731aaa3e0cf1b05459b28191482d384`),
+  applied after the first patch, clears the fields that precede the pool and
+  not the pool. The pool is read only through (pointer, length) pairs, set
+  after the value has been written, so no uninitialized byte is read. The
+  binding allocates the same structures in the same way.
+- **Unchanged:** the first patch and its digest, limits, wire format, hashes
+  and decisions.
+- **Identification.** `capagentPatch`, `BUILD_INFO`,
+  `delegation_mechanism_adaptation` and `mechanism.capagent_adaptation` list
+  both patches with their digests, in application order. The adapter refuses
+  a binding with any other list.
+- **Measurements to repeat.** CapAgent times measured with the first patch
+  alone (21/12/2026, `f840237`: `perf.jsonl` of §"Evidence" and the offline
+  smoke) include the unnecessary clearing. Their sizes and counts are valid.

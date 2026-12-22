@@ -30,12 +30,14 @@ the OPA policy are identical to `main`.
   binaries. `services/capagent-node/build.sh` fetches the pinned revision,
   refuses a modified tree, and compiles it locally when the image is built.
   Do not publish images that contain the compiled library.
-- **Local adaptation (21/12/2026).** The build applies one declared patch,
-  `delemas-resource-size-v1`, that widens the library's restriction and
-  parameter size limits and changes nothing else
+- **Local patches.** The build applies two declared patches:
+  `delemas-resource-size-v1` (21/12/2026) widens the library's restriction and
+  parameter size limits, and `delemas-pool-init-v1` (22/12/2026) corrects how
+  the first one initializes memory. Neither changes algorithms, checks or
+  restriction semantics
   ([`CAPAGENT_RESOURCE_SIZE_ADAPTATION.md`](CAPAGENT_RESOURCE_SIZE_ADAPTATION.md)).
-  The patch file holds the changed lines with short upstream excerpts as
-  diff context; the original revision plus the patch reconstruct the
+  The patch files hold the changed lines with short upstream excerpts as
+  diff context; the original revision plus the patches reconstruct the
   compiled sources.
 
 All credit for the CapAgent mechanism belongs to its authors. Everything else
@@ -101,19 +103,22 @@ The choice is a property of the **session**, not of the installation.
 | `src/`, `services/delemas-*`, accumulator, status lists, DID resolution, VP holder signature | **2. DeleMAS-specific mechanism** | Unchanged from `main`; not executed in CapAgent sessions |
 | `services/capagent-node` (Node-API binding) | **3. CapAgent integration adapter** | Calls only the public API (`include/capability.h`, `include/crypto/keypair.h`) |
 | `poc/packages/capagent-mechanism/src/encoding.mjs` | 3. Integration adapter | Expresses `(resource, operation)` permissions with CapAgent's own `lock`, `whitelist` and `prefix` modes; builds the complete parameter map |
+| `patches/delemas-pool-init-v1.patch` | 3. Integration adapter (correction of the row above, 22/12/2026) | Memory initialization only; same values, serialized bytes and decisions |
+| Grouped requests under a prefix restriction: common directory (`commonScope`) | 3. Integration adapter (platform adaptation, 22/12/2026) | The original prefix rule receives one value, computed by the verifier from the prepared resources; [`CAPAGENT_REQUEST_GRANULARITY.md`](CAPAGENT_REQUEST_GRANULARITY.md) §3.1 |
 | `CapAgentProvider`, `createCapAgentEngineerPort`, `CapAgentWallet` | 3. Integration adapter | Provider-side root keys (paper §4), Engineer Root derivation, the same wallet wire as DeleMAS |
 | Credential envelope (`id`, `issuer`, `credentialSubject.per`, `capagent.capabilities`) | 3. Integration adapter | Lets journals and admissions stay unchanged; only the capabilities carry authority |
 | Credential ids and holder names locked in the capability (`rcid`, `rsub`, `ccid`, `csub`) | 3. Integration adapter | Identification with CapAgent's native `lock`; **not** holder authentication |
-| `CapAgentVerifier` | 3. Integration adapter around the original `cap_verify` | One `cap_verify` per presented request (per permission, or per grouped request in the `grouped` variant); depth equality; result mapped to the Gateway's verified attribution |
+| `CapAgentVerifier` | 3. Integration adapter around the original `cap_verify` | One `cap_verify` per presented request (one per capability used; one per permission in the `per-permission` configuration); depth equality; result mapped to the Gateway's verified attribution |
 | Parsed capability handles (`loadCapability`), uid/expiry returned by `verify()`, one request binding per presentation | 3. Integration adapter (binding efficiency, 14/12/2026) | The library receives the same `cap_t`; no second parse of C0 or of a request ([`EFFICIENCY_REVIEW.md`](EFFICIENCY_REVIEW.md) C1-C4) |
-| Request granularity `DELEMAS_CAPAGENT_REQUESTS` (`per-permission` Compose default and campaign sensitivity, `grouped` proposed campaign reference) | 3. Integration adapter (request granularity) | [`CAPAGENT_REQUEST_GRANULARITY.md`](CAPAGENT_REQUEST_GRANULARITY.md); recorded per session (`delegation_mechanism_variant`) |
+| Request granularity `DELEMAS_CAPAGENT_REQUESTS` (`grouped` reference and default; `per-permission` for differential tests and earlier measurements) | 3. Integration adapter (request granularity) | [`CAPAGENT_REQUEST_GRANULARITY.md`](CAPAGENT_REQUEST_GRANULARITY.md); recorded per session (`delegation_mechanism_variant`) |
 | Request-uid replay rejection | 3. Integration adapter | Same behaviour as the authors' MCP adapter; their REST adapter has none |
 | `revalidateAdmittedMultiple` (strict second check of write-sets) | 3. Integration adapter | Same presentation, same context, once, before the requests expire; does not consume uids again |
 | Exact disclosure of Planning reads | 3. Integration adapter (mechanism-dependent) | A CapAgent request carries the actual access; the DeleMAS directory-grant disclosure is unchanged |
 | `capagent-role-wallet.mjs` | 4. Common infrastructure | Same owner-private wire as the DeleMAS wallets |
 | `delegation-mechanisms.mjs`, `trusted-verifier-registry.ts`, session mechanism metadata, console selector | 4. Common infrastructure | Selection boundary |
 | Gateway Prepare/Execute, one-shot challenge, OPA, admissions, journals, durable audit, effect receipts, Runner, Gitea CAS, composite reads, write-sets, repair, console | 4. Common infrastructure | Shared by both mechanisms, unchanged |
-| Leaf validity check (`enforceLeafExpiry`) | **5. Protocol-conformance correction** | Paper Alg. 3, line 5 (`IsValid(T_i)` for every node). The public artifact does not check the leaf; the integration always does and reports it separately (`library_status`, `leaf_expired`) |
+| Root-node check (`enforceConformance`, 22/12/2026) | **5. Protocol-conformance correction** | Paper Alg. 3, line 2: the first element of the request's chain is the reference root's `D_0`. The public artifact identifies that node by its signature only; the integration compares the whole node and reports the result separately (`root_mismatch`) |
+| Leaf validity check (`enforceConformance`) | **5. Protocol-conformance correction** | Paper Alg. 3, line 5 (`IsValid(T_i)` for every node). The public artifact does not check the leaf; the integration always does and reports it separately (`library_status`, `leaf_expired`) |
 | Complete parameter map supplied by the Gateway | 5. Protocol-conformance correction | The public artifact checks only parameters present in the request; the paper rejects a request without a required parameter. The Gateway always supplies every parameter |
 | Timing decorators, `capagent_verification_timing`, `bench/level1.mjs`, Gateway bench scripts | **6. Measurement instrumentation** | Opt-in (`DELEMAS_AUTH_TIMING=1`, `DELEMAS_EXPERIMENT_TIMING=1`); forward-only, no control-flow effect |
 

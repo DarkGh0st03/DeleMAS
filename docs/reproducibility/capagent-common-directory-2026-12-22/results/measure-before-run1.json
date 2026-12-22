@@ -1,0 +1,349 @@
+{
+ "schema": "capagent-common-directory-measure/v1",
+ "binding_patches": "delemas-resource-size-v1 sha256:1fd0839572db9b5ad42229bd6267e9e834fd0115523aacb55dc87769f924d9de",
+ "reps": 40,
+ "node": "v22.23.5",
+ "workloads": [
+  {
+   "workload": "IAM, exact Root",
+   "root_permissions": 27,
+   "root_capabilities": 5,
+   "root_bytes": 19436,
+   "child_permissions": 24,
+   "child_capabilities": 2,
+   "child_bytes": 22697,
+   "presentations": 2,
+   "presented_permissions": 24,
+   "requests": 2,
+   "cap_verify_admission": 2,
+   "cap_verify_revalidation": 2,
+   "presentation_bytes": 15400,
+   "max_presentation_bytes": 7702,
+   "present_us": {
+    "median": 951.5,
+    "p25": 928.1,
+    "p75": 974
+   },
+   "admission_us": {
+    "median": 942.2,
+    "p25": 914.5,
+    "p75": 977.5
+   },
+   "revalidation_us": {
+    "median": 580.5,
+    "p25": 554.7,
+    "p75": 614.2
+   }
+  },
+  {
+   "workload": "IAM, parent directories",
+   "root_permissions": 19,
+   "root_capabilities": 19,
+   "root_bytes": 25654,
+   "child_permissions": 24,
+   "child_capabilities": 16,
+   "child_bytes": 35673,
+   "presentations": 2,
+   "presented_permissions": 24,
+   "requests": 24,
+   "cap_verify_admission": 24,
+   "cap_verify_revalidation": 24,
+   "presentation_bytes": 50618,
+   "max_presentation_bytes": 25333,
+   "present_us": {
+    "median": 5258.8,
+    "p25": 5195.2,
+    "p75": 5429.9
+   },
+   "admission_us": {
+    "median": 2589.4,
+    "p25": 2560.4,
+    "p75": 2622.3
+   },
+   "revalidation_us": {
+    "median": 2099.6,
+    "p25": 2071,
+    "p75": 2136.9
+   }
+  },
+  {
+   "workload": "IAM, top-level directories",
+   "root_permissions": 11,
+   "root_capabilities": 11,
+   "root_bytes": 14606,
+   "child_permissions": 24,
+   "child_capabilities": 8,
+   "child_bytes": 24773,
+   "presentations": 2,
+   "presented_permissions": 24,
+   "requests": 24,
+   "cap_verify_admission": 24,
+   "cap_verify_revalidation": 24,
+   "presentation_bytes": 64766,
+   "max_presentation_bytes": 32407,
+   "present_us": {
+    "median": 3783.9,
+    "p25": 3706.5,
+    "p75": 3832.2
+   },
+   "admission_us": {
+    "median": 2938.4,
+    "p25": 2892,
+    "p75": 2987.5
+   },
+   "revalidation_us": {
+    "median": 2440.9,
+    "p25": 2404.2,
+    "p75": 2488.9
+   }
+  },
+  {
+   "workload": "2 files, directory Root and Child",
+   "root_permissions": 1,
+   "root_capabilities": 1,
+   "root_bytes": 2013,
+   "child_permissions": 1,
+   "child_capabilities": 1,
+   "child_bytes": 2493,
+   "presentations": 1,
+   "presented_permissions": 2,
+   "requests": 2,
+   "cap_verify_admission": 2,
+   "cap_verify_revalidation": 2,
+   "presentation_bytes": 3509,
+   "max_presentation_bytes": 3509,
+   "present_us": {
+    "median": 359.4,
+    "p25": 307,
+    "p75": 465.3
+   },
+   "admission_us": {
+    "median": 456.7,
+    "p25": 407,
+    "p75": 516.4
+   },
+   "revalidation_us": {
+    "median": 167.8,
+    "p25": 158.7,
+    "p75": 235.6
+   }
+  },
+  {
+   "workload": "8 files, directory Root and Child",
+   "root_permissions": 1,
+   "root_capabilities": 1,
+   "root_bytes": 2013,
+   "child_permissions": 1,
+   "child_capabilities": 1,
+   "child_bytes": 2493,
+   "presentations": 1,
+   "presented_permissions": 8,
+   "requests": 8,
+   "cap_verify_admission": 8,
+   "cap_verify_revalidation": 8,
+   "presentation_bytes": 13631,
+   "max_presentation_bytes": 13631,
+   "present_us": {
+    "median": 763.4,
+    "p25": 751.3,
+    "p75": 817.7
+   },
+   "admission_us": {
+    "median": 860.3,
+    "p25": 824.9,
+    "p75": 900.7
+   },
+   "revalidation_us": {
+    "median": 608.4,
+    "p25": 581.6,
+    "p75": 617.7
+   }
+  },
+  {
+   "workload": "32 files, directory Root and Child",
+   "root_permissions": 1,
+   "root_capabilities": 1,
+   "root_bytes": 2013,
+   "child_permissions": 1,
+   "child_capabilities": 1,
+   "child_bytes": 2493,
+   "presentations": 1,
+   "presented_permissions": 32,
+   "requests": 32,
+   "cap_verify_admission": 32,
+   "cap_verify_revalidation": 32,
+   "presentation_bytes": 54141,
+   "max_presentation_bytes": 54141,
+   "present_us": {
+    "median": 2422.3,
+    "p25": 2390,
+    "p75": 2506
+   },
+   "admission_us": {
+    "median": 2537.7,
+    "p25": 2511.7,
+    "p75": 2574.4
+   },
+   "revalidation_us": {
+    "median": 2291.9,
+    "p25": 2261.4,
+    "p75": 2334
+   }
+  },
+  {
+   "workload": "128 files, directory Root and Child",
+   "root_permissions": 1,
+   "root_capabilities": 1,
+   "root_bytes": 2013,
+   "child_permissions": 1,
+   "child_capabilities": 1,
+   "child_bytes": 2493,
+   "presentations": 1,
+   "presented_permissions": 128,
+   "requests": 128,
+   "cap_verify_admission": 128,
+   "cap_verify_revalidation": 128,
+   "presentation_bytes": 216217,
+   "max_presentation_bytes": 216217,
+   "present_us": {
+    "median": 9288.7,
+    "p25": 9190,
+    "p75": 9917.3
+   },
+   "admission_us": {
+    "median": 9472.5,
+    "p25": 9156.9,
+    "p75": 9915.2
+   },
+   "revalidation_us": {
+    "median": 9075.6,
+    "p25": 8950.5,
+    "p75": 9603.1
+   }
+  },
+  {
+   "workload": "2 files, exact Root and Child",
+   "root_permissions": 2,
+   "root_capabilities": 1,
+   "root_bytes": 2613,
+   "child_permissions": 2,
+   "child_capabilities": 1,
+   "child_bytes": 3374,
+   "presentations": 1,
+   "presented_permissions": 2,
+   "requests": 1,
+   "cap_verify_admission": 1,
+   "cap_verify_revalidation": 1,
+   "presentation_bytes": 2388,
+   "max_presentation_bytes": 2388,
+   "present_us": {
+    "median": 254.1,
+    "p25": 245.4,
+    "p75": 319
+   },
+   "admission_us": {
+    "median": 335.7,
+    "p25": 295.9,
+    "p75": 369.6
+   },
+   "revalidation_us": {
+    "median": 100.7,
+    "p25": 97,
+    "p75": 105.6
+   }
+  },
+  {
+   "workload": "8 files, exact Root and Child",
+   "root_permissions": 8,
+   "root_capabilities": 1,
+   "root_bytes": 5667,
+   "child_permissions": 8,
+   "child_capabilities": 1,
+   "child_bytes": 7832,
+   "presentations": 1,
+   "presented_permissions": 8,
+   "requests": 1,
+   "cap_verify_admission": 1,
+   "cap_verify_revalidation": 1,
+   "presentation_bytes": 5208,
+   "max_presentation_bytes": 5208,
+   "present_us": {
+    "median": 406.6,
+    "p25": 369.6,
+    "p75": 434.5
+   },
+   "admission_us": {
+    "median": 426.1,
+    "p25": 388.5,
+    "p75": 462.9
+   },
+   "revalidation_us": {
+    "median": 188,
+    "p25": 184.4,
+    "p75": 198.3
+   }
+  },
+  {
+   "workload": "32 files, exact Root and Child",
+   "root_permissions": 32,
+   "root_capabilities": 1,
+   "root_bytes": 17883,
+   "child_permissions": 32,
+   "child_capabilities": 1,
+   "child_bytes": 25664,
+   "presentations": 1,
+   "presented_permissions": 32,
+   "requests": 1,
+   "cap_verify_admission": 1,
+   "cap_verify_revalidation": 1,
+   "presentation_bytes": 16510,
+   "max_presentation_bytes": 16510,
+   "present_us": {
+    "median": 1016.5,
+    "p25": 996.4,
+    "p75": 1034.2
+   },
+   "admission_us": {
+    "median": 902.2,
+    "p25": 892.6,
+    "p75": 958.3
+   },
+   "revalidation_us": {
+    "median": 699.3,
+    "p25": 693.1,
+    "p75": 705.2
+   }
+  },
+  {
+   "workload": "128 files, exact Root and Child",
+   "root_permissions": 128,
+   "root_capabilities": 1,
+   "root_bytes": 66747,
+   "child_permissions": 128,
+   "child_capabilities": 1,
+   "child_bytes": 96992,
+   "presentations": 1,
+   "presented_permissions": 128,
+   "requests": 1,
+   "cap_verify_admission": 1,
+   "cap_verify_revalidation": 1,
+   "presentation_bytes": 61754,
+   "max_presentation_bytes": 61754,
+   "present_us": {
+    "median": 5211.6,
+    "p25": 5170,
+    "p75": 5293.4
+   },
+   "admission_us": {
+    "median": 5157.5,
+    "p25": 5121.4,
+    "p75": 5233.2
+   },
+   "revalidation_us": {
+    "median": 4920.4,
+    "p25": 4875.9,
+    "p75": 4972.4
+   }
+  }
+ ]
+}

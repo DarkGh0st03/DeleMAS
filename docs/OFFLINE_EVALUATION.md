@@ -12,7 +12,11 @@ exact resources are canonical URIs, one exact capability per operation.
 CapAgent results produced before that date (96-bit tokens, at most 15 per
 capability) are not comparable with later runs; E8 then compares plaintext
 URIs on both sides. With per-permission requests, E4 at n = k = 128 exceeds
-the Gateway's 2 MB presentation bound and is recorded as failed.
+the Gateway's 2 MB presentation bound and is recorded as failed. Since
+22/12/2026 grouped requests also cover files under a directory restriction,
+and the value pools of the adaptation are no longer cleared in full: E6 and E7
+(directory grants) and every CapAgent time measured between the two dates
+are not comparable with later runs.
 
 ## 1. Measurement levels and layers
 
@@ -49,8 +53,8 @@ components), never DeleMAS `native` with CapAgent `gateway-verifier`.
 | Configuration | Meaning |
 |---|---|
 | `delemas` | one holder-signed VP per presentation |
-| `capagent-per-permission` | CapAgent integration with one request per permission (the original adapter behaviour and the Compose default); **sensitivity configuration** of the campaign |
-| `capagent-grouped` | **primary CapAgent reference** of the campaign (proposed 14/12/2026, `deploy/experiment/reference.env`): one request per group of exact permissions of one exact-only capability chain ([`CAPAGENT_REQUEST_GRANULARITY.md`](CAPAGENT_REQUEST_GRANULARITY.md)) |
+| `capagent-per-permission` | CapAgent integration with one request per permission (the original adapter behaviour, Compose default until 22/12/2026); differential tests and earlier measurements |
+| `capagent-grouped` | **CapAgent reference** of the campaign (`deploy/experiment/reference.env`): one request per capability used; before 22/12/2026 only for exact-only chains ([`CAPAGENT_REQUEST_GRANULARITY.md`](CAPAGENT_REQUEST_GRANULARITY.md)) |
 
 Unsupported combinations are recorded (`unsupported.csv`, status
 `unsupported`) and never replaced by another configuration: the CapAgent

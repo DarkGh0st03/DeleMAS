@@ -371,8 +371,11 @@ Container logs are lost when a container is recreated: export before any
   `verification_groups.composite_planning_reads` / `opa_groups.composite_planning_reads`
   are no longer all missing. Older exports keep `null`.
 - **Manifest**: `mechanism.variant` (`delemas`, `capagent-per-permission`,
-  `capagent-grouped`; `null` for sessions recorded before) and
-  `optimizations.capagent_requests`.
+  `capagent-grouped`; `null` for sessions recorded before),
+  `optimizations.capagent_requests` and, since 22/12/2026,
+  `mechanism.capagent_grouped_encoding` (`common-directory-v1` for grouped
+  CapAgent sessions; absent before: files under a directory restriction then
+  had one request each).
 - **CapAgent verifier samples** (`capagent_verification_timing`): `requests`
   (native `cap_verify` calls) and `granularity`.
 - **Offline levels L0-L2**: see [`OFFLINE_EVALUATION.md`](OFFLINE_EVALUATION.md);

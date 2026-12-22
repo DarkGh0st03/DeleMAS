@@ -111,7 +111,8 @@ Legend
 > reach 1024 bytes and a longer one maps to `-`. See
 > [`CAPAGENT_RESOURCE_SIZE_ADAPTATION.md`](CAPAGENT_RESOURCE_SIZE_ADAPTATION.md)
 > for the new limits and the remaining bounds (2 MB presentation, 128 KiB
-> wallet wire).
+> wallet wire). **22/12/2026:** files under one directory grant share one
+> request; no infrastructure limit was changed.
 
 | Location (constant) | Value | Rationale | Enforced at | Scope | Kind | Impact | Raise? |
 |---|---|---|---|---|---|---|---|

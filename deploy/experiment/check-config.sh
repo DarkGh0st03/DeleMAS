@@ -32,7 +32,7 @@ if [ "$got" = "$expected" ]; then echo "ok        CapAgent binding: $got"; else 
 built="$($C exec -T app cat /app/BUILD_COMMIT 2>/dev/null)"
 if [ "$built" = "$(git rev-parse HEAD)" ] && [ -z "$(git status --porcelain --untracked-files=no)" ]; then echo "ok        image source commit: $built"
 elif [ "${REQUIRE_SOURCE_COMMIT:-0}" = 1 ]; then echo "MISMATCH  image source commit: '${built:-<unknown>}', checkout $(git rev-parse HEAD) (or modified files)"; status=1
-else echo "note      image source commit: '${built:-<unknown>}' differs from the checkout"; fi
+else echo "note      image source commit: '${built:-<unknown>}' differs from the checkout, or tracked files are modified"; fi
 echo "framework commit: $(git rev-parse HEAD) $( [ -z "$(git status --porcelain)" ] && echo clean || echo DIRTY)"
 echo "app image: $(docker inspect --format '{{.Image}}' "$($C ps -q app)")"
 $C exec -T app sh -c 'cat poc/packages/capagent-mechanism/native/BUILD_INFO 2>/dev/null || echo "CapAgent BUILD_INFO not found"'

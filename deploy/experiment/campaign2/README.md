@@ -17,6 +17,13 @@ Both primary configurations run on the same stack (`SET=primary`); the mechanism
 is chosen per session. The ablation pair runs on its own stack (`SET=ablation`)
 and is never mixed into the primary tables.
 
+Since 22/12/2026 `reference.env` fixes both mechanism settings, and
+`check-config.sh` also compares the CapAgent binding loaded in the container
+(commit, patch digests, conformance checks, grouped encoding) with the
+checkout. `run-p2.sh` (paid) offers only the primary pair, repeats the check
+before every session and requires an image built from the checked-out commit.
+The ablation pair is kept to reproduce earlier measurements.
+
 ## Where randomized batch verification is used
 
 Membership witnesses are checked only by `DelegationVerifier`
