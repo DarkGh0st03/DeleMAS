@@ -9,20 +9,23 @@
  * and README. It does not reimplement or alter derivation, HKDF, signatures, restriction
  * semantics or verification.
  *
- * The only logic outside the library is the OPTIONAL `enforceLeafExpiry` check
- * in verify(): a PROTOCOL-CONFORMANCE CORRECTION (paper, Alg. 3 line 5: IsValid
- * for every T_i). The public artifact does not check the validity of the leaf
- * node. The check runs only when the caller requests it, it is reported
- * separately in the result (`leaf_expired`) and the library status is always
- * returned unchanged in `status`.
+ * The only logic outside the library are two OPTIONAL checks in verify(),
+ * enabled together by `enforceConformance`: PROTOCOL-CONFORMANCE CORRECTIONS
+ * for checks that the paper's Alg. 3 prescribes and cap_verify() does not make:
+ *   line 2  the root node L_v[0] of the request is the reference root's D_0
+ *           (`root_mismatch`; the library identifies the node by its signature);
+ *   line 5  IsValid for every T_i, the leaf included (`leaf_expired`).
+ * They run only when the caller requests them, can only turn an acceptance
+ * into a rejection, are reported separately in the result, and the library
+ * status is always returned unchanged in `library_status`.
  *
  * Exports:
  *   keyGenerate() -> External<EVP_PKEY>                (Ed25519, in memory)
  *   generate(key, spec, description) -> capJson         (root, Alg. "generate")
  *   derive(key, parent, spec) -> capJson                (Alg. 1)
  *   request(key|null, cap, paramsText) -> reqJson       (Alg. 2)
- *   verify(root, reqJson, paramsText, enforceLeafExpiry)
- *       -> {status, library_status, leaf_expired, depth,  (Alg. 3)
+ *   verify(root, reqJson, paramsText, enforceConformance)
+ *       -> {status, library_status, root_mismatch, leaf_expired, depth,  (Alg. 3)
  *           uid?, request_expires_at?, leaf_expires_at?,  (from the request already parsed)
  *           deserialize_ns, cap_verify_ns}   measurement: C deserialization; cap_verify() alone
  *   loadCapability(capJson) -> External<cap_t>         parsed, immutable capability handle
@@ -32,6 +35,7 @@
  *   lastTimings() -> {operation, parse_ns, core_ns, serialize_ns}   measurement of the last call
  *   statusName(code) -> string
  *   capagentCommit, capagentPatch           pinned commit and declared patches ("id sha256:...; ...")
+ *   conformanceChecks                        ["root-node", "leaf-validity"]: checks of enforceConformance
  *   limits                                   dimensional limits of the compiled library
  *
  * `parent`, `cap` and `root` are either capability JSON (as produced by the
@@ -372,18 +376,45 @@ static int chain_depth(const list_node_t *n) {
 
 static void hex(const uint8_t *b, size_t n, char *out);
 
+/* Alg. 3, line 2: the chain of the request ends with the reference root's own
+ * node. The whole node is compared in its wire form (signature, id, expiry,
+ * flags and every restriction), and it must be the node that cap_verify()
+ * matched, i.e. the first one that carries the reference signature.
+ * Returns 1 only if both hold; any anomaly counts as a mismatch. */
+static int root_node_matches(const cap_t *root, const cap_verify_t *req) {
+    const cap_info_t *ref = node_to_cap_info(&root->cap_info_chain);
+    const list_node_t *n = &req->cap_info_chain;
+    if (!ref) return 0;
+    for (; n; n = n->next) {
+        const cap_info_t *i = node_to_cap_info(n);
+        if (!i) return 0;
+        if (memcmp(i->signature, ref->signature, SIGNATURE_LEN) == 0) break;
+    }
+    if (!n || n->next) return 0;
+    const cap_info_t *got = node_to_cap_info(n);
+    size_t len = cap_info_wire_len(ref);
+    if (cap_info_wire_len(got) != len) return 0;
+    uint8_t *buf = malloc(2 * len);
+    if (!buf) return 0;
+    int same = cap_info_to_buffer(ref, buf, len) == (int)len &&
+               cap_info_to_buffer(got, buf + len, len) == (int)len &&
+               memcmp(buf, buf + len, len) == 0;
+    free(buf);
+    return same;
+}
+
 static napi_value js_verify(napi_env env, napi_callback_info cbinfo) {
     size_t argc = 4; napi_value argv[4];
     napi_get_cb_info(env, cbinfo, &argc, argv, NULL, NULL);
-    if (argc != 4) return throw_err(env, "capagent.verify(root, reqJson, paramsText, enforceLeafExpiry)");
+    if (argc != 4) return throw_err(env, "capagent.verify(root, reqJson, paramsText, enforceConformance)");
     timing_reset("verify");
     struct timespec t0, t1, t2;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     t1 = t0; t2 = t0;
     char *req_json = get_string(env, argv[1], MAX_JSON);
     char *params_txt = get_string(env, argv[2], CAP_PARAMS_SERIALIZED_MAX_LEN);
-    bool enforce_leaf = false;
-    napi_get_value_bool(env, argv[3], &enforce_leaf);
+    bool enforce = false;
+    napi_get_value_bool(env, argv[3], &enforce);
     napi_value out = NULL;
     cap_t tmp, *root = NULL;
     int root_owned = 0;
@@ -406,13 +437,17 @@ result: ;
     int depth = req_loaded ? chain_depth(&req.cap_info_chain) : 0;
     const cap_info_t *leaf = req_loaded ? node_to_cap_info(&req.cap_info_chain) : NULL;
     if (req_loaded) leaf_expired = leaf ? !cap_info_is_valid(leaf, NULL) : 1;
-    /* Protocol-conformance correction (opt-in, reported separately). */
-    if (enforce_leaf && status == CAP_SUCCESS && leaf_expired) status = CAP_ERROR_EXPIRED;
+    int root_mismatch = req_loaded ? !root_node_matches(root, &req) : 1;
+    /* Protocol-conformance corrections (opt-in, reported separately). */
+    if (enforce && status == CAP_SUCCESS && root_mismatch) status = CAP_ERROR_CHAIN_INCOMPLETE;
+    if (enforce && status == CAP_SUCCESS && leaf_expired) status = CAP_ERROR_EXPIRED;
     napi_create_object(env, &out);
     napi_set_named_property(env, out, "status", make_int(env, status));
     napi_set_named_property(env, out, "library_status", make_int(env, library_status));
     napi_value b; napi_get_boolean(env, leaf_expired != 0, &b);
     napi_set_named_property(env, out, "leaf_expired", b);
+    napi_get_boolean(env, root_mismatch != 0, &b);
+    napi_set_named_property(env, out, "root_mismatch", b);
     napi_set_named_property(env, out, "depth", make_int(env, depth));
     if (req_loaded) {
         /* Public fields of the request already parsed above (no second parse). */
@@ -568,6 +603,11 @@ static napi_value init(napi_env env, napi_value exports) {
     napi_value v = make_string(env, CAPAGENT_COMMIT);
     napi_set_named_property(env, exports, "capagentCommit", v);
     napi_set_named_property(env, exports, "capagentPatch", make_string(env, CAPAGENT_PATCH));
+    napi_value checks; napi_create_array_with_length(env, 2, &checks);
+    napi_set_element(env, checks, 0, make_string(env, "root-node"));
+    napi_set_element(env, checks, 1, make_string(env, "leaf-validity"));
+    napi_object_freeze(env, checks);
+    napi_set_named_property(env, exports, "conformanceChecks", checks);
     napi_value limits; napi_create_object(env, &limits);
     napi_set_named_property(env, limits, "restrictValueMax", make_int(env, CAP_RESTRICT_VALUE_MAX_LEN));
     napi_set_named_property(env, limits, "infoValuePool", make_int(env, CAP_INFO_VALUE_POOL_LEN));

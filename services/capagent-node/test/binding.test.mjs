@@ -32,7 +32,7 @@ test("honest chain verifies; depth and commit are reported", {skip}, () => {
   const p = "op=read_file;rid=BBBB;res=x;chal=c1";
   const r = cap.request(null, c2, p);
   const v = cap.verify(c0, r, p, true);
-  assert.deepEqual([v.status, v.library_status, v.leaf_expired], [0, 0, false]);
+  assert.deepEqual([v.status, v.library_status, v.leaf_expired, v.root_mismatch], [0, 0, false, false]);
   assert.equal(v.depth, 3);
   assert.equal(cap.inspect(r, true).uid.length, 32);
 });
@@ -70,6 +70,37 @@ test("leaf expiry: honest client clamps; the correction is opt-in and reported",
   // The request window itself was clamped to the leaf expiry by the library.
   assert.equal(cap.verify(c0, r, p, false).status, 100);
 });
+
+test("root-node check (Alg. 3, line 2): the chain must end with the reference root's own node", {skip}, () => {
+  const {c0, c1, c2} = chain();
+  const p = "op=read_file;rid=BBBB;res=x;chal=rn";
+  for (const [leaf, depth] of [[c1, 2], [c2, 3]]) {
+    const v = cap.verify(c0, cap.request(null, leaf, p), p, true);
+    assert.deepEqual([v.status, v.depth, v.root_mismatch], [0, depth, false]);
+  }
+  const good = JSON.parse(cap.request(null, c2, p));
+  // Every stored field of the root node is compared, not only its signature:
+  // one changed hexadecimal digit anywhere in that node is a mismatch.
+  const text = JSON.stringify(good), rootHex = longestCommonHex(text, c0);
+  assert.ok(rootHex.length > 64);
+  const at = text.lastIndexOf(rootHex);
+  let checked = 0;
+  for (let i = 0; i < rootHex.length; i += Math.max(1, Math.floor(rootHex.length / 60))) {
+    const c = text[at + i], changed = text.slice(0, at + i) + (c === "0" ? "1" : "0") + text.slice(at + i + 1);
+    const v = cap.verify(c0, changed, p, true);
+    assert.notEqual(v.status, 0, "offset " + i);
+    assert.equal(v.root_mismatch, true, "offset " + i);
+    checked++;
+  }
+  assert.ok(checked >= 60);
+  // Foreign root and unparsable request.
+  assert.equal(cap.verify(chain().c0, text, p, true).root_mismatch, true);
+  assert.equal(cap.verify(c0, "{not json", p, true).root_mismatch, true);
+});
+/** Longest hexadecimal string value of the request that also occurs in the root's JSON. */
+function longestCommonHex(request, root) {
+  return (request.match(/[0-9a-f]{64,}/gu) ?? []).filter(h => root.includes(h)).sort((a, b) => b.length - a.length)[0] ?? "";
+}
 
 // ---------------------------------------------------------------------------
 // Parsed capability handles, verify() result fields and native timings
@@ -172,6 +203,7 @@ const uri = (n, tag = "") => { // an ASCII value of exactly n bytes, distinct pe
 
 test("adaptation: declared patch and limits are exported", {skip}, () => {
   assert.match(cap.capagentPatch, /^delemas-resource-size-v1 sha256:[0-9a-f]{64}; delemas-pool-init-v1 sha256:[0-9a-f]{64}$/u);
+  assert.deepEqual([...cap.conformanceChecks], ["root-node", "leaf-validity"]);
   for (const [k, v] of Object.entries(LIM)) assert.equal(cap.limits[k], v, k);
   assert.ok(cap.limits.paramsSerializedMax >= LIM.infoValuePool);
   assert.ok(Object.isFrozen(cap.limits));

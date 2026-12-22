@@ -54,9 +54,15 @@ the comparison platform; see
   `LD_BIND_NOW=1`.
 - `src/capagent_napi.c` calls only the public API (`include/capability.h`,
   `include/crypto/keypair.h`). The only logic it adds is the opt-in
-  `enforceLeafExpiry` flag of `verify()`. It is a protocol-conformance
-  correction (paper, Alg. 3, line 5), reported separately from the library
-  status.
+  `enforceConformance` flag of `verify()`: two protocol-conformance
+  corrections, for checks that the paper's Alg. 3 prescribes and
+  `cap_verify()` does not make. Line 2: the last node of the request's chain
+  is the reference root's own node, compared in its whole serialized form
+  (`root_mismatch`). Line 5: every capability of the chain is valid, the leaf
+  included (`leaf_expired`). They can only turn an acceptance into a
+  rejection and are reported separately from the library status
+  (`library_status`). The binding lists them in `conformanceChecks`, and the
+  adapter refuses a binding without them.
 - Efficiency (14/12/2026): `loadCapability(json)` parses a capability once
   into an immutable handle (Node-API type-tagged, never accepted as a key)
   that `derive`, `request` and `verify` accept in place of JSON; `verify()`
