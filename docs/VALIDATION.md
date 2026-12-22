@@ -936,3 +936,34 @@ evidence: `docs/reproducibility/capagent-resource-size-2026-12-21/`.
 - Offline campaign smoke, both CapAgent configurations, all campaigns:
   20306 observations, 3 failed (E4-n128 per-permission, presentation above
   2 MB, rejected).
+
+## 23. Grouped CapAgent requests under a directory restriction (22/12/2026, this branch only)
+
+Design and equivalence: `CAPAGENT_REQUEST_GRANULARITY.md` §3; evidence:
+`docs/reproducibility/capagent-common-directory-2026-12-22/`. Three separate
+changes: the common directory of grouped requests, the memory initialization
+patch `delemas-pool-init-v1`, and the root-node conformance check. The
+dimensional adaptation of §22 is unchanged.
+
+- Binding 15/15, also with new memory filled with `MALLOC_PERTURB_` 1, 90 and
+  255; valgrind: no use of uninitialized values. CapAgent Gateway and
+  agent-runtime tests 55/55.
+- Differential validation, seeds 20261222 and 7: 36000 groups, 139815 single
+  requests, 0 undue acceptances, 0 differences on chains that the adapter
+  issues. On prefixes that end inside a path segment, which it never issues,
+  1117 groups were refused although the single requests were accepted.
+- Regression against `f840237`: 7128 decisions, 0 differences.
+- Node suites: console 175/175, plan contracts 53/53, gateway 336 passed and
+  3 skipped (real Gitea), agent runtime 260/260, Orchestrator runtime
+  468/468, Orchestrator 81/81, Runner 63/63, mcp-shared 43/43.
+- Offline campaign smoke (E1, E2, E6, E7, both CapAgent configurations): 8122
+  observations, 0 failed.
+- Scripted sessions on the complete stack: 12 of 12 with Draft PR (W1, W5, W7,
+  both mechanisms), and 12 of 12 on `f840237` for comparison; no audit
+  violation; the secret scan of the outputs has no findings.
+- Configuration gate (`check-config.sh`): passes with the reference
+  configuration; refuses another granularity, another patch digest and, for the
+  paid protocol, an image not built from the checked-out commit.
+- Security probes S1, S8 and S9, both mechanisms: 6 of 6 as expected (revocation
+  during a write-set; replay, context, holder, agent and scope with exact and
+  directory grants).

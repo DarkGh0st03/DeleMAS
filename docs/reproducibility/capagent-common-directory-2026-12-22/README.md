@@ -21,6 +21,7 @@ and for the root-node conformance check
 | `tools/equivalence.mjs` | Seeded comparison: grouped request, single requests, independent oracle |
 | `tools/measure.mjs` | Counts, sizes and times of one checkout |
 | `results/equivalence-seed-*.json` | Outcome per kind of chain and of resource set |
+| `results/sessions.json` | Scripted sessions on the complete stack |
 | `results/measure-{before,after}-run{1,2}.json` | Four runs, alternated before/after |
 
 ## Reproduce
@@ -135,17 +136,32 @@ Reading the table:
 
 ## 3. Scripted sessions on the complete stack
 
-Scripted models, reference configuration (`grouped`, `randomized-batch`), both
-mechanisms, two sessions each, on the image built from `3d54bdc`. The
-remaining sessions (W7, the same workloads on `f840237`, the live Gateway
-probes) are added in a later commit.
+Scripted models, reference configuration (`grouped`, `randomized-batch`), two
+sessions per mechanism and version. Before: `f840237`; after: image built from
+`3d54bdc`. All 24 sessions ended with a Draft PR, 28 allowed Gateway
+decisions, none denied, 10 presentations and no audit violation. In each pair
+of repetitions, counts and sizes are equal.
 
-| Workload | Mechanism | Sessions with Draft PR | Gateway decisions | Presentations | CapAgent requests | Presentation bytes, total | largest | Audit violations |
-|---|---|---|---|---|---|---|---|---|
-| W1, exact grants | CapAgent | 2 of 2 | 28 | 10 | 10 | 44004 | 6450 | 0 |
-| W1, exact grants | DeleMAS | 2 of 2 | 28 | 10 | - | 40786 | 5807 | 0 |
-| W5, parent directories | CapAgent | 2 of 2 | 28 | 10 | 14 | 33868 | 7304 | 0 |
-| W5, parent directories | DeleMAS | 2 of 2 | 28 | 10 | - | 36539 | 5168 | 0 |
+| Workload | Mechanism | CapAgent requests verified, admission + revalidation | Presentation bytes, total | largest | CapAgent verification per session, ms |
+|---|---|---|---|---|---|
+| W1, exact grants | CapAgent | 10 + 3 | 44004 | 6450 | 6.2 → 4.6 |
+| W1, exact grants | DeleMAS | - | 40786 | 5807 | - |
+| W5, parent directories | CapAgent | 28 + 12 → 14 + 5 | 74190 → 33868 | 16326 → 7304 | 9.5 → 4.5 |
+| W5, parent directories | DeleMAS | - | 36539 | 5168 | - |
+| W7, top-level directories (read), exact files (update) | CapAgent | 19 + 3 → 10 + 3 | 62935 → 35036 | 16266 → 6450 | 7.1 → 4.0 |
+| W7, top-level directories (read), exact files (update) | DeleMAS | - | 38063 | 5807 | - |
+
+The DeleMAS values do not change. The verification times are sums over a session
+measured by the verifier, means of two sessions: indicative only. CapAgent
+credentials grow by 94 bytes, the record of the second patch in the envelope.
+
+Security probes on the same image, both mechanisms, one session each: 6 of 6
+with the expected outcome. With the Root revoked before the second
+verification of a write-set (S1), the operation is refused and no Draft PR is
+created. In the live Gateway probes with exact grants (S8) and directory
+grants (S9), every presentation that was replayed, taken from another
+context, holder or agent, or used outside its scope is rejected, and the
+legitimate workflow completes.
 
 ## 4. Infrastructure limits (not changed)
 
