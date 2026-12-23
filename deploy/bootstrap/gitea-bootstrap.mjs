@@ -62,7 +62,13 @@ if (!deployTeam) {
   deployTeam = (await call("POST", `/orgs/${ORG}/teams`, {ok: [201], body: {
     name: "staging-deploy", description: "Read-only: the staging deployer reads merged main",
     permission: "read", includes_all_repositories: true, can_create_org_repo: false,
-    units_map: {"repo.code": "read"}}})).json;
+    units_map: {"repo.code": "read", "repo.pulls": "read"}}})).json;
+} else if (deployTeam.units_map?.["repo.pulls"] !== "read") {
+  // Installations created before the pull-request previews: add the read-only unit.
+  deployTeam = (await call("PATCH", `/teams/${deployTeam.id}`, {ok: [200], body: {
+    name: deployTeam.name, description: deployTeam.description, permission: "read",
+    includes_all_repositories: true, can_create_org_repo: false,
+    units_map: {...deployTeam.units_map, "repo.pulls": "read"}}})).json;
 }
 await call("PUT", `/teams/${deployTeam.id}/members/${cfg.GITEA_DEPLOYER_USER}`, {ok: [204]});
 
