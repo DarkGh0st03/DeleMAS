@@ -366,7 +366,7 @@ export function summarizeSession(session, eventsBundle = {}, pricing = trustedPr
     provider: session.model_config?.provider ?? null, model_id: session.model_config?.model ?? null,
     responses: manifest?.model?.responses ?? (session.mode === "scripted" ? (session.scripted_provider ? "scripted-through-provider-adapter" : "scripted") : "real"),
     run_class: manifest?.experiment?.run_class ?? "unspecified",
-    outcome: classifyOutcome(session),
+    outcome: classifyOutcome(session, events),
     acceptance: session.acceptance ?? {verdict: "not_assessed"},
     durations: phaseDurations(session),
     model: modelSummary(session, models),

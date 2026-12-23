@@ -36,8 +36,65 @@ const RULES = [
   ["infrastructure_failure", /Gitea request failed|timed? ?out|ECONN|ENOTFOUND|EAI_AGAIN|unreachable|Runner did not (return|give)|not independently actionable|Docker|Revocation not confirmed|not ready/iu]
 ];
 
-/** Classify one session. Returns {schema, category, stage, workflow, evidence}. */
-export function classifyOutcome(session) {
+/** First refusal recorded by the budget gate -> outcome category and evidence. */
+const GATE_STOPS = Object.freeze({
+  session_calls: ["budget_exhaustion", "session call limit reached"],
+  session_tokens: ["budget_exhaustion", "session token limit reached"],
+  phase_calls: ["budget_exhaustion", "phase call limit reached"],
+  phase_tokens: ["budget_exhaustion", "phase token limit reached"],
+  call_tokens: ["budget_exhaustion", "token limit of one call exceeded"],
+  response_size: ["budget_exhaustion", "size limit of one response exceeded"],
+  answer_truncated: ["model_failure", "model answer truncated at its output limit"],
+  answer_blocked: ["model_failure", "model answer blocked or not completed"],
+  write_proposal_refused: ["model_failure", "model proposed a write outside the approved form"],
+  call_timeout: ["provider_failure", "model call reached its time limit"],
+  provider_error: ["provider_failure", "model call ended with a provider error"],
+  usage_missing_or_invalid: ["provider_failure", "provider answer without valid usage"]
+  // concurrent_calls, cancelled, consumer_stopped, session_already_blocked: not a cause by themselves.
+});
+
+/**
+ * Records without the gate's own reason (sessions before 23/12/2026): the
+ * counters exclude the answer that crossed a ceiling, so the recorded provider
+ * calls are added up. When they do not establish the cause, it stays open.
+ */
+function inferGateStop(session) {
+  const calls = (session.model_calls ?? []).filter(c => c.layer !== "budget");
+  if (calls.some(c => ["MAX_TOKENS", "SAFETY", "OTHER"].includes(c.finish)))
+    return {category: "model_failure", evidence: "model answer truncated or blocked (discarded by the budget gate)",
+      cause_source: "inferred"};
+  const s = session.model_usage_summary, limits = session.experiment_manifest?.limits;
+  const maxCalls = s?.max_calls ?? limits?.session?.max_calls ?? Infinity;
+  const maxTokens = s?.max_reported_tokens ?? limits?.session?.max_reported_tokens ?? Infinity;
+  const retries = (session.provider_events ?? []).filter(e => e.event === "provider_retry").length;
+  const started = s?.calls_started ?? calls.length - retries;
+  const reached = new Set();
+  const spent = {}, count = {};
+  let all = 0;
+  for (const c of calls) {
+    const limit = limits?.phases?.[c.phase] ?? {};
+    count[c.phase] = (count[c.phase] ?? 0) + 1;
+    if (!Number.isSafeInteger(c.total_tokens)) continue;
+    all += c.total_tokens; spent[c.phase] = (spent[c.phase] ?? 0) + c.total_tokens;
+    if (c.total_tokens > (limit.maxPerCallTokens ?? Infinity)) reached.add("call_tokens");
+    if (spent[c.phase] >= (limit.maxReportedTokens ?? Infinity)) reached.add("phase_tokens");
+    if (retries === 0 && count[c.phase] >= (limit.maxCalls ?? Infinity)) reached.add("phase_calls");
+  }
+  if (started >= maxCalls) reached.add("session_calls");
+  if (Math.max(all, s?.reported_total_tokens ?? 0) >= maxTokens) reached.add("session_tokens");
+  if (reached.size) return {category: "budget_exhaustion", cause_source: "inferred",
+    evidence: "limit reached according to the recorded calls: " + [...reached].join(", ")};
+  return {category: "other", cause_source: "undetermined",
+    evidence: "the budget gate discarded a model call; the record does not establish why"};
+}
+
+/**
+ * Classify one session. Returns {schema, category, stage, workflow, evidence}
+ * and, for a stop of the budget gate, cause and cause_source (recorded,
+ * inferred or undetermined). `events` are the session's timing events.
+ */
+export function classifyOutcome(session, events = []) {
+  const roleEvents = events.filter(e => e?.event === "adk_role_timing");
   const runs = runnerRuns(session);
   const approved = !!session.approval;
   const workflow = {
@@ -84,15 +141,18 @@ export function classifyOutcome(session) {
         evidence: "inferred from the last stored Orchestrator decision (record without execution_stop)",
         stop: {kind: "orchestrator_blocked", last_runner_result: workflow.runner_final_status, reason: null, inferred: true}};
   }
+  // The budget gate records the first refusal; it names the cause unless other
+  // model calls started afterwards (then the session ended for another reason).
+  const gate = session.model_usage_summary?.stop;
+  const known = gate && gate.calls_started === session.model_usage_summary.calls_started ? GATE_STOPS[gate.cause] : null;
+  if (known) return {...base, category: known[0], evidence: `${known[1]} (${gate.phase ?? "unknown phase"})`,
+    cause: gate.cause, cause_source: "recorded"};
   const text = [session.error ?? "", ...(session.log ?? []).slice(-12).map(l => l.text ?? "")].join("\n");
-  if (/request budget NO-GO|safety limit discarded/u.test(text)) {
-    const truncated = (session.model_calls ?? []).some(c => ["MAX_TOKENS", "SAFETY", "OTHER"].includes(c.finish));
-    const s = session.model_usage_summary;
-    const exhausted = s && (s.calls_started >= s.max_calls || s.reported_total_tokens >= s.max_reported_tokens);
-    return {...base, category: truncated ? "model_failure" : exhausted ? "budget_exhaustion" : "model_failure",
-      evidence: truncated ? "model answer truncated or blocked (discarded by the budget gate)"
-        : exhausted ? "session call or token budget reached" : "budget gate discarded a model call"};
-  }
+  const turnLimit = roleEvents.at(-1);
+  if (turnLimit?.outcome === "failed" && turnLimit.failure_category === "model_turn_budget")
+    return {...base, category: "budget_exhaustion", cause: "task_model_turns", cause_source: "recorded",
+      evidence: `model turn limit of one Task reached (${turnLimit.role ?? "unknown role"})`};
+  if (/request budget NO-GO|safety limit discarded/u.test(text)) return {...base, ...inferGateStop(session)};
   // Verified Runner FAIL that stopped execution: after repair attempts the recovery is exhausted; a single
   // FAIL without any repair is a Runner failure (the code under test, not the platform).
   if (workflow.runner_final_status === "fail" && /tests did not (complete successfully|pass)|verified Runner FAIL/iu.test(text))

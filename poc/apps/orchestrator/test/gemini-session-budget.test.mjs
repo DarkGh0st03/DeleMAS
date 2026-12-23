@@ -197,7 +197,7 @@ test("a single private-session call budget is shared across Planner, Orchestrato
  assert.equal(budget.publicSummary().reported_total_tokens,75);
  assert.equal(budget.publicSummary().blocked,false);
  assert.equal(budget.publicSummary().max_calls,160);
- assert.equal(budget.publicSummary().max_reported_tokens,1_000_000);
+ assert.equal(budget.publicSummary().max_reported_tokens,1_250_000);
  assert.equal(budget.publicSummary().monetary_cap_enforced,false);
 });
 
@@ -211,7 +211,7 @@ test("global session reported token cap rejects even across alternating roles",a
   maxPerCallTokens:65536,sessionBudget:budget
  });
  const planner=mk("planning"),backend=mk("backend");
- for(let i=0;i<15;i++){
+ for(let i=0;i<19;i++){
   const out=await collect(i%2?backend:planner);
   assert.equal(out.length,1);
  }
@@ -221,8 +221,8 @@ test("global session reported token cap rejects even across alternating roles",a
    forbidden.push(event);
  },DENY);
  assert.deepEqual(forbidden,[]);
- assert.equal(budget.publicSummary().calls_started,16);
- assert.equal(budget.publicSummary().reported_total_tokens,960000);
+ assert.equal(budget.publicSummary().calls_started,20);
+ assert.equal(budget.publicSummary().reported_total_tokens,1216000);
  assert.equal(budget.publicSummary().blocked,true);
  await assert.rejects(collect(planner),DENY);
 });
@@ -384,7 +384,10 @@ test("session worker slots allow repeated original per-Task turn budgets",()=>{
  assert.equal(limits.backend.maxPerCallTokens,65536);
  const summary=new SessionModelUsageBudget().publicSummary();
  assert.equal(summary.max_calls,160);
- assert.equal(summary.max_reported_tokens,1_000_000);
+ assert.equal(summary.max_reported_tokens,1_250_000);
+ assert.equal(limits["adaptive-execution"].maxReportedTokens,650000);
+ assert.equal(limits.planning.maxReportedTokens,450000);
+ assert.equal(limits.planning.maxPerCallTokens,65536);
  assert.equal(summary.monetary_cap_enforced,false);
 });
 
@@ -538,4 +541,69 @@ test("owner model cancellation blocks all models sharing the private session bud
  await assert.rejects(collect(backend),DENY);
  assert.equal(a.calls,0);
  assert.equal(b.calls,0);
+});
+
+// The gate's first refusal is recorded as a static label and changes nothing else.
+test("each refusal of the gate records its own cause, once, with the same denial",async()=>{
+ const stop=(finishReason,usageMetadata=reported(5,5))=>async function*(){
+  yield {...response("answer",usageMetadata),...(finishReason?{finishReason}:{})};};
+ const run=async({generator,options={},before=0,rounds=1})=>{
+  const budget=new SessionModelUsageBudget();
+  let n=0;
+  const model=new BudgetedGeminiModel({delegate:new OfflineDelegate(async function*(...a){
+    n++;yield* (n<=before?stop("STOP"):generator)(...a);}),
+   phase:"backend",maxCalls:4,maxReportedTokens:40,maxPerCallTokens:24,
+   writeBranch:"feature/session-work",sessionBudget:budget,...options});
+  for(let i=0;i<before;i++)await collect(model);
+  for(let i=0;i<rounds;i++)await assert.rejects(collect(model));
+  const s=budget.publicSummary();
+  return [s.stop?.cause,s.stop?.phase,s.stop?.calls_started,s.reported_total_tokens];
+ };
+ assert.deepEqual(await run({generator:stop("STOP",reported(20,5))}),["call_tokens","backend",1,0]);
+ assert.deepEqual(await run({generator:stop("STOP",reported(15,6)),before:2}),["phase_tokens","backend",3,20]);
+ assert.deepEqual(await run({generator:stop("STOP"),before:4,options:{maxReportedTokens:1000}}),["phase_calls","backend",4,40]);
+ assert.deepEqual(await run({generator:stop("MAX_TOKENS"),rounds:2}),["answer_truncated","backend",1,0]);
+ assert.deepEqual(await run({generator:stop("SAFETY")}),["answer_blocked","backend",1,0]);
+ assert.deepEqual(await run({generator:async function*(){yield {errorCode:"X"};}}),["provider_error","backend",1,0]);
+ assert.deepEqual(await run({generator:async function*(){throw Error("socket");}}),["provider_error","backend",1,0]);
+ assert.deepEqual(await run({generator:async function*(){yield response("no usage");}}),["usage_missing_or_invalid","backend",1,0]);
+ assert.deepEqual(await run({generator:async function*(){yield {finishReason:"STOP",usageMetadata:reported(5,5),
+  content:{role:"model",parts:[{functionCall:{name:"update_file",args:{branch:"main",path:"a",content:"b"}}}]}};}}),
+  ["write_proposal_refused","backend",1,0]);
+});
+
+test("session ceilings of 160 calls and 1.25M tokens: exact boundary and recorded cause",async()=>{
+ const make=(budget,each)=>new BudgetedGeminiModel({delegate:new OfflineDelegate(async function*(){
+   yield response("ok",reported(each,0));}),phase:"backend",maxCalls:480,maxReportedTokens:1_000_000,maxPerCallTokens:65536,sessionBudget:budget});
+ const calls=new SessionModelUsageBudget(),a=make(calls,1);
+ for(let i=0;i<160;i++)await collect(a);
+ assert.equal(calls.publicSummary().stop,null);
+ await assert.rejects(collect(a),DENY);
+ assert.equal(calls.publicSummary().stop.cause,"session_calls");
+ // 20 x 62,500 = exactly 1,250,000: the last answer is accepted, the next call refused.
+ const tokens=new SessionModelUsageBudget(),b=make(tokens,62_500),c=make(tokens,62_500);
+ for(let i=0;i<20;i++)await collect(i%2?b:c);
+ assert.equal(tokens.publicSummary().reported_total_tokens,1_250_000);
+ assert.equal(tokens.publicSummary().blocked,false);
+ await assert.rejects(collect(b),DENY);
+ assert.equal(tokens.publicSummary().stop.cause,"session_tokens");
+});
+
+test("approved phase ceilings: Planning 65,536 per call and Adaptive 650,000 in total, others unchanged",async()=>{
+ const L=PRIVATE_GEMINI_SESSION_LIMITS;
+ assert.deepEqual(Object.fromEntries(Object.entries(L).map(([k,v])=>[k,[v.maxCalls,v.maxReportedTokens,v.maxPerCallTokens]])),{
+  planning:[24,450000,65536],"adaptive-execution":[27,650000,48000],
+  backend:[480,1000000,65536],frontend:[336,1000000,65536],test:[240,1000000,65536],
+  docs:[120,500000,65536],data:[120,500000,65536],devops:[120,500000,65536]});
+ const of=(phase,tokens)=>{const budget=new SessionModelUsageBudget();
+  return {budget,model:new BudgetedGeminiModel({delegate:new OfflineDelegate(async function*(){
+   yield response("ok",reported(tokens(),0));}),phase,...L[phase],sessionBudget:budget})};};
+ const ok=of("planning",()=>65536);await collect(ok.model);
+ const over=of("planning",()=>65537);await assert.rejects(collect(over.model),DENY);
+ assert.equal(over.budget.publicSummary().stop.cause,"call_tokens");
+ let left=650000;const adaptive=of("adaptive-execution",()=>{const n=Math.min(48000,left);left-=n;return n;});
+ while(left>0)await collect(adaptive.model);
+ assert.equal(adaptive.model.publicSummary().reported_total_tokens,650000);
+ await assert.rejects(collect(adaptive.model),DENY);
+ assert.deepEqual([adaptive.budget.publicSummary().stop.cause,adaptive.budget.publicSummary().stop.phase],["phase_tokens","adaptive-execution"]);
 });

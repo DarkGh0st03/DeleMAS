@@ -62,7 +62,7 @@ const scriptedScope = () => {
   return v;
 };
 const scriptedThroughClaude = session => ["anthropic-adapter-offline", "gemini-stack-offline"].includes(session?.scripted_provider);
-const SCRIPTED_PROVIDERS = {anthropic: {marker: "anthropic-adapter-offline", model: "claude-sonnet-5-5"},
+const SCRIPTED_PROVIDERS = {anthropic: {marker: "anthropic-adapter-offline", model: "claude-sonnet-5-6"},
   gemini: {marker: "gemini-stack-offline", model: "gemini-3.8-flash"}};
 const PROVIDER_LABELS = {gemini: "Gemini", anthropic: "Claude"};
 const providerLabel = session => PROVIDER_LABELS[session?.model_config?.provider] ?? "Gemini";
@@ -370,6 +370,8 @@ export class EngineerSessions {
   #audits = new Map();
   // Measurement only (DELEMAS_EXPERIMENT_TIMING=1): monotonic origin of each session of this process.
   #origin = new Map();
+  // Model stacks by session, only to record the counters of a failed one.
+  #sessionModels = new Map();
 
   #preflight; #collector;
   constructor({config, core, gitea, store, opa, staging, modelPreflight = preflightModel,
@@ -486,6 +488,7 @@ export class EngineerSessions {
       // "PR forbidden" after a failed test): show the recorded cause too. A
       // model provider failure is reported as such; a PASS is never a cause.
       session.error = executionFailureMessage({error, log: session.log, providerFailure: session.provider_failure});
+      this.#recordUsageSummary(session);
       // Structured stop cause for measurement (the error text stays for people).
       session.execution_stop = executionStopOf({error, log: session.log, providerFailure: session.provider_failure});
       this.#log(session, "Error: " + session.error);
@@ -901,6 +904,19 @@ export class EngineerSessions {
           maxOutputTokens: config.max_output_tokens, client: new ScriptedClaudeClient({scripted, model: config.model})}))};
   }
 
+  /**
+   * Measurement only: the budget counters of a session that failed (a completed
+   * one records them with its result), with the first refusal of the budget
+   * gate, so that the outcome names the limit that was reached.
+   */
+  #recordUsageSummary(session) {
+    try {
+      const summary = this.#sessionModels.get(session.id)?.summary();
+      if (summary) session.model_usage_summary = summary;
+    } catch { /* measurement never interferes */ }
+    this.#sessionModels.delete(session.id);
+  }
+
   #recordModelCall(session, entry) {
     // Retry layer events: diagnostics, not model calls (no provider text).
     if (entry.event) {
@@ -1031,6 +1047,7 @@ export class EngineerSessions {
 
   async #shutdown(id) {
     const live = this.#live.get(id);
+    this.#sessionModels.delete(id);
     if (!live) { this.#closeAudits(id); this.#finalizeExperiment(id); return; }
     this.#live.delete(id);
     clearInterval(live.auditTimer);
@@ -1144,6 +1161,7 @@ export class EngineerSessions {
       // A Planning that failed before becoming live leaves nothing to shut down.
       if (!this.#live.has(session.id)) { this.#closeAudits(session.id); this.#finalizeExperiment(session.id); }
       session.phase = "failed";
+      this.#recordUsageSummary(session);
       session.error = session.provider_failure
         ? providerFailureMessage(session.provider_failure, "Planning")
         : error?.message ?? String(error);
@@ -1329,6 +1347,7 @@ export class EngineerSessions {
       models = await createSessionModels({config, apiKey: process.env[config.credential_env],
         workBranch: session.work_branch,
         record: entry => this.#recordModelCall(sessionRef.current, entry)});
+      this.#sessionModels.set(session.id, models);
       model = models.planning();
       this.#log(session, `Planner: ${providerLabel(session)} (${config.model}, ${config.reasoning.parameter} ` +
         `${config.reasoning.value}), with per-session call and token limits`);
@@ -1344,6 +1363,7 @@ export class EngineerSessions {
       this.#log(session, "Planner: SIMULATED (no AI, no cost)");
       if (scriptedThroughClaude(session)) {
         models = await this.#scriptedClaudeStack(session, sessionRef);
+        this.#sessionModels.set(session.id, models);
         model = models.wrapScripted("planning", model);
         this.#log(session, `Scripted answers go through the ${providerLabel(session)} model stack ` +
           `(${session.model_config.model}, offline, synthetic token counts)`);

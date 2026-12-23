@@ -177,6 +177,47 @@ test("outcome: workflow, failures and interruptions classified; acceptance kept 
     assert.throws(() => validateAcceptance(bad), /Invalid acceptance/u);
 });
 
+test("outcome: the gate's recorded stop names the limit; older records are inferred or left open", () => {
+  const stopped = (cause, extra = {}) => fixture({phase: "failed", error: "an agent ended its Task without completing it",
+    model_usage_summary: {calls_started: 90, max_calls: 160, reported_total_tokens: 1240000, max_reported_tokens: 1250000,
+      stop: {cause, phase: "backend", calls_started: 90}}, ...extra});
+  const expected = {session_calls: "budget_exhaustion", session_tokens: "budget_exhaustion", phase_calls: "budget_exhaustion",
+    phase_tokens: "budget_exhaustion", call_tokens: "budget_exhaustion", response_size: "budget_exhaustion",
+    answer_truncated: "model_failure", answer_blocked: "model_failure", write_proposal_refused: "model_failure",
+    call_timeout: "provider_failure", provider_error: "provider_failure", usage_missing_or_invalid: "provider_failure"};
+  for (const [cause, category] of Object.entries(expected)) {
+    const o = classifyOutcome(stopped(cause));
+    assert.deepEqual([o.category, o.cause, o.cause_source], [category, cause, "recorded"], cause);
+  }
+  // Other calls started after the refusal: the session ended for another reason.
+  const later = stopped("phase_tokens");
+  later.model_usage_summary.calls_started = 95;
+  assert.equal(classifyOutcome(later).cause, undefined);
+  // A provider failure and an Orchestrator blockage keep their own class.
+  assert.equal(classifyOutcome(stopped("provider_error", {provider_failure: {category: "provider_unavailable", phase: "backend"}})).category,
+    "provider_failure");
+  assert.equal(classifyOutcome(stopped("session_tokens", {execution_stop: {kind: "orchestrator_blocked"}})).category, "orchestrator_blocked");
+
+  // Older records: the answer that crossed a ceiling is not in the counters.
+  const limits = {session: {max_calls: 160, max_reported_tokens: 1250000},
+    phases: {"adaptive-execution": {maxCalls: 27, maxReportedTokens: 650000, maxPerCallTokens: 48000}}};
+  const old = (calls, extra = {}) => Object.assign(fixture({phase: "failed", error: "Gemini request budget NO-GO", provider_events: [],
+    model_usage_summary: undefined, model_calls: calls.map(([phase, total_tokens]) => ({phase, ok: true, finish: "STOP", total_tokens})),
+    ...extra}), {experiment_manifest: {limits}});
+  const of = s => { const o = classifyOutcome(s); return [o.category, o.cause_source, /: (.*)$/u.exec(o.evidence)?.[1]]; };
+  assert.deepEqual(of(old([["backend", 1240000], ["backend", 20000]])), ["budget_exhaustion", "inferred", "session_tokens"]);
+  assert.deepEqual(of(old(Array(21).fill(["adaptive-execution", 31000]))), ["budget_exhaustion", "inferred", "phase_tokens"]);
+  assert.deepEqual(of(old([["adaptive-execution", 49000]])), ["budget_exhaustion", "inferred", "call_tokens"]);
+  assert.deepEqual(of(old(Array(27).fill(["adaptive-execution", 10]))), ["budget_exhaustion", "inferred", "phase_calls"]);
+  // Nothing in the record establishes the cause: it is not guessed.
+  assert.deepEqual(of(old([["adaptive-execution", 20000]])).slice(0, 2), ["other", "undetermined"]);
+  // A per-Task turn limit is known only from the role event.
+  const task = fixture({phase: "failed", error: "an agent ended its Task without completing it"});
+  const role = failure_category => [{event: "adk_role_timing", role: "backend", outcome: "failed", failure_category}];
+  assert.equal(classifyOutcome(task, role("model_turn_budget")).category, "budget_exhaustion");
+  assert.equal(classifyOutcome(task, role("controlled_tool_failures")).category, "model_failure");
+});
+
 test("metrics: durations by clock, attempts vs logical calls, synthetic usage never priced, no double counting", () => {
   const s = fixture();
   const d = phaseDurations(s).wall;

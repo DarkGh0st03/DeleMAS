@@ -130,26 +130,37 @@ async function* boundedResponses(source,signal){
  * worker Task or GitHub workflow input. No monetary ceiling is guaranteed.
  */
 // Session ceiling. The A2A BoundedModel
-// enforces separate turns PER TASK; the shared 160-call / 1M-token gate
+// enforces separate turns PER TASK; the shared 160-call / 1.25M-token gate
 // prevents an unbounded sequence of delegated Tasks. This is post-response
 // reported usage, NEVER a guaranteed monetary spending limit.
 const SESSION_MAX_CALLS=160;
-const SESSION_MAX_REPORTED_TOKENS=1_000_000;
+const SESSION_MAX_REPORTED_TOKENS=1_250_000;
 /** Read-only copy of the session ceilings for experiment manifests. */
 export const SESSION_MODEL_LIMITS=Object.freeze({
  max_calls:SESSION_MAX_CALLS,max_reported_tokens:SESSION_MAX_REPORTED_TOKENS,
  per_call_timeout_ms:180000,max_stream_chunks:128,max_response_bytes:1_000_000
 });
 export class SessionModelUsageBudget{
- #calls=0;#tokens=0;#active;#blocked=false;
+ #calls=0;#tokens=0;#active;#blocked=false;#stop=null;
  #ownerCancellation=new AbortController();
  get ownerSignal(){return this.#ownerCancellation.signal;}
- begin(){
+ /**
+  * Diagnostics only: the FIRST reason why a call was refused or an answer
+  * discarded, as a static label (never provider text). It decides nothing;
+  * the outcome classification reads it instead of guessing from the counters,
+  * which exclude the answer that crossed a ceiling.
+  */
+ noteStop(cause,phase){
+  if(!this.#stop)this.#stop=Object.freeze({cause,phase,calls_started:this.#calls});
+ }
+ begin(phase=null){
   if(this.#blocked||this.#active||
      this.#calls>=SESSION_MAX_CALLS||
      this.#tokens>=SESSION_MAX_REPORTED_TOKENS){
    // A competing role trying to use the same provider session poisons
    // the already active request too: its inspect/commit must now reject.
+   this.noteStop(this.#blocked?"session_already_blocked":this.#active?"concurrent_calls":
+    this.#calls>=SESSION_MAX_CALLS?"session_calls":"session_tokens",phase);
    if(this.#active)this.#blocked=true;
    deny();
   }
@@ -158,7 +169,10 @@ export class SessionModelUsageBudget{
   this.#calls++;
   return claim;
  }
- inspect(claim,reportedTokens){
+ inspect(claim,reportedTokens,phase=null){
+  if(!this.#blocked&&this.#active===claim&&nonnegative(reportedTokens)&&
+     this.#tokens+reportedTokens>SESSION_MAX_REPORTED_TOKENS)
+   this.noteStop("session_tokens",phase);
   if(this.#blocked||this.#active!==claim||
      !nonnegative(reportedTokens)||
      this.#tokens+reportedTokens>
@@ -187,6 +201,7 @@ export class SessionModelUsageBudget{
    max_reported_tokens:
      SESSION_MAX_REPORTED_TOKENS,
    blocked:this.#blocked,
+   stop:this.#stop,
    monetary_cap_enforced:false
   });
  }
@@ -285,18 +300,23 @@ export class BudgetedGeminiModel extends BaseLlm{
   if(this.#busy){
    // Reject BOTH overlapping consumers, not just the second one. The
    // first may still be waiting for provider bytes when this happens.
+   this.#sessionBudget?.noteStop("concurrent_calls",this.#phase);
    this.#blocked=true;
    this.#sessionBudget?.fence();
    deny();
   }
   if(this.#blocked||this.#calls>=this.#maxCalls||
-     this.#reportedTotal>=this.#maxTokens)deny();
+     this.#reportedTotal>=this.#maxTokens){
+   this.#sessionBudget?.noteStop(this.#blocked?"session_already_blocked":
+    this.#calls>=this.#maxCalls?"phase_calls":"phase_tokens",this.#phase);
+   deny();
+  }
   // One model instance accepts at most one in-flight request. Claim its
   // per-session call slot synchronously before any provider interaction.
   this.#busy=true;
   let sessionClaim;
   try{
-   sessionClaim=this.#sessionBudget?.begin();
+   sessionClaim=this.#sessionBudget?.begin(this.#phase);
   }catch{
    this.#busy=false;
    this.#blocked=true;
@@ -311,42 +331,49 @@ export class BudgetedGeminiModel extends BaseLlm{
    ...(this.#sessionBudget?[this.#sessionBudget.ownerSignal]:[]),
    ...(signal?[signal]:[])
   ]);
-  let last=null,chunks=0,bytes=0,finished=false;
+  let last=null,chunks=0,bytes=0,finished=false,committed=false;
+  // Same refusals as always; the label only says which check refused.
+  const refuse=cause=>{this.#sessionBudget?.noteStop(cause,this.#phase);deny();};
   const buffered=[];
   try{
    for await(const response of boundedResponses(
     this.#delegate.generateContentAsync(request,stream,combined),combined
    )){
-    if(this.#blocked||combined.aborted||
-       response?.errorCode||response?.errorMessage||
-       ++chunks>128)deny();
+    if(this.#blocked||combined.aborted)deny();
+    if(response?.errorCode||response?.errorMessage)refuse("provider_error");
+    if(++chunks>128)refuse("response_size");
     // Before releasing buffered FunctionTool calls, inspect the ENTIRE
     // provider stream. A truncated/safety-blocked final event must not
     // permit an earlier write proposal to execute. The worker's
     // BoundedModel also checks MAX_TOKENS, but it sees yielded chunks
     // sequentially and may be too late to stop the first tool call.
     const reason=response?.finishReason;
-    if(reason!==undefined&&reason!==null&&reason!=="STOP")deny();
+    if(reason!==undefined&&reason!==null&&reason!=="STOP")
+     refuse(reason==="MAX_TOKENS"?"answer_truncated":"answer_blocked");
     const data=JSON.stringify(response);
     if(typeof data!=="string"||(bytes+=Buffer.byteLength(data))>1_000_000)
-     deny();
+     refuse("response_size");
     if(response?.usageMetadata!==undefined){
      const next=usage(response.usageMetadata);
      if(!next||last&&(next.input<last.input||
-        next.output<last.output||next.total<last.total))deny();
-     if(next.total>this.#maxPerCall||
-        this.#reportedTotal+next.total>this.#maxTokens)deny();
-     if(sessionClaim)this.#sessionBudget.inspect(sessionClaim,next.total);
+        next.output<last.output||next.total<last.total))refuse("usage_missing_or_invalid");
+     if(next.total>this.#maxPerCall)refuse("call_tokens");
+     if(this.#reportedTotal+next.total>this.#maxTokens)refuse("phase_tokens");
+     if(sessionClaim)this.#sessionBudget.inspect(sessionClaim,next.total,this.#phase);
      last=next;
     }
     buffered.push(response);
    }
    // No partial response (especially FunctionTool calls) may be executed
    // without a final, valid provider-reported usage entry.
-   if(this.#blocked||combined.aborted||!last)deny();
-   const proposedWrites=fingerprintModelWrites(buffered,this.#phase,this.#calls,this.#writeBranch);
-   if(this.#proposedWrites.length+proposedWrites.length>256)deny();
+   if(this.#blocked||combined.aborted)deny();
+   if(!last)refuse("usage_missing_or_invalid");
+   let proposedWrites;
+   try{proposedWrites=fingerprintModelWrites(buffered,this.#phase,this.#calls,this.#writeBranch);}
+   catch{refuse("write_proposal_refused");}
+   if(this.#proposedWrites.length+proposedWrites.length>256)refuse("write_proposal_refused");
    if(sessionClaim)this.#sessionBudget.commit(sessionClaim,last.total);
+   committed=true;
    this.#proposedWrites.push(...proposedWrites);
    this.#reportedTotal+=last.total;
    this.#input+=last.input;
@@ -359,6 +386,10 @@ export class BudgetedGeminiModel extends BaseLlm{
   }finally{
    this.#busy=false;
    if(!finished){
+    // Refusals above already left their label; this covers the other ends.
+    this.#sessionBudget?.noteStop(committed?"consumer_stopped":
+     signal?.aborted||this.#ownerCancellation.signal.aborted||this.#sessionBudget.ownerSignal.aborted
+      ?"cancelled":combined.aborted?"call_timeout":"provider_error",this.#phase);
     this.#blocked=true;
     if(sessionClaim)this.#sessionBudget.abandon(sessionClaim);
    }
@@ -375,10 +406,10 @@ export class BudgetedGeminiModel extends BaseLlm{
  */
 export const PRIVATE_GEMINI_SESSION_LIMITS=Object.freeze({
  planning:Object.freeze({
-  maxCalls:24,maxReportedTokens:450000,maxPerCallTokens:48000
+  maxCalls:24,maxReportedTokens:450000,maxPerCallTokens:65536
  }),
  "adaptive-execution":Object.freeze({
-  maxCalls:27,maxReportedTokens:500000,maxPerCallTokens:48000
+  maxCalls:27,maxReportedTokens:650000,maxPerCallTokens:48000
  }),
  backend:Object.freeze({
   maxCalls:480,maxReportedTokens:1_000_000,maxPerCallTokens:65536
