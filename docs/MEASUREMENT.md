@@ -318,7 +318,9 @@ A2A time. Every role execution that starts now writes exactly one event:
 `task_ref` is the first 16 hexadecimal digits of the SHA-256 of the random
 dispatch identifier. The Orchestrator draws a new identifier for every
 dispatch, so a repair or a repeated Task has its own `task_ref`, and the two
-events of one Task are joined by it, never by their times. A failed test run is
+events of one Task are joined by it, never by their times. A verified "no change
+needed" Task ends as `failed` for A2A and as `no_change` in the role event: only
+the role event can tell it from a failure. A failed test run is
 a `failed` role execution; the verified test result stays in the Runner
 records. A process that is killed writes nothing: a missing event is missing
 data, not a zero. The events are diagnostic: no decision, Task result or
