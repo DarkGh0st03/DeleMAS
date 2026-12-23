@@ -56,7 +56,7 @@ trust anchor are verified identically in both modes.
 - **P2 real models** (`run-p2.sh`): prepared, not run. Refuses to start
   without `CAMPAIGN2_PAID_CONSENT=I-accept-model-costs` and `MAX_USD`; stops
   before a session whose worst case (the console's hard cap of 160 calls and
-  1,000,000 tokens per session) could exceed the remaining budget.
+  1,250,000 tokens per session) could exceed the remaining budget.
 
 Workloads: `workloads.json` (W1-W4 performance, S1-S6 scripted security probes).
 

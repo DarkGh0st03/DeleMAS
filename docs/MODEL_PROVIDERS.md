@@ -116,7 +116,7 @@ any tool runs. ADK's `stream` flag is ignored.
 Current Claude models think adaptively, and Claude Opus 5.5 and Fable 5.2
 cannot turn thinking off. During tool use the thinking blocks of the last
 assistant turn must be sent back complete and unmodified; on the models with
-preserved thinking (Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.x) a block is
+preserved thinking (Opus 5.5, Sonnet 5.6, Sonnet 5.5, Haiku 5.5, Fable 5.x) a block is
 also bound to the exact earlier conversation (system prompt, tools, earlier
 messages).
 
@@ -217,12 +217,29 @@ prices, sources and what the estimate leaves out are in
 | Provider | API ID | Status | Reasoning setting | Verified |
 |---|---|---|---|---|
 | Google Gemini | `gemini-3.8-flash` | validated (earlier real sessions) | `thinkingLevel` `LOW` | existing validated configuration; Google documentation not reachable from this environment on 09/12/2026 |
+| Anthropic | `claude-sonnet-5-6` | offline-validated | `effort` `low` / `medium` / `high` (default `medium`) | Anthropic model page, 23/12/2026 |
 | Anthropic | `claude-sonnet-5-5` | offline-validated | `effort` `low` / `medium` / `high` (default `low`) | Anthropic models overview, 09/12/2026 |
 | Anthropic | `claude-opus-5-5` | offline-validated | `effort` `low` / `medium` / `high` (default `low`) | same |
 | Anthropic | `claude-haiku-5-5` | offline-validated | `effort` `low` / `medium` / `high` (default `low`) | same |
 
 "Offline-validated" means mocked responses and fixtures only: no real Claude
 call was made in this phase.
+
+**Final evaluation.** Every role of both configurations uses
+`claude-sonnet-5-6` with effort `medium`, chosen per session like any other
+model; the previous models stay available. Facts read in Anthropic's
+documentation on 23/12/2026: fixed ID without date suffix; context 1M tokens,
+output up to 128K; adaptive thinking always on (`disabled`, `between_tools` and
+`enabled` with a budget are refused with a 400); `tool_choice` `auto` or `none`
+only; no sampling parameters and no assistant prefill; earlier messages,
+system prompt and tools must stay unchanged when thinking blocks are returned;
+input 2, output 10, cache write 2.50 (5 min) or 4 (1 h), cache read 0.10 USD per
+million tokens, with no long-context surcharge; thinking billed as output. The
+documentation does not say whether failed, timed-out or cancelled requests are
+billed. The adapter already met these rules, so it was not changed
+(`anthropic-adk-model.test.mjs`). It sends one non-streaming request, which the
+SDK allows up to 21,333 output tokens; the largest cap in use is 20,480. The
+adapter has no model fallback and does not enable prompt caching.
 
 ## 5. Comparability
 
@@ -263,11 +280,11 @@ provider layer. No limit was changed and no budget was raised in this phase.
 | Limit | Effect of the provider layer | Recommendation |
 |---|---|---|
 | Planner snapshot repetition | **Fixed at the source** (pre-pilot refinement): the path lists reach the model once, in the first message; the `read_file`/`read_files` schemas carry a bounded string checked against the trusted snapshot, identically for Gemini and Claude (tool declarations about 1.1 KB at any repository size). The first message is still resent every turn by ADK; prompt caching is not enabled for either provider, and cached tokens would count toward the token budgets. | Measure the provider-reported input of the first Planning call in the pilots; see [`SCALABILITY_LIMITS.md`](SCALABILITY_LIMITS.md). |
-| Planning tokens (48k per call, 450k per Planning) | The limit is on provider-reported tokens. Gemini and Claude use different tokenizers, so the same snapshot reaches the 48k ceiling at different repository sizes per provider. | Do not raise now. In Phase 5, record per provider the input tokens of the first Planning call against snapshot size, and report the binding repository size per provider. |
+| Planning tokens (48k per call at the time of this review, 65,536 since 23/12/2026; 450k per Planning) | The limit is on provider-reported tokens. Gemini and Claude use different tokenizers, so the same snapshot reaches the 48k ceiling at different repository sizes per provider. | Do not raise now. In Phase 5, record per provider the input tokens of the first Planning call against snapshot size, and report the binding repository size per provider. |
 | Thinking inside the token budget | Gemini's total includes `thoughtsTokenCount`; Claude's `output_tokens` include thinking. Both totals include reasoning, so both are bounded, but the amounts are not comparable. | Keep the same budgets for both; do not compare reasoning amounts across providers. |
 | Planning checkpoint (256 KiB) | Unaffected: the checkpoint holds the snapshot and the proposal, not provider output formats. | None. |
 | Operational Root lifetime (about 28 minutes) | Claude latency per call is unmeasured. Higher effort can lengthen calls, and a 180 s call limit still applies. | Use the default `low` effort for campaigns, record wall time per call (already recorded), and check Root-lifetime margins in the first paid Claude pilot. |
-| Session call and token budgets (160 calls, 1M tokens) | Shared by both providers without change. Calls are comparable; tokens are not (different tokenizers). | Keep. Report calls and tokens separately per provider. |
+| Session call and token budgets (160 calls, 1.25M tokens; 1M at the time of this review) | Shared by both providers without change. Calls are comparable; tokens are not (different tokenizers). | Keep. Report calls and tokens separately per provider. |
 | Discovery and path syntax | Unaffected (Gateway, credential and Planner rules). The tool schemas no longer carry path `enum` lists, so their size no longer grows with the repository. | The first message of a 3,000-path snapshot is still about 130 KB (offline); check the provider-reported input in the first pilot before large-repository campaigns. |
 | Non-JavaScript failure parsing | Unaffected (Runner, test profile). | None. |
 | New: one non-streaming Claude request per call | Bounded by the existing 180 s per call; the worker output cap (20480 tokens) is within the SDK's non-streaming guidance. | Keep. If output caps are ever raised, move the adapter to streaming with whole-response buffering (the budget gate already buffers). |

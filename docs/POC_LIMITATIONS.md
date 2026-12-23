@@ -35,7 +35,7 @@ without a concrete need.
 | Writes in one write-set Task / permissions in one Task | 8 / 16 | same file (`MAX_TASK_WRITES`, `MAX_TASK_EFFECTS`) |
 | Child credentials and Orchestrator decisions per session | 24 / 25 | `poc/engineer-console/src/sessions.mjs` |
 | Independently verified test failures per session | 4 (3 in scripted sessions) | `sessions.mjs` |
-| Model usage per session | 160 calls and 1,000,000 reported tokens, shared by all roles; this is not a monetary limit | `poc/apps/orchestrator/src/gemini-session-budget.mjs` |
+| Model usage per session | 160 calls and 1,250,000 reported tokens, shared by all roles; this is not a monetary limit | `poc/apps/orchestrator/src/gemini-session-budget.mjs` |
 
 A requirement that needs more than these bounds must be split into several
 sessions. Raising them widens what one Engineer approval can authorise.
@@ -43,8 +43,8 @@ sessions. Raising them widens what one Engineer approval can authorise.
 ## Model provider
 
 Real sessions use Gemini (`GEMINI_MODEL`, default `gemini-3.8-flash`). On
-the comparison branch they can also use Anthropic Claude (Sonnet 5.5, Opus
-5.5, Haiku 5.5), chosen per session from a trusted catalog; the Claude path
+the comparison branch they can also use Anthropic Claude (Sonnet 5.6, Sonnet
+5.5, Opus 5.5, Haiku 5.5), chosen per session from a trusted catalog; the Claude path
 has been validated offline only (see [`MODEL_PROVIDERS.md`](MODEL_PROVIDERS.md)).
 Scripted sessions use deterministic offline models and are for validation.
 
@@ -86,6 +86,12 @@ npm workspaces and common web frameworks), Python projects (Django, Flask,
 FastAPI, Streamlit) and static sites with `index.html`. Anything else, including
 projects that only have a `Dockerfile`, is configured by hand in the console.
 The `staging` service mounts the host Docker socket (see the root README).
+Its Gitea account reads code and pull requests of **every** repository of the
+local organisation (team `staging-deploy`, read-only, one member). A team
+limited to chosen repositories would have to be updated on every import and
+whenever staging is switched on, by a component that today has no team rights;
+the wider read scope is accepted because the account cannot write and is
+unknown to the agents, the Gateway and the Runner.
 Source: `poc/engineer-console/src/staging-detect.mjs`.
 
 ## Specialist roles

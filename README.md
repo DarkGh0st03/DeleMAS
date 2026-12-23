@@ -381,8 +381,8 @@ More detail and troubleshooting are in [`docs/LOCAL_SETUP.md`](docs/LOCAL_SETUP.
    permission review and the summary. CapAgent is offered when its binding is
    available (see the environment page).
 4. **Choose the model** (this branch): provider and model from the trusted
-   catalog (Gemini `gemini-3.8-flash`, the default, or Claude Sonnet 5.5,
-   Opus 5.5 or Haiku 5.5) and its reasoning setting (Gemini thinking level,
+   catalog (Gemini `gemini-3.8-flash`, the default, or Claude Sonnet 5.6,
+   Sonnet 5.5, Opus 5.5 or Haiku 5.5) and its reasoning setting (Gemini thinking level,
    Claude effort). Any framework can be combined with any model. The choice
    is fixed before Planning and shown with the session. See
    [`docs/MODEL_PROVIDERS.md`](docs/MODEL_PROVIDERS.md).

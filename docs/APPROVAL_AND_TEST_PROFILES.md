@@ -212,8 +212,12 @@ The complete inventory is in [`SCALABILITY_LIMITS.md`](SCALABILITY_LIMITS.md).
   decisions per session, 160 model calls per session, and an operational Root
   of about 28 minutes.
 
-None of these was raised: each one is a security bound, a cost bound or part
-of what the Planner sees, and changing it is a separate decision.
+None of these was raised in that work: each one is a security bound, a cost
+bound or part of what the Planner sees, and changing it is a separate decision.
+On 23/12/2026 only three token ceilings were raised (session, adaptive
+execution, one Planning call; see
+[`SCALABILITY_LIMITS.md`](SCALABILITY_LIMITS.md), "Budgets of the final
+evaluation").
 
 ### Recommendation for the experimental campaign
 

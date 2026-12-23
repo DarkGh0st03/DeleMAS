@@ -193,8 +193,8 @@ Legend
 
 | Location (constant) | Value | Rationale | Enforced at | Scope | Kind | Impact | Raise? |
 |---|---|---|---|---|---|---|---|
-| `gemini-session-budget.mjs:136-137` `SESSION_MAX_CALLS`, `SESSION_MAX_REPORTED_TOKENS` | 160 calls and 1,000,000 reported tokens per session, shared by all roles | "prevents an unbounded sequence of delegated Tasks … NEVER a guaranteed monetary spending limit" | `SessionModelUsageBudget` | COMMON | RES (cost) | **R**: Planning ≤ 24 + decisions ≤ 27 + ~10 turns × Tasks. 10–12 Tasks reach about 160 **(est.)** | **Likely** |
-| `gemini-session-budget.mjs:371-397` `PRIVATE_GEMINI_SESSION_LIMITS` | planning 24 calls / 450k / **48,000 per call**; adaptive-execution 27 / 500k / 48k; backend 480 / 1M / 65,536; frontend 336; test 240; docs, data, devops 120 / 500k | "Limits per model INSTANCE and entire SESSION" | `BudgetedGeminiModel` | COMMON | RES | **T for Planning**: every Planning call carries the whole snapshot about 3 times (C). ~1,000 files ≈ 40k tokens before any read **(est.)**. 450k / ~40k ≈ 11 usable calls | **Yes**, or remove the snapshot or enum from the prompt |
+| `gemini-session-budget.mjs:136-137` `SESSION_MAX_CALLS`, `SESSION_MAX_REPORTED_TOKENS` | 160 calls and 1,250,000 reported tokens per session, shared by all roles (1,000,000 until 23/12/2026) | "prevents an unbounded sequence of delegated Tasks … NEVER a guaranteed monetary spending limit" | `SessionModelUsageBudget` | COMMON | RES (cost) | **R**: Planning ≤ 24 + decisions ≤ 27 + ~10 turns × Tasks. 10–12 Tasks reach about 160 **(est.)** | **Likely** |
+| `gemini-session-budget.mjs:371-397` `PRIVATE_GEMINI_SESSION_LIMITS` | planning 24 calls / 450k / **65,536 per call** (48,000 until 23/12/2026); adaptive-execution 27 / 650k (500k until 23/12/2026) / 48k; backend 480 / 1M / 65,536; frontend 336; test 240; docs, data, devops 120 / 500k | "Limits per model INSTANCE and entire SESSION" | `BudgetedGeminiModel` | COMMON | RES | **T for Planning**: every Planning call carries the whole snapshot about 3 times (C). ~1,000 files ≈ 40k tokens before any read **(est.)**. 450k / ~40k ≈ 11 usable calls | **Yes**, or remove the snapshot or enum from the prompt |
 | `gemini-session-budget.mjs:206-207` | hard caps: calls ≤ 512, tokens ≤ 1,000,000, per call ≤ 65,536 | not stated | constructor | COMMON | RES | — | Ceiling for any raise |
 | `gemini-session-budget.mjs:317,326` | ≤ 128 stream chunks and ≤ 1,000,000 bytes per response | not stated | budget wrapper | COMMON | RES | R | No |
 | `gemini-session-budget.mjs:343` | ≤ 256 proposed write fingerprints per model | not stated | budget wrapper | COMMON | RES | R | No |
@@ -268,7 +268,7 @@ Legend
 ## Most likely binding limits for the planned experiments (a few thousand files, 5–40 files per requirement)
 
 - Repository-size driven, in the order they bind (estimated):
-  1. Planning tokens: 48k per call and 450k per Planning, with the snapshot sent ×3 per call.
+  1. Planning tokens: 65,536 per call and 450k per Planning (48k per call when this list was estimated, with the snapshot sent ×3 per call; it is now sent once).
   2. `getTreeModes` truncation above 1000 tree entries **(Gitea default)**, and the 3 s execution Gitea timeout.
   3. The 256 KiB checkpoint.
   4. 4096 snapshot paths.
@@ -276,7 +276,7 @@ Legend
   6. Path character set.
 - Requirement-size driven:
   1. ~28 min operational Root lifetime (30-min receipt).
-  2. 160 calls / 1M tokens per session.
+  2. 160 calls / 1.25M tokens per session.
   3. 24 Children / 25 decisions.
   4. 128 permissions per Root: a cryptographic parameter on the DeleMAS side, mirrored on the CapAgent side.
 - Probably adequate: 15 / 8 / 16 per Task, 256 per proposal, wallet sizes, CapAgent restriction sizes (15 tokens per capability scaled by bundling; widened on 21/12/2026, see section F), Gateway body and evidence sizes.
@@ -308,6 +308,18 @@ Legend
   it can be read in the snapshot but never granted.
 - **3 s Gitea timeout during execution.** Unchanged. The tree change above
   removes the one call whose cost grew with repository size.
+
+## Budgets of the final evaluation (23/12/2026)
+
+Three token ceilings were raised after the R3 pilot, for both mechanisms and
+every provider: session 1,000,000 → 1,250,000, adaptive execution 500,000 →
+650,000, one Planning call 48,000 → 65,536. Everything else is unchanged: 160
+calls, 27 adaptive calls, 25 decisions, 24 Tasks, 16 effects per Task, 128
+permissions, 450,000 Planning tokens, the specialists' limits, output caps,
+timeouts and credential lifetimes. The ceilings are computational; the answer
+that crosses one is refused, although the provider may already have billed it.
+A session can therefore report at most 1,250,000 tokens in accepted answers
+plus one refused answer.
 
 ## Measuring the retained limits
 
@@ -343,7 +355,7 @@ trusted because of its syntax. Both mechanisms and both providers use the same
 tool schemas. Effect at 3,000 short paths: first request 245 KB → 134 KB
 (−46%), tool declarations 113 KB → 1.1 KB, estimated input tokens ~61k → ~33k,
 which brings the first Planning call under the 48,000-token per-call Planning
-budget (estimate). With long paths (about 100 characters) the request still
+budget of that time (estimate; 65,536 since 23/12/2026). With long paths (about 100 characters) the request still
 exceeds that budget at about 1,800 paths (estimate).
 
 **Large files.** A read whose verified content exceeds 24,000 bytes now returns

@@ -213,7 +213,7 @@ Container logs are lost when the containers are recreated, so save them
 before any `down`/`up`:
 
 ```bash
-$DC logs app | grep -E '"event":"(adk_tool_timing|adk_task_outcome|adk_role_timing)"' > agent-events.log
+$DC logs app | grep -E '"event":"(adk_tool_timing|adk_task_outcome|adk_role_timing|adk_role_not_started|a2a_timing)"' > agent-events.log
 ```
 
 A read-only summary of every session kept in the state volume (outcome,

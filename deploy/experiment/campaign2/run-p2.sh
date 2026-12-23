@@ -10,7 +10,7 @@
 #                                   worst-case cost could exceed the budget left
 #   PROVIDER, MODEL (catalog id), EFFORT (optional), and the provider key in .env
 # The worst case of one session is the console's hard cap (160 calls,
-# 1,000,000 reported tokens; gemini-session-budget.mjs) priced with
+# 1,250,000 reported tokens; gemini-session-budget.mjs) priced with
 # WORST_USD_PER_SESSION (default: derived below for the catalog models).
 #
 #   deploy/experiment/campaign2/run-p2.sh OUT_DIR
@@ -22,11 +22,11 @@ set -euo pipefail
 OUT=${1:?usage: run-p2.sh OUT_DIR}
 [ "${CAMPAIGN2_PAID_CONSENT:-}" = "I-accept-model-costs" ] || { echo "P2 refused: no paid consent" >&2; exit 3; }
 MAX_USD=${MAX_USD:?set MAX_USD}; PROVIDER=${PROVIDER:?}; MODEL=${MODEL:?}
-case "$MODEL" in   # 1,000,000 tokens, 80% input / 20% output, list prices of model-pricing.json
-  gemini-3.8-flash)  W=2.70 ;;  # 2027 prices 1.50 / 7.50
-  claude-haiku-5-5)  W=0.90 ;;  # > 100k prompt tier 0.50 / 2.50
-  claude-sonnet-5-5) W=3.60 ;;  # 2 / 10
-  claude-opus-5-5)   W=7.20 ;;  # 4 / 20
+case "$MODEL" in   # 1,250,000 tokens, 80% input / 20% output, list prices of model-pricing.json
+  gemini-3.8-flash)  W=3.40 ;;  # 2027 prices 1.50 / 7.50
+  claude-haiku-5-5)  W=1.15 ;;  # > 100k prompt tier 0.50 / 2.50
+  claude-sonnet-5-6|claude-sonnet-5-5) W=4.50 ;;  # 2 / 10
+  claude-opus-5-5)   W=9.00 ;;  # 4 / 20
   *) W=${WORST_USD_PER_SESSION:?unknown model: set WORST_USD_PER_SESSION} ;;
 esac
 WORST=${WORST_USD_PER_SESSION:-$W}

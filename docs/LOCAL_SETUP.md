@@ -282,8 +282,8 @@ l'Engineer firma.
 
 ### Prova con un modello reale (a pagamento)
 
-Sul branch di confronto il composer offre anche Claude (Sonnet 5.5, Opus 5.5,
-Haiku 5.5): imposta `ANTHROPIC_API_KEY` nel file `.env` (chiave della Claude
+Sul branch di confronto il composer offre anche Claude (Sonnet 5.6, Sonnet 5.5,
+Opus 5.5, Haiku 5.5): imposta `ANTHROPIC_API_KEY` nel file `.env` (chiave della Claude
 Console, non un abbonamento claude.ai) e scegli il modello prima del Planning.
 Dettagli in [`MODEL_PROVIDERS.md`](MODEL_PROVIDERS.md). La procedura sotto vale
 per Gemini; per Claude è la stessa con la chiave Anthropic.
@@ -298,7 +298,7 @@ per Gemini; per Claude è la stessa con la chiave Anthropic.
    la console fa un **controllo gratuito** (sola lettura, nessun token) di
    chiave e modello: se Google li rifiuta, la sessione si ferma subito.
 3. Limiti di sicurezza (gli stessi del codice canonico): chiamate e token per
-   fase e per ruolo, al massimo **160 chiamate e 1.000.000 di token riportati
+   fase e per ruolo, al massimo **160 chiamate e 1.250.000 token riportati
    per sessione**; ogni risposta troncata, bloccata o fuori budget viene
    scartata e la Root revocata. **Non è un tetto in euro**: Google può
    addebitare anche chiamate scartate o fallite, quindi imposta un limite di
@@ -400,6 +400,15 @@ agenti, così l'Engineer la guarda **prima** di decidere il merge:
 L'anteprima esegue codice scritto dagli agenti, quindi ha le stesse restrizioni
 dell'app di prova; non concede nulla: il merge resta una tua decisione.
 Serve che la repository abbia l'app di prova attiva.
+
+Per leggere le PR, il team `staging-deploy` ha la sola lettura su codice
+(`repo.code`) e pull request (`repo.pulls`). Il servizio `gitea-bootstrap`
+controlla questo permesso a ogni avvio: lo crea nelle installazioni nuove, lo
+aggiunge in quelle esistenti e non modifica nulla se è già presente (anche se
+aggiunto a mano). Il team vale per tutte le repository dell'organizzazione
+locale, così quelle importate dopo non richiedono altri passi; l'unico membro è
+`staging-deployer`. Gli agenti, il Gateway e il Runner usano altri account, che
+non cambiano.
 
 Comandi utili:
 

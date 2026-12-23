@@ -55,7 +55,7 @@ Design rules:
 - **Reuse before adding.** The existing timing lines (`credential_lifecycle_timing`,
   `native_crypto_ipc_timing`, `mcp_crypto_timing`, `mcp_worker_timing`,
   `orchestrator_decision_timing`, `adk_llm_timing`, `adk_role_timing`,
-  `adk_tool_timing`, `a2a_timing`, `capagent_verification_timing`,
+  `adk_role_not_started`, `adk_tool_timing`, `a2a_timing`, `capagent_verification_timing`,
   `credential_op_timing`, `evm_tx_timing`, `vc_verification_timing`,
   `runner_phase_timing`), the Gateway decision fields (verification, OPA,
   provider and total time, VP size, chain depth, disclosed permission count),
@@ -302,6 +302,53 @@ k, depth, rep, value, unit`.
 Example exports, clearly labelled synthetic, are in
 [`reproducibility/measurement-examples/`](reproducibility/measurement-examples/).
 
+### 7.0 Task timing and failure causes (23/12/2026)
+
+**One role event per started role.** Before this date a specialist wrote
+`adk_role_timing` only when its Task ended with changes or passed tests, so the
+time of read-only, no-change and failed Tasks could not be separated from the
+A2A time. Every role execution that starts now writes exactly one event:
+
+| Event | Fields | Written |
+|---|---|---|
+| `adk_role_timing` | `role`, `task_ref`, `duration_ms`, `outcome` (`completed`, `no_change`, `failed`, `interrupted`), and for a failure `failure_category` (a fixed label) | once, when the role ends |
+| `adk_role_not_started` | `role`, `task_ref`; **no duration** | instead of the former, when the Task ends before its role starts |
+| `a2a_timing` | `task_ref`, `phase`, `outcome` (`completed`, `failed`, `interrupted`, `not_accepted`), `wall_ms`, HTTP times, `polls` | once per submitted Task |
+
+`task_ref` is the first 16 hexadecimal digits of the SHA-256 of the random
+dispatch identifier. The Orchestrator draws a new identifier for every
+dispatch, so a repair or a repeated Task has its own `task_ref`, and the two
+events of one Task are joined by it, never by their times. A failed test run is
+a `failed` role execution; the verified test result stays in the Runner
+records. A process that is killed writes nothing: a missing event is missing
+data, not a zero. The events are diagnostic: no decision, Task result or
+authorization reads them.
+
+`a2a_timing.wall_ms - adk_role_timing.duration_ms` of the same Task is the
+**residual A2A coordination time**: submission, start of the Task, waiting
+between two polls (up to 3 s) and delivery of the result. It is not network
+latency.
+
+**Cause of a budget stop.** The gate answers every refusal with the same
+message. `model_usage_summary.stop` now records its first refusal (`cause`,
+`phase`, `calls_started`), and is written for failed sessions as well; the
+decision to refuse is unchanged.
+
+| `cause` | Outcome class |
+|---|---|
+| `session_calls`, `session_tokens`, `phase_calls`, `phase_tokens`, `call_tokens`, `response_size` | `budget_exhaustion` |
+| `answer_truncated` (output cap), `answer_blocked`, `write_proposal_refused` | `model_failure` |
+| `provider_error`, `call_timeout`, `usage_missing_or_invalid` | `provider_failure` |
+
+The outcome carries `cause` and `cause_source`: `recorded` (from the gate or
+the role event), `inferred` (older records: the recorded calls and the limits
+in the manifest show which ceiling was crossed) or `undetermined` (nothing in
+the record establishes it; the class is then `other`, not a guess). A Task that
+used all its model turns is `budget_exhaustion` with cause `task_model_turns`.
+The answer that crosses a ceiling is refused and is not in the gate's counters,
+but it is in the model-call records, so its tokens are counted once in the cost
+estimate.
+
 ### 7.1 Additions after session s-ad3373c497bf (December 2026)
 
 **Outcome.** The console records a structured stop cause
@@ -394,8 +441,9 @@ source URL, retrieval date, validity interval and conditions:
 | Model | Input | Output | Cache write 5 min / 1 h | Cache read | Source, retrieved |
 |---|---|---|---|---|---|
 | Claude Opus 5.5 | 4 | 20 | 5 / 8 | 0.20 | Anthropic pricing page, 2026-12-09 |
-| Claude Sonnet 5.5 | 2 | 10 | 2.50 / 4 | 0.10 | same |
-| Claude Haiku 5.5, prompt ≤ 100k tokens | 0.10 | 0.50 | 0.125 / 0.20 | 0.01 | same |
+| Claude Sonnet 5.6 | 2 | 10 | 2.50 / 4 | 0.10 | Anthropic pricing page, 2026-12-23 |
+| Claude Sonnet 5.5 | 2 | 10 | 2.50 / 4 | 0.10 | as Opus 5.5 |
+| Claude Haiku 5.5, prompt ≤ 100k tokens | 0.10 | 0.50 | 0.125 / 0.20 | 0.01 | as Opus 5.5 |
 | Claude Haiku 5.5, prompt > 100k tokens | 0.50 | 2.50 | 0.625 / 1 | 0.05 | same |
 | Gemini 3.8 Flash, until 2026-12-31 | 0.75 | 3.75 | — | 0.075 | Google pricing page, 2026-12-05 (not re-verified from this environment) |
 | Gemini 3.8 Flash, from 2027-01-01 | 1.50 | 7.50 | — | 0.15 | same |
@@ -562,7 +610,7 @@ assumptions, CapAgent algorithms and security bounds are unchanged.
 | Topic | Observation | Proposal | What the new records measure |
 |---|---|---|---|
 | Snapshot repetition in Planning | The full snapshot goes into the first message and into two tool enums, resent every turn | **Done**: the snapshot is sent once; the tool schemas take a bounded path checked against the trusted snapshot (−46% request size at 3,000 paths, offline) | `adk_llm_timing` input tokens per Planning call |
-| Planning tokens | per-call cap 48 000, session cap 450 000 | decide from measured per-call input tokens on the candidate repositories | model invocations by role |
+| Planning tokens | per-call cap 65 536 (48 000 until 23/12/2026), session cap 450 000 | decide from measured per-call input tokens on the candidate repositories | model invocations by role |
 | Checkpoint size | signed checkpoint ≤ 256 KiB including the snapshot | **Mitigated**: a snapshot that can never fit is refused before Planning; storing the snapshot by digest is not needed below about 250 KB of snapshot (about 3,000 paths of ordinary length) | manifest `repository.characterization` |
 | Root lifetime | operational Root validity is fixed (about 28 minutes); long executions could outlive it | set it from the measured execution time distribution | `execution_ms_wall`, `credential_expiry` outcomes |
 | Budgets | per-role call and token budgets | review per role after pilot sessions | `budget_exhaustion` outcomes, per-role usage |
