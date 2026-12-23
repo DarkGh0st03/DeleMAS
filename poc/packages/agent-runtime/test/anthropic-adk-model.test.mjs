@@ -252,3 +252,37 @@ test("ADK agent: invalid tool arguments from Claude are rejected by the tool sch
   } catch { /* ADK may surface the tool error */ }
   assert.equal(executions, 0);
 });
+
+test("Claude Sonnet 5.6 at medium effort: one non-streaming request the documented API accepts, thinking returned unchanged", async () => {
+  const thinking = {type: "thinking", thinking: "", signature: "sig-56"};
+  const client = fakeClient([
+    message([thinking, {type: "tool_use", id: "toolu_1", name: "lookup", input: {key: "alpha"}}], "tool_use"),
+    message([{type: "text", text: "done"}], "end_turn")]);
+  const lookup = new FunctionTool({name: "lookup", description: "Look up a key",
+    parameters: z.object({key: z.enum(["alpha"])}), execute: async ({key}) => ({key})});
+  const agent = new LlmAgent({name: "sonnet_offline_agent", instruction: "Use the tool.", tools: [lookup],
+    model: new AnthropicClaudeModel({model: "claude-sonnet-5-6", effort: "medium", maxOutputTokens: 128000, client}),
+    generateContentConfig: {maxOutputTokens: 20480}});
+  const sessionService = new InMemorySessionService();
+  const runner = new Runner({appName: "sonnet_offline", agent, sessionService});
+  await sessionService.createSession({appName: "sonnet_offline", userId: "u", sessionId: "s"});
+  for await (const event of runner.runAsync({userId: "u", sessionId: "s",
+    newMessage: {role: "user", parts: [{text: "alpha?"}]}})) assert.equal(event.errorCode, undefined);
+  const [first, second] = client.calls.map(c => c.body);
+  assert.equal(client.calls.length, 2);
+  for (const body of [first, second]) {
+    assert.equal(body.model, "claude-sonnet-5-6");
+    assert.deepEqual(body.thinking, {type: "adaptive"});
+    assert.deepEqual(body.output_config, {effort: "medium"});
+    // Rejected by the model (sampling, forced tools) or paid extra (caching): never sent.
+    for (const key of ["temperature", "top_p", "top_k", "cache_control", "fallbacks"]) assert.equal(key in body, false, key);
+    assert.ok(!body.tool_choice || ["auto", "none"].includes(body.tool_choice.type));
+    assert.equal(JSON.stringify(body).includes("cache_control"), false);
+    assert.equal(body.messages.at(-1).role, "user", "no assistant prefill");
+    assert.ok(body.max_tokens <= 21333, "within the SDK's non-streaming bound");
+  }
+  // Append-only: the second request starts with the first one, unchanged.
+  assert.deepEqual(second.messages.slice(0, first.messages.length), first.messages);
+  assert.deepEqual([second.system, second.tools], [first.system, first.tools]);
+  assert.deepEqual(second.messages.find(m => m.role === "assistant").content[0], thinking);
+});

@@ -13,7 +13,8 @@ test("default catalog: validated Gemini stays the default, Claude models listed 
   assert.deepEqual(catalog.default, {provider: "gemini", model: VALIDATED_GEMINI_MODEL});
   assert.equal(catalogModel(catalog, VALIDATED_GEMINI_MODEL).reasoning.default, "LOW");
   assert.deepEqual(catalog.models.filter(m => m.provider === "anthropic").map(m => m.id),
-    ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]);
+    ["claude-sonnet-5-6", "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]);
+  assert.equal(catalogModel(catalog, "claude-sonnet-5-6").reasoning.default, "medium");
   assert.ok(Object.isFrozen(catalog) && Object.isFrozen(catalog.models[0].reasoning));
   assert.match(catalog.sha256, /^[a-f0-9]{64}$/u);
 });

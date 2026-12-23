@@ -42,6 +42,18 @@
     },
     {
       "provider": "anthropic",
+      "model": "claude-sonnet-5-6",
+      "valid_from": null,
+      "valid_until": null,
+      "label": "standard",
+      "prices": {"input": 2, "output": 10, "cache_write_5m": 2.50, "cache_write_1h": 4, "cache_read": 0.10},
+      "conditions": ["Claude API, standard (not batch)", "inference_geo global (inference_geo us: 1.1x on all categories, not modelled)", "thinking tokens billed as output (Thinking documentation)"],
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "retrieved": "2026-12-23",
+      "verification": "read from the official page on 2026-12-23"
+    },
+    {
+      "provider": "anthropic",
       "model": "claude-sonnet-5-5",
       "valid_from": null,
       "valid_until": null,

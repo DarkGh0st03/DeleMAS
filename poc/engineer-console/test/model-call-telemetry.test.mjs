@@ -83,6 +83,25 @@ test("Claude session stack: provider-tagged records per physical attempt, 529 re
   assert.equal(summary.max_calls, 160, "session budget unchanged");
 });
 
+test("an answer refused by the budget gate stays in the records with its usage, once, and names the limit", async () => {
+  const records = [];
+  const config = resolveModelSelection(trustedModelCatalog(), {provider: "anthropic", model: "claude-sonnet-5-6", reasoning: "medium"});
+  const client = fakeAnthropic([claudeMessage("ok", {input_tokens: 60000, output_tokens: 500}),
+    claudeMessage("too large", {input_tokens: 65000, output_tokens: 600})]);
+  const models = await createSessionModels({config, apiKey: "unused", record: e => records.push(e),
+    createProvider: ({model}) => new AnthropicClaudeModel({model, effort: "medium", client})});
+  const call = () => drainAll(models.planning().generateContentAsync(
+    {contents: [{role: "user", parts: [{text: "plan"}]}], config: {maxOutputTokens: 12288}}, false));
+  await call();
+  await assert.rejects(call(), /budget NO-GO/u);
+  const summary = models.summary();
+  assert.deepEqual([summary.reported_total_tokens, summary.stop.cause, summary.stop.phase, summary.stop.calls_started],
+    [60500, "call_tokens", "planning", 2], "the refused answer is not in the gate's counter");
+  const billed = records.filter(r => !r.event && Number.isSafeInteger(r.total_tokens));
+  assert.deepEqual(billed.map(r => r.total_tokens), [60500, 65600], "each provider answer recorded once");
+  assert.ok(billed.every(r => r.model === "claude-sonnet-5-6" && r.reasoning === "effort=medium"));
+});
+
 test("Gemini session stack: the session thinking level is bound to every request", async () => {
   const seen = [];
   class Capture extends BaseLlm {

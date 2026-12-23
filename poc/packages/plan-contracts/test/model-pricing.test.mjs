@@ -31,6 +31,7 @@ test("Claude: thinking never added twice, cache reads at the cache price, cache 
     cache_read_input_tokens: 2000, cache_creation_input_tokens: 0, ...extra}, thinking_tokens: null});
   // 1000*2 + 2000*0.10 + 500*10 = 7200 per 1M
   assert.equal(estimateAttemptCost(pu()).cost_usd, 0.0072);
+  assert.equal(estimateAttemptCost({...pu(), model: "claude-sonnet-5-6"}).cost_usd, 0.0072, "same verified prices");
   assert.equal(estimateAttemptCost(pu({cache_creation_input_tokens: 100})).status, "no_price");
   assert.equal(estimateAttemptCost(pu({cache_creation_input_tokens: 100, cache_creation_5m_input_tokens: 60,
     cache_creation_1h_input_tokens: 40})).cost_usd, 0.0072 + (60 * 2.5 + 40 * 4) / 1e6);

@@ -38,6 +38,26 @@
     },
     {
       "provider": "anthropic",
+      "id": "claude-sonnet-5-6",
+      "display_name": "Claude Sonnet 5.6",
+      "status": "offline-validated",
+      "context_window_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "generation_parameters": ["max_output_tokens", "effort"],
+      "reasoning": {"parameter": "effort", "values": ["low", "medium", "high"], "default": "medium"},
+      "usage_reporting": {
+        "input": "input_tokens + cache_read_input_tokens + cache_creation_input_tokens",
+        "output": "output_tokens, includes thinking",
+        "thinking": "included in output_tokens; not recorded separately",
+        "cached": "cache_read_input_tokens"
+      },
+      "verification": {
+        "source": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview",
+        "date": "2026-12-23"
+      }
+    },
+    {
+      "provider": "anthropic",
       "id": "claude-sonnet-5-5",
       "display_name": "Claude Sonnet 5.5",
       "status": "offline-validated",
