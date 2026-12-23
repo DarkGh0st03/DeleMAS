@@ -125,11 +125,11 @@ const context=():AgentTaskContext=>({task_id:"a2a-wf",context_id:"ctx-wf",role,t
 
 type Ev=Record<string,unknown>&{event:string};
 /** Runs the REAL handler once and captures the structured telemetry it writes. */
-async function run(turns:Turn[],mode:GatewayMode={}){
+async function run(turns:Turn[],mode:GatewayMode={},alter:{context?:Partial<AgentTaskContext>;signal?:AbortSignal;turns?:number}={}){
  const c=await chain(mode);
  const model=new Script(turns);
  const handler=createAdkA2ATaskHandler({model,gatewayBaseUrl:"http://gateway.fixture.invalid",
-  adapterToken:"OFFLINE",maxModelTurns:6,batchWrites:true,trustedEffectTaskRegistry:c.agentRegistry,
+  adapterToken:"OFFLINE",maxModelTurns:alter.turns??6,batchWrites:true,trustedEffectTaskRegistry:c.agentRegistry,
   ...(mode.timeoutExecute?{gatewayTimeoutMs:300}:{}),
   presentationSigner:async(request:unknown)=>{c.signed.push(request);return "OFFLINE_WRITE_VP";},
   fetchFn:c.fetchFn});
@@ -147,7 +147,7 @@ async function run(turns:Turn[],mode:GatewayMode={}){
  };
  const restoreOut=capture(process.stdout),restoreErr=capture(process.stderr);
  let result:unknown,error:Error|undefined;
- try{result=await handler(context());}
+ try{result=await handler({...context(),...alter.context} as AgentTaskContext,alter.signal);}
  catch(e){error=e as Error;}
  finally{restoreOut();restoreErr();}
  const head=c.h.fake.head(branch);
@@ -166,7 +166,7 @@ test("0. valid write-set at the first call -> Task completed, one presentation, 
  assert.notEqual(r.head,r.base);
  assert.equal(r.error,undefined,`Task must complete, got: ${r.error?.message}`);
  assert.equal(r.ev("adk_task_outcome").length,0);
- assert.equal(r.ev("adk_role_timing").length,1);
+ assert.deepEqual(r.ev("adk_role_timing").map(e=>e.outcome),["completed"]);
  assert.deepEqual(r.writeTimings.map(e=>[e.success,e.attempt_consumed]),[[true,true]]);
 });
 
@@ -200,7 +200,8 @@ test("2. incomplete recovery: local refusal, no later valid write-set -> Task fa
  assert.equal(o.length,1);
  assert.equal(o[0]!.category,"controlled_tool_failures");
  assert.deepEqual(o[0]!.failed_error_kinds,["invalid_tool_call"]);
- assert.equal(r.ev("adk_role_timing").length,0);
+ assert.deepEqual(r.ev("adk_role_timing").map(e=>[e.outcome,e.failure_category,typeof e.duration_ms]),
+  [["failed","controlled_tool_failures","number"]]);
 });
 test("2b. two local refusals and no valid write-set -> Task failed",async()=>{
  const r=await run([[DUPLICATE()],[WRONG_OP()],"Giving up."]);
@@ -242,7 +243,7 @@ test("4. timeout after forwarding (uncertain outcome) -> Task failed, no retry",
 test("4b. local refusal, then a forwarded write-set that times out -> Task failed",async()=>{
  const r=await run([[DUPLICATE()],[VALID()],"done"],{timeoutExecute:true});
  assert.match(r.error?.message??"",/tool_unavailable/u);
- assert.equal(r.ev("adk_role_timing").length,0);
+ assert.deepEqual(r.ev("adk_role_timing").map(e=>e.outcome),["failed"]);
 });
 
 // ---------- 5. Partial write / evidence not satisfying the requirements ----------
@@ -251,12 +252,12 @@ test("5. published commit whose final receipt does not cover the signed write-se
  assert.deepEqual(r.c.routes,["prepare_write_batch","execute","execute"]);
  assert.notEqual(r.head,r.base,"the provider effect exists");
  assert.match(r.error?.message??"",/ADK controlled task failed: authorization_denied/u);
- assert.equal(r.ev("adk_role_timing").length,0);
+ assert.deepEqual(r.ev("adk_role_timing").map(e=>e.outcome),["failed"]);
 });
 test("5b. local refusal, then a published commit with insufficient evidence -> Task failed",async()=>{
  const r=await run([[DUPLICATE()],[VALID()],"done"],{dropFileFromReceipt:true});
  assert.match(r.error?.message??"",/authorization_denied/u);
- assert.equal(r.ev("adk_role_timing").length,0);
+ assert.deepEqual(r.ev("adk_role_timing").map(e=>e.outcome),["failed"]);
 });
 
 // ---------- 6. Concurrency ----------
@@ -303,4 +304,23 @@ test("9b. an unrecovered refusal is reported in the failure outcome",async()=>{
  const o=r.ev("adk_task_outcome")[0]!;
  assert.equal(o.local_write_refusals,1);
  assert.deepEqual(o.local_write_refusal_reasons,["operation_not_granted"]);
+});
+
+// ---------- Role timing: one event per started role, whatever its end ----------
+test("role timing: turn limit and interruption are told apart from a plain failure, one event each",async()=>{
+ const limit=await run([[DUPLICATE()],[DUPLICATE()],[DUPLICATE()],[DUPLICATE()]],{},{turns:2});
+ assert.deepEqual(limit.ev("adk_role_timing").map(e=>[e.outcome,e.failure_category]),[["failed","model_turn_budget"]]);
+ const stop=new AbortController();stop.abort();
+ const cut=await run([[VALID()]],{},{signal:stop.signal});
+ assert.ok(cut.error);
+ assert.deepEqual(cut.ev("adk_role_timing").map(e=>e.outcome),["interrupted"]);
+ assert.equal(cut.ev("adk_role_not_started").length,0);
+});
+test("role timing: a Task that ends before its role starts reports no duration",async()=>{
+ const r=await run([[VALID()]],{},{context:{subtask:{...context().subtask,approved_file_permissions:undefined} as never}});
+ assert.ok(r.error);
+ assert.equal(r.ev("adk_role_timing").length,0);
+ const none=r.ev("adk_role_not_started");
+ assert.deepEqual(none.map(e=>[e.role,typeof e.task_ref,"duration_ms" in e]),[["backend","string",false]]);
+ assert.equal(r.model.requests.length,0);
 });

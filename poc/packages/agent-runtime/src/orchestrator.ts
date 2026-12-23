@@ -1,3 +1,4 @@
+import {safeSignedTaskRef} from "./signed-task-diagnostic-ref.mjs";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
@@ -88,10 +89,15 @@ function positiveSafe(value: number, name: string): number {
   if (!Number.isSafeInteger(value) || value < 1) throw new Error(name + " must be positive");
   return value;
 }
-function safeA2AMetric(phase: string, elapsedMs: number, polls: number,
-  submitMs: number, pollingHttpMs: number): void {
+/** `outcome` is what the caller of the A2A Task observed (completed, failed,
+ * interrupted, or not_accepted when the Task was never created). A verified
+ * "no change" Task is "failed" for A2A: only the role event can tell it. */
+function safeA2AMetric(taskRef: string | null, phase: string, elapsedMs: number, polls: number,
+  submitMs: number, pollingHttpMs: number,
+  outcome: "completed" | "failed" | "interrupted" | "not_accepted"): void {
   process.stdout.write(JSON.stringify({
     event: "a2a_timing", phase,
+    ...(taskRef ? {task_ref: taskRef} : {}), outcome,
     wall_ms: Math.round(elapsedMs),
     submit_http_ms: Math.round(submitMs),
     polling_http_ms: Math.round(pollingHttpMs),
@@ -135,6 +141,9 @@ export class DeterministicA2AOrchestrator {
       throw new Error("Invalid trusted Gateway dispatch binding");
     }
     const start = performance.now();
+    // Non-authorizing correlation key, the same one the worker events carry.
+    // One dispatch ID is generated per attempt, so it identifies the attempt.
+    const taskRef = safeSignedTaskRef(request.trusted_gateway_task_id);
     const result = await client.sendMessage(
       {
         tenant: "",
@@ -176,7 +185,11 @@ export class DeterministicA2AOrchestrator {
           withA2AExtensions(DELEGATED_AUTHORIZATION_EXTENSION_URI)
         )
       }
-    );
+    ).catch((error: unknown) => {
+      const elapsed = performance.now() - start;
+      safeA2AMetric(taskRef, "submit_failed", elapsed, 0, elapsed, 0, "not_accepted");
+      throw error;
+    });
 
     if (!("id" in result)) {
       throw new Error(
@@ -206,7 +219,8 @@ export class DeterministicA2AOrchestrator {
     while (true) {
       const state = task.status?.state;
       if (state !== undefined && FINISHED.has(state)) {
-        safeA2AMetric("terminal", performance.now() - start, polls, submitMs, pollingHttpMs);
+        safeA2AMetric(taskRef, "terminal", performance.now() - start, polls, submitMs, pollingHttpMs,
+          state === TaskState.TASK_STATE_COMPLETED ? "completed" : "failed");
         if (state === TaskState.TASK_STATE_FAILED && task.id === result.id)
           throw new ProtectedA2ATaskFailedError();
         if (state !== TaskState.TASK_STATE_COMPLETED) {
@@ -218,12 +232,13 @@ export class DeterministicA2AOrchestrator {
       // delegated workflow; fail instead of waiting indefinitely.
       if (state === TaskState.TASK_STATE_INPUT_REQUIRED ||
           state === TaskState.TASK_STATE_AUTH_REQUIRED) {
+        safeA2AMetric(taskRef, "unsupported_interaction", performance.now() - start, polls, submitMs, pollingHttpMs, "interrupted");
         throw new Error("Protected A2A task requires unsupported interaction");
       }
       const elapsed = performance.now() - start;
       if (elapsed >= this.#deadlineMs) {
         await cancelRemote();
-        safeA2AMetric("deadline", performance.now() - start, polls, submitMs, pollingHttpMs);
+        safeA2AMetric(taskRef, "deadline", performance.now() - start, polls, submitMs, pollingHttpMs, "interrupted");
         throw new Error("Protected A2A task deadline exceeded");
       }
       const remaining = this.#deadlineMs - elapsed;
@@ -244,12 +259,13 @@ export class DeterministicA2AOrchestrator {
         // at most two retries, with no retransmission of delegated evidence.
         if (performance.now() - start >= this.#deadlineMs) {
           await cancelRemote();
-          safeA2AMetric("deadline", performance.now() - start, polls, submitMs, pollingHttpMs);
+          safeA2AMetric(taskRef, "deadline", performance.now() - start, polls, submitMs, pollingHttpMs, "interrupted");
           throw new Error("Protected A2A task deadline exceeded");
         }
         consecutiveFailures++;
         if (consecutiveFailures >= 3) {
           await cancelRemote();
+          safeA2AMetric(taskRef, "transport_failed", performance.now() - start, polls, submitMs, pollingHttpMs, "interrupted");
           throw new Error("Protected A2A polling transport failed");
         }
       } finally {

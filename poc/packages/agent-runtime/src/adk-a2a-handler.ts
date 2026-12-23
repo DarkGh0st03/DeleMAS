@@ -294,8 +294,22 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
   return async (context: AgentTaskContext, signal?: AbortSignal): Promise<AgentArtifactPayload> => {
     // This port is claimed once, before model or FunctionTools can run.
     // A forged A2A Task fails here without falling back to shared effects.
-    const ownerEffect=config.trustedEffectTaskRegistry?.selectFor(context);
+    // Measurement only: a Task that ends before its role starts says so, and
+    // never reports a role duration that did not exist.
+    const roleNotStarted=()=>{try{
+      const taskRef=safeSignedTaskRef(context.trusted_gateway_task_id);
+      process.stdout.write(JSON.stringify({event:"adk_role_not_started",role:context.role,
+        ...(taskRef?{task_ref:taskRef}:{})})+"\n");
+    }catch{/* measurement never interferes */}};
+    let ownerEffect:ReturnType<NonNullable<typeof config.trustedEffectTaskRegistry>["selectFor"]>|undefined;
+    try{ownerEffect=config.trustedEffectTaskRegistry?.selectFor(context);}
+    catch(error){roleNotStarted();throw error;}
     let releaseOriginalWorkerIpcTask:(()=>void)|undefined;
+    // Measurement only: exactly one adk_role_timing per started role,
+    // whatever its end (set once the role starts, called in the finally).
+    let roleTiming:(()=>void)|undefined;
+    let roleOutcome:"completed"|"no_change"|"failed"|"interrupted"="failed";
+    let failureCategory:string|undefined;
     try{
     // AFTER the original authenticated owner->agent Task/Child binding
     // matched the exact A2A context, allow one Task to use the worker model.
@@ -352,6 +366,17 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
       });
     const events: AdkControlledToolOutcome[] = [];
     const progress = new AdkToolProgress();
+    roleTiming=()=>{process.stdout.write(JSON.stringify({
+      event:"adk_role_timing",role:context.role,
+      ...(taskRef?{task_ref:taskRef}:{}),outcome:roleOutcome,
+      // Static category only, never the text of an error.
+      ...(roleOutcome==="failed"||roleOutcome==="interrupted"
+        ?{failure_category:failureCategory??"other"}:{}),
+      duration_ms:Math.round(performance.now() - taskStart),
+      model_turns:model.turns,
+      successful_tools:events.filter(e=>e.payload.ok).length,
+      ...progress.snapshot()
+    }) + "\n");};
     const evidenceHandler = new DelegationEvidenceHandler({
       adapterToken: config.adapterToken,
       evidence: context.delegation_evidence,
@@ -426,6 +451,7 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
     let eventErrorCategory: AdkFailureCategory | null = null;
     let eventErrorDiagnostic: AdkSafeFailureDiagnostic | null = null;
     const failForFreshReview=():never=>{
+      failureCategory="repair_requires_new_approval";
       // A failure to repair within signed file grants is never a completed
       // A2A Task, even if the model later emits "done" or tests "passed".
       process.stderr.write(JSON.stringify({
@@ -439,6 +465,7 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
       throw new Error("ADK Test repair requires fresh Engineer approval");
     };
     const reportFailure = (category: AdkFailureCategory, diagnostic: AdkSafeFailureDiagnostic | null): void => {
+      failureCategory=category;
       // Static labels/counters only. Never log raw error messages, file paths,
       // untrusted LLM text, DC/VP material, task metadata or Gateway tokens.
       process.stderr.write(JSON.stringify({
@@ -599,6 +626,7 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
     // Not an acceptable completed A2A task if any controlled tool failed.
     // This also prevents LLM prose from papering over denial or a malformed SHA.
     if (errors.length > 0 || revision === null) {
+      failureCategory=errors.length > 0 ? "controlled_tool_failures" : "no_confirmed_revision";
       // No model text, file names or raw tool errors; only static categories
       // and safe aggregate counts. Fail closed exactly as before.
       const staticKinds=new Set([
@@ -636,6 +664,7 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
          (e.name==="update_file"&&!e.payload.ok&&e.payload.error.kind==="no_change"))&&
        !signal?.aborted){
       await ownerEffect.reportNoChange();
+      roleOutcome="no_change";
       throw new Error("ADK specialist ended after read without producing an update");
     }
     if (errors.length > 0) throw new Error("ADK controlled task failed: " + [...new Set(errors)].join(", "));
@@ -668,13 +697,7 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
        call_index_after:afterCalls
       }));
     }
-    process.stdout.write(JSON.stringify({
-      event:"adk_role_timing",role:context.role,
-      duration_ms:Math.round(performance.now() - taskStart),
-      model_turns:model.turns,
-      successful_tools:events.filter(e=>e.payload.ok).length,
-      ...progress.snapshot()
-    }) + "\n");
+    roleOutcome="completed";
     return {
       role: context.role,
       // Deterministic summary of the operations actually performed (Gateway
@@ -695,6 +718,11 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
       ...(projectTests ? {project_tests: projectTests} : {})
     };
     }finally{
+      if(!roleTiming)roleNotStarted();
+      else try{
+        if(roleOutcome==="failed"&&signal?.aborted)roleOutcome="interrupted";
+        roleTiming();
+      }catch{/* measurement never interferes */}
       // Active-task revocation cannot be inferred from model output.
       try{releaseOriginalWorkerIpcTask?.();}
       finally{

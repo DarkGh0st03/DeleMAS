@@ -19,7 +19,7 @@ import {performance} from "node:perf_hooks";
 /** Timing events kept for exports (anything else is ignored). */
 export const COLLECTED_EVENTS = Object.freeze([
   "credential_lifecycle_timing", "native_crypto_ipc_timing", "mcp_crypto_timing", "mcp_worker_timing",
-  "orchestrator_decision_timing", "adk_llm_timing", "adk_role_timing", "adk_tool_timing", "a2a_timing",
+  "orchestrator_decision_timing", "adk_llm_timing", "adk_role_timing", "adk_role_not_started", "adk_tool_timing", "a2a_timing",
   "capagent_verification_timing", "credential_op_timing", "evm_tx_timing", "vc_verification_timing",
   "runner_phase_timing"
 ]);

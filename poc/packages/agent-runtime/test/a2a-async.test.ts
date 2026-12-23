@@ -8,6 +8,7 @@ import {taskArtifact} from "./fixtures/task-artifact.ts";
 import {DELEGATED_AUTHORIZATION_EXTENSION_URI} from "../src/contracts.ts";
 import {DeterministicA2AOrchestrator} from "../src/orchestrator.ts";
 import {startSpecializedAgentServer} from "../src/server.ts";
+import {safeSignedTaskRef} from "../src/signed-task-diagnostic-ref.mjs";
 
 const EVIDENCE="SECRET_PRIVATE_DC_ONLY_FOR_TEST";
 const request=(url:string)=>({
@@ -21,6 +22,13 @@ const request=(url:string)=>({
   delegation_evidence:{credential:EVIDENCE,credential_id:"urn:test:backend",
     presenter_id:"did:example:backend"}
 });
+const REF=safeSignedTaskRef("dispatch_"+"a".repeat(22));
+async function a2aEvents(run:()=>Promise<unknown>){
+  const lines:string[]=[],write=process.stdout.write.bind(process.stdout);
+  process.stdout.write=((s:unknown,...a:unknown[])=>{lines.push(String(s));return (write as (...x:unknown[])=>boolean)(s,...a);}) as typeof process.stdout.write;
+  try{await run();}finally{process.stdout.write=write;}
+  return lines.filter(l=>l.includes('"a2a_timing"')).map(l=>JSON.parse(l));
+}
 const clientFor=async(url:string)=>new ClientFactory(ClientFactoryOptions.createFrom(
   ClientFactoryOptions.default,{preferredTransports:["HTTP+JSON"]}
 )).createFromUrl(url);
@@ -175,4 +183,38 @@ test("A2A Express 5 startup rejects an occupied port and cannot report a fake re
       occupied.close(error=>error?reject(error):resolve());
     });
   }
+});
+
+test("a2a_timing carries the Task reference and its end for completed, failed and expired Tasks",async()=>{
+  const cases=[
+    {port:43611,wait:5,fail:false,deadline:3000,expected:["terminal","completed"]},
+    {port:43612,wait:5,fail:true,deadline:3000,expected:["terminal","failed"]},
+    {port:43613,wait:400,fail:false,deadline:120,expected:["deadline","interrupted"]}];
+  for(const c of cases){
+    const server=await startSpecializedAgentServer({role:"backend",host:"127.0.0.1",port:c.port,
+      taskHandler:async(context)=>{await sleep(c.wait);if(c.fail)throw new Error("no");
+        return taskArtifact("backend",context.subtask);}});
+    try{
+      const events=await a2aEvents(()=>new DeterministicA2AOrchestrator({deadlineMs:c.deadline,
+        initialIntervalMs:20,maxIntervalMs:40}).sendProtectedTask(request(server.baseUrl)).catch(()=>undefined));
+      assert.deepEqual(events.map(e=>[e.task_ref,e.phase,e.outcome]),[[REF,...c.expected]]);
+      assert.equal(JSON.stringify(events).includes("dispatch_"),false,"no raw dispatch id");
+    }finally{await sleep(c.wait);await server.close();}
+  }
+});
+
+test("a2a_timing: a Task that could not be submitted is not accepted; no role duration is implied",async()=>{
+  const server=await startSpecializedAgentServer({role:"backend",host:"127.0.0.1",port:43614,
+    taskHandler:async(context)=>taskArtifact("backend",context.subtask)});
+  const target=request(server.baseUrl);
+  const refuse=globalThis.fetch;
+  // The agent card is served; the submission itself fails in transport.
+  globalThis.fetch=(async(input:unknown,init?:RequestInit)=>{
+    if((init?.method??"GET")==="POST")throw new TypeError("offline submission failure");
+    return refuse(input as never,init);}) as typeof fetch;
+  try{
+    const events=await a2aEvents(()=>assert.rejects(new DeterministicA2AOrchestrator({deadlineMs:3000,
+      initialIntervalMs:20,maxIntervalMs:40}).sendProtectedTask(target)));
+    assert.deepEqual(events.map(e=>[e.task_ref,e.phase,e.outcome,e.polls]),[[REF,"submit_failed","not_accepted",0]]);
+  }finally{globalThis.fetch=refuse;await server.close();}
 });

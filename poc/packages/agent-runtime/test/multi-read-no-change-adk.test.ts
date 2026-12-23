@@ -13,6 +13,7 @@ import {BaseLlm,type LlmRequest,type LlmResponse,type BaseLlmConnection} from "@
 import {createAdkA2ATaskHandler} from "../src/adk-a2a-handler.ts";
 import {TrustedEffectStagingTaskRegistry} from "../src/trusted-effect-staging-task-registry.ts";
 import type {AgentTaskContext} from "../src/contracts.ts";
+import {safeSignedTaskRef} from "../src/signed-task-diagnostic-ref.mjs";
 
 const RUNTIME="dispatch_"+"N".repeat(22),PLAN="no-change-routes",BRANCH="feature/s-search";
 const EDIT="apps/backend/src/users/user.routes.ts",DEP="apps/backend/src/users/user.controller.ts";
@@ -78,7 +79,15 @@ test("several signed reads + an identical update end as an owner-fenced 'no chan
    }
    throw Error("unexpected offline call "+u);
   }) as typeof fetch}));
- await assert.rejects(handler(context()),/ended after read without producing an update/u);
+ const lines:string[]=[],write=process.stdout.write.bind(process.stdout);
+ process.stdout.write=((s:unknown,...a:unknown[])=>{lines.push(String(s));return (write as (...x:unknown[])=>boolean)(s,...a);}) as typeof process.stdout.write;
+ try{await assert.rejects(handler(context()),/ended after read without producing an update/u);}
+ finally{process.stdout.write=write;}
+ // Exactly one role event also for a verified no-change Task, with the same
+ // correlation key as its model calls and as the A2A event of the caller.
+ const role=lines.filter(l=>l.includes('"adk_role_timing"')).map(l=>JSON.parse(l));
+ assert.deepEqual(role.map(e=>[e.role,e.outcome,e.task_ref]),[["backend","no_change",safeSignedTaskRef(RUNTIME)]]);
+ assert.ok(role[0].duration_ms>=0&&role[0].model_turns===4);
  // Only the two signed reads reached the Gateway; the identical update did not.
  assert.deepEqual(gateway,["prepare:read_file:"+DEP,"execute:req-1",
   "prepare:read_file:"+EDIT,"execute:req-2"]);
