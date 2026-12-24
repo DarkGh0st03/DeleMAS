@@ -225,7 +225,7 @@ export async function setup(opts:{permissions:{resource:string;operation:string}
   issuer_id:"did:example:orchestrator",permissions:perms,hierarchy_depth:1,
   expiration:"0",root_credential_id:"urn:w:operational"});
  const close=()=>rm(directory,{recursive:true,force:true});
- return {RT,gate,preflight,publisher,wsObserver,executor,verifier,store,audit,writeBatches,fake,hash,clock,
+ return {RT,gate,readEvidence,preflight,publisher,wsObserver,executor,verifier,store,audit,writeBatches,fake,hash,clock,
   client,intentJournal,prepare,readAll,prepareBatch,stageBatch,execute,verified,close};
 }
 export const writesOf=(perms:{resource:string;operation:string}[])=>perms.filter(x=>x.operation!=="read_file");

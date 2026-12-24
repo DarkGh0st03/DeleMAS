@@ -14,6 +14,7 @@ import {describeTestSourceProfile,giteaPermissionCovers,isProjectTestRepairGrant
  readsWriteSetGrantShape,isProjectTestWriteSetGrant}
  from '../../plan-contracts/src/gitea-permission-containment.mjs';
 import {ROLE_SKILLS} from "../../plan-contracts/src/agent-roles.mjs";
+import {isUnfinishedTaskObservation} from './trusted-authority-only-unfinished-task.mjs';
 import {recordOrchestratorChoiceDenial} from './trusted-authority-only-choice-diagnostic.mjs';
 import {emitTiming,monotonicMs,elapsedMs} from '../../../mcp-shared/src/experiment-timing.mjs';
 const ID=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
@@ -62,7 +63,7 @@ class SingleDecisionModel extends BaseLlm{
 }
 export class TrustedAuthorityOnlyAdkDecisionProposer{
  #attempted=false;
- constructor({model,requirement,branch,rootPermissions,agents,previousTasks,verifiedFailure,verifiedFailureHistory,verifiedTestPass,specialistNoChanges,nextEpoch,decisionKind='agent',executionProgress,maxVerifiedFailures=2,
+ constructor({model,requirement,branch,rootPermissions,agents,previousTasks,verifiedFailure,verifiedFailureHistory,verifiedTestPass,specialistNoChanges,unfinishedTasks,nextEpoch,decisionKind='agent',executionProgress,maxVerifiedFailures=2,
  projectTestSourceProfile,batchWrites=false}){
   if(typeof batchWrites!=='boolean')fail();
   /** Write sets (trusted owner option, never model-selected): write-set Tasks. */
@@ -181,6 +182,14 @@ export class TrustedAuthorityOnlyAdkDecisionProposer{
        !/^[a-f0-9]{64}$/u.test(noChange.read_evidence_sha256))fail();
    }
    this.specialistNoChanges=Object.freeze(specialistNoChanges.map(x=>Object.freeze({...x})));
+  }
+  if(unfinishedTasks!==undefined){
+   if(decisionKind!=='adaptive'||!Array.isArray(unfinishedTasks)||
+      !unfinishedTasks.length||unfinishedTasks.length>24||
+      new Set(unfinishedTasks.map(x=>x?.task_id)).size!==unfinishedTasks.length||
+      unfinishedTasks.some(u=>!isUnfinishedTaskObservation(u)||!Object.hasOwn(pins,u.agent_id)||
+       prior.some(p=>p.task_id===u.task_id)))fail();
+   this.unfinishedTasks=Object.freeze(unfinishedTasks.map(x=>Object.freeze(structuredClone(x))));
   }
   if(verifiedFailureHistory!==undefined){
    const phases={has:isRunnerPhaseName};
@@ -330,6 +339,7 @@ export class TrustedAuthorityOnlyAdkDecisionProposer{
     'Never output keys, credentials, URLs, root status, signature, DID, epoch, or session details.',
     'root_permission_ceiling is the MAXIMUM authority the Engineer signed, not a list of operations to execute: delegate only the Tasks and writes the requirement actually needs, give files that are only context read_file (never update_file), and never delegate a Task or a write just because its permission was approved.',
     'independently_verified_specialist_no_changes lists Tasks whose specialist read edited_path and reported that the file already satisfies the instruction (a legitimate outcome of a single-file edit Task, possible several times). You supervise these claims: if the requirement is met, continue with the remaining work; if you judge that the file still needs a change, delegate a new edit with a more precise instruction. When the Test agent reports that a failing test file needs no change, the test already checks the intended behaviour: repair the application file that the test exercises (with its application specialist) instead of the test. A new independently completed Test run is required before ready_for_pr.',
+    ...(this.unfinishedTasks?['owner_verified_unfinished_tasks lists Tasks that ended without any of their signed writes: granted_reads are the files the Task was allowed to read, attested_reads the ones it verifiably read (a file only in granted_reads was not verifiably read), missing_writes the signed writes that were not performed. This is NOT "no change needed" and NOT completed work; the reason is not known to the owner. The work is still to be done if the requirement needs it. Do not repeat the same Task unchanged: check whether a definition the work depends on is in a signed file missing from granted_reads and grant its read, or split the work into smaller Tasks. If the missing information is in no signed file, return blocked. A new independently completed Test run is required before ready_for_pr.']:[]),
     'Do NOT delegate a read-only Task to read a file you are about to edit, or the files that edit depends on: put those reads in the edit Task itself (every extra Task costs a new Child credential and more model calls).',
     'To CREATE a new file, delegate ONE Task with create_file of that file PLUS read_file of the existing signed files it is written from (for a new test: the component or module it tests and the types/API it uses): the specialist reads each granted file once, then creates the file. The new file itself is never among the reads. At most 15 reads per Task, '+(this.batchWrites?'one create (or several creates and edits of the SAME specialist step in ONE write-set Task, see WRITE-SET).':'one create.'),
     ...(this.batchWrites?['WRITE-SET (enabled): when ONE specialist must change or create several files together for the same step, prefer ONE Task with all of them (2 to 8 writes, at most 16 permissions in total): update_file of each file to change PLUS read_file of that same file, create_file of each new file, and read_file of the existing files they depend on. All writes of the Task are published together in one commit, or none is: the specialist cannot skip a write, and a write-set Task whose specialist finds that one of its files needs no change ends incomplete. So put a file in a write-set only when it certainly needs a change for this step. A file that may already satisfy the requirement (its change is genuinely uncertain) gets its own single-file edit Task, where "no change needed" is a verified, legitimate outcome. Use separate Tasks for different specialists.']:[]),
@@ -375,6 +385,7 @@ export class TrustedAuthorityOnlyAdkDecisionProposer{
    ...(this.decisionKind==='adaptive'?{
     trusted_owner_verified_failure_budget:this.maxVerifiedFailures
    }:{}),
+   ...(this.unfinishedTasks?{owner_verified_unfinished_tasks:this.unfinishedTasks}:{}),
    ...(this.specialistNoChanges?{independently_verified_specialist_no_changes:this.specialistNoChanges}:{}),
    next_epoch:this.nextEpoch,
    ...(this.executionProgress?{verified_execution_progress:this.executionProgress}:{}),
@@ -448,6 +459,7 @@ export class TrustedAuthorityOnlyAdkDecisionProposer{
   const known=new Set(this.previous.map(p=>p.task_id));
   if(known.has(raw.task_id)||
      this.specialistNoChanges?.some(x=>x.task_id===raw.task_id)||
+     this.unfinishedTasks?.some(x=>x.task_id===raw.task_id)||
      this.verifiedFailureHistory?.some(p=>p.failed_task_id===raw.task_id))
    fail('Task ID already used');
   if(raw.depends_on.some(x=>!known.has(x)))

@@ -1459,7 +1459,7 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
   const plan=state?.manifest.write_plan;
   const reads=state?plannedReads(state.manifest):0;
   if(!bound||!child||!taskId||!state||!plan||!this.#writeSetShape(bound.row)||
-     state.active||state.writeSet!==undefined||this.#flights.has(taskId)||
+     state.active||state.writeFenced||state.writeSet!==undefined||this.#flights.has(taskId)||
      this.#completed.has(taskId)||state.completed!==reads||
      (reads>0&&(!SHA64.test(state.latest_evidence_sha256??"")||
        state.readRevision!==state.pinnedHead))||
@@ -1762,8 +1762,8 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
   return this.#sequential.get(taskId)?.writeSet?.phase;
  }
  /**
-  * Irreversibly fence a mixed Backend/Frontend Task after an attested read,
-  * before any write flight exists. This records provider progress only.
+  * Irreversibly fence a mixed Task (single write or write set) after an
+  * attested read, before any write flight exists. This records provider progress only.
   * A trusted caller still needs an authenticated application outcome before
   * deciding whether the session can continue.
   */
@@ -1777,7 +1777,8 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
      bound.row.task_id!==taskId||
      // Backend/Frontend, or the Test agent on a project test source it was
      // granted to write (it may find that the test is already right).
-     !this.#mixedShape(bound.row)||
+     !(this.#mixedShape(bound.row)||this.#writeSetShape(bound.row))||
+     state.writeSet!==undefined||
      state.manifest.runtime_task_id!==runtimeTaskId||
      state.manifest.session_id!==root.session_id||
      state.manifest.root_credential_id!==root.root_credential_id||
@@ -1786,6 +1787,7 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
      state.manifest.epoch!==bound.row.epoch||
      plannedReads(state.manifest)<1||
      state.completed<1||state.completed>plannedReads(state.manifest)||
+     state.readPaths?.size!==state.completed||
      state.active||state.writeFenced||
      this.#flights.has(taskId)||this.#completed.has(taskId)||
      !SHA64.test(state.latest_evidence_sha256??"")||
@@ -1798,6 +1800,8 @@ export class TrustedAuthorityOnlyGatewayAdmissions {
    task_id:taskId,runtime_task_id:runtimeTaskId,
    read_revision:state.readRevision!,
    read_evidence_sha256:state.latest_evidence_sha256!,
+   // Files whose read was attested; the signed grant may contain others.
+   attested_read_paths:Object.freeze([...state.readPaths].sort()),
    gateway_task_completed:false as const,
    recovery_authorized:false as const
   });

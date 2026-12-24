@@ -3,6 +3,7 @@
 import {BaseLlm} from '@google/adk';
 import {TrustedAuthorityOnlyAdkDecisionProposer} from './trusted-authority-only-adk-decision-proposer.mjs';
 import {readUpdateGrantShape,readGrantsCoverPath} from '../../plan-contracts/src/gitea-permission-containment.mjs';
+import {describesTask} from './trusted-authority-only-unfinished-task.mjs';
 import {isRunnerPhaseName} from '../../plan-contracts/src/project-profile.mjs';
 // An Engineer-signed source change may span several individually verified
 // file Tasks; each keeps its own native Child, same-file read/CAS journal and
@@ -130,6 +131,23 @@ export async function runTrustedAuthorityOnlyAdaptiveWorkLoop({model,hooks,maxSt
     retestRequired='verified specialist no-change requires a new independently completed Test';
     continue;
    }
+   if(effect?.status==='owner_verified_task_ended_before_write'){
+    const observed=effect.observation;
+    // Not completed and not "no change needed": the reason is unknown.
+    if(!describesTask(observed,decision.task,before.executionProgress.current_head_sha)||
+       effect.gateway_task_completed!==false||effect.recovery_authorized!==false)
+     deny('unfinished Task is not bound to the original attested read');
+    signal?.throwIfAborted();
+    const progress=await hooks.readContext();
+    const {nextEpoch,unfinishedTasks,...unchanged}=progress;
+    const {nextEpoch:priorEpoch,unfinishedTasks:priorUnfinished=[],...prior}=before;
+    if(nextEpoch!==priorEpoch+1||
+       JSON.stringify(unfinishedTasks)!==JSON.stringify([...priorUnfinished,observed])||
+       JSON.stringify(unchanged)!==JSON.stringify(prior))
+     deny('unfinished Task did not preserve the original authority and success ledger');
+    retestRequired='an unfinished Task requires a new independently completed Test';
+    continue;
+   }
    if(effect?.status==='owner_verified_native_test_failure_preflight_only'){
     if(!hooks.observeVerifiedTestFailure||decision.task.agent_id!=='test'||
        decision.task.permissions.filter(p=>p.operation==='run_tests').length!==1)
@@ -166,6 +184,7 @@ export async function runTrustedAuthorityOnlyAdaptiveWorkLoop({model,hooks,maxSt
        progress.executionProgress?.current_head_sha!==observed.tested_commit_sha||
        JSON.stringify(progress.executionProgress?.completed_work)!==
         JSON.stringify(before.executionProgress?.completed_work)||
+       JSON.stringify(progress.unfinishedTasks)!==JSON.stringify(before.unfinishedTasks)||
        JSON.stringify(progress.specialistNoChanges)!==JSON.stringify(before.specialistNoChanges)||
        JSON.stringify(progress.verifiedFailure)!==JSON.stringify({
         failed_phase:observed.failed_phase,
@@ -190,6 +209,7 @@ export async function runTrustedAuthorityOnlyAdaptiveWorkLoop({model,hooks,maxSt
     deny('Task did not yield independently attested owner progress');
    if(JSON.stringify(progress.verifiedFailureHistory)!==JSON.stringify(before.verifiedFailureHistory)||
       JSON.stringify(progress.verifiedFailure)!==JSON.stringify(before.verifiedFailure)||
+      JSON.stringify(progress.unfinishedTasks)!==JSON.stringify(before.unfinishedTasks)||
       JSON.stringify(progress.specialistNoChanges)!==JSON.stringify(before.specialistNoChanges))
     deny('completed Task changed the authenticated failure history');
    if(decision.task.agent_id==='test'&&decision.task.permissions.some(p=>p.operation==='run_tests'))

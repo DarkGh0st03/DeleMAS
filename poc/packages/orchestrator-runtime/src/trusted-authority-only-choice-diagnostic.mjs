@@ -124,6 +124,7 @@ export function explainChoiceDenial(proposer,observed){
  const known=new Set(proposer.previous.map(p=>p.task_id));
  if(known.has(raw.task_id)||
     proposer.specialistNoChanges?.some(x=>x.task_id===raw.task_id)||
+    proposer.unfinishedTasks?.some(x=>x.task_id===raw.task_id)||
     proposer.verifiedFailureHistory?.some(p=>p.failed_task_id===raw.task_id))
   return {check:'task_id_reused',detail:{task_id:short(raw.task_id,140)}};
  if(raw.depends_on.some(x=>!known.has(x)))

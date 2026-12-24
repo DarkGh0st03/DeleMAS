@@ -383,10 +383,13 @@ export class TrustedOwnerEffectStagingRegistry{
   await e.port.attestWriteSet(batchId);
   e.mixedPhase="finished";
  }
+ /** The specialist ended before any write. Only for a single-file edit does
+  * the owner treat it as "no change needed"; elsewhere the Task is unfinished. */
  async reportNoChange(runtimeTaskId:string,requestId:string,expectedRole?:Role):Promise<void>{
   const e=this.#entries.get(runtimeTaskId);
   if(this.#retired||!e||!expectedRole||e.role!==expectedRole||
-     e.port.stagedTool!=="read_then_update"||e.mixedPhase!=="read_attested"||
+     !(isMixed(e.port.stagedTool)||isWriteSet(e.port.stagedTool))||
+     e.mixedPhase!=="read_attested"||e.writeBatch!==undefined||
      e.mixedRequest!==requestId||typeof e.port.reportNoChange!=="function")
    deny("no-change report requires the role-authenticated original attested read");
   e.mixedPhase="failed";
@@ -576,16 +579,24 @@ export async function createTrustedEffectAgentBindingServer(config:{
          attest:async(requestId:string,tool:"read_file"|"update_file"|"create_file")=>{
           await config.ownerStageClient.attest!(pins.runtimeTaskId,requestId,tool);
          }}:{}),
-      // Reads of signed context files, then ONE create (no no-change report:
-      // a new file that is not needed is simply a failed Task).
+      // Reads of signed context files, then ONE create. Its report only says
+      // that the specialist ended before the create, never that it was not needed.
       ...(pins.operation==="read_then_create"
        ?{stagedTool:"read_then_create" as const,
+         ...(config.ownerStageClient.reportNoChange?{
+          reportNoChange:(requestId:string)=>
+           config.ownerStageClient.reportNoChange!(pins.runtimeTaskId,requestId)
+         }:{}),
          attest:async(requestId:string,tool:"read_file"|"update_file"|"create_file")=>{
           await config.ownerStageClient.attest!(pins.runtimeTaskId,requestId,tool);
          }}:{}),
       // Write sets: signed reads (staged per request), then ONE write batch.
       ...(pins.operation==="read_then_write_set"
        ?{stagedTool:"read_then_write_set" as const,
+         ...(config.ownerStageClient.reportNoChange?{
+          reportNoChange:(requestId:string)=>
+           config.ownerStageClient.reportNoChange!(pins.runtimeTaskId,requestId)
+         }:{}),
          attest:async(requestId:string,tool:"read_file"|"update_file"|"create_file")=>{
           await config.ownerStageClient.attest!(pins.runtimeTaskId,requestId,tool);
          },

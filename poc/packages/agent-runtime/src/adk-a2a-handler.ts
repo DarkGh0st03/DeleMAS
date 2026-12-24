@@ -308,7 +308,7 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
     // Measurement only: exactly one adk_role_timing per started role,
     // whatever its end (set once the role starts, called in the finally).
     let roleTiming:(()=>void)|undefined;
-    let roleOutcome:"completed"|"no_change"|"failed"|"interrupted"="failed";
+    let roleOutcome:"completed"|"no_change"|"incomplete"|"failed"|"interrupted"="failed";
     let failureCategory:string|undefined;
     try{
     // AFTER the original authenticated owner->agent Task/Child binding
@@ -666,6 +666,24 @@ export function createAdkA2ATaskHandler(config: AdkA2ATaskHandlerConfig): Determ
       await ownerEffect.reportNoChange();
       roleOutcome="no_change";
       throw new Error("ADK specialist ended after read without producing an update");
+    }
+    // A Task with a signed create or write-set is never complete without its
+    // Gateway-confirmed commits, whatever the specialist wrote as text. This
+    // is not a "no change needed" outcome: the reason stays unknown here.
+    const endedBeforeWrite=(ownerEffect?.stagedTool==="read_then_write_set"||
+       ownerEffect?.stagedTool==="read_then_create")&&
+       filesModified.size===0&&filesCreated.size===0&&!signal?.aborted&&
+       // Only attested reads and calls refused locally, never forwarded.
+       events.every(e=>(e.name==="read_file"&&e.payload.ok)||
+         ((e.name==="update_file"||e.name==="create_file")&&!e.payload.ok&&
+          (!!e.localRefusal||e.payload.error.kind==="no_change")));
+    // The report only says "ended before any write"; the owner and the
+    // Gateway verify it on their own state and may refuse it.
+    if(endedBeforeWrite&&readEvidenceCount>=1&&!conflictingReadRevisions&&
+       ownerEffect?.reportNoChange)await ownerEffect.reportNoChange();
+    if(endedBeforeWrite&&errors.length===0&&readEvidenceCount>=1){
+      roleOutcome="incomplete";
+      throw new Error("ADK specialist ended without the signed writes of its Task");
     }
     if (errors.length > 0) throw new Error("ADK controlled task failed: " + [...new Set(errors)].join(", "));
     if (revision === null) throw new Error("ADK task produced no confirmed repository revision");

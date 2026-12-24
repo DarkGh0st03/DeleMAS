@@ -39,6 +39,8 @@ export class TrustedAuthorityOnlySequentialWriteSetStager{
  #state:State;
  #attestedReads=0;
  #pendingRead?:string;
+ #lastRead?:string;
+ #endedBeforeWrite?:ReturnType<TrustedAuthorityOnlyGatewayAdmissions["fenceTrustedSequentialTaskBeforeWrite"]>;
  #batchId?:string;
  #digest?:string;
  private constructor(o:{store:InMemoryRequestStore;admissions:TrustedAuthorityOnlyGatewayAdmissions;
@@ -99,9 +101,23 @@ export class TrustedAuthorityOnlySequentialWriteSetStager{
   const r=await this.#admissions.attestTrustedSequentialReadEffect(this.#planTaskId,this.#runtimeTaskId);
   if(r.status!=="sequential_read_effect_attested_staged"||r.sequence!==this.#attestedReads+1)
    deny("original read not independently attested in sequence");
-  this.#attestedReads=r.sequence;this.#pendingRead=undefined;
+  this.#attestedReads=r.sequence;this.#pendingRead=undefined;this.#lastRead=requestId;
   this.#state=this.#attestedReads===this.#plannedReads?"reads_done":"read_ready";
  }
+ /** Burn the stager, then fence the Task at the Gateway: no write can follow. */
+ fenceBeforeWrite(){
+  if((this.#state!=="reads_done"&&this.#state!=="read_ready")||this.#attestedReads<1)
+   deny("pre-write fence requires an attested read and no write-set attempt");
+  this.#state="failed";
+  return this.#admissions.fenceTrustedSequentialTaskBeforeWrite(this.#planTaskId,this.#runtimeTaskId);
+ }
+ /** Same private message as a single-file Task. For a write set it only means
+  * "the specialist ended before any write": it never establishes why. */
+ async reportNoChange(requestId:string):Promise<void>{
+  if(!this.#lastRead||requestId!==this.#lastRead)deny("report must match the last attested read");
+  this.#endedBeforeWrite=this.fenceBeforeWrite();
+ }
+ getReportedNoChange(){return this.#endedBeforeWrite;}
  /** Between the write-batch Prepare and its VP: owner preflight + durable flight. */
  async stageWriteSet(batchId:string):Promise<{write_set_digest:string}>{
   if(this.#state!=="reads_done")deny("every signed read must be attested before the write-set");

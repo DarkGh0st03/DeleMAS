@@ -2,6 +2,7 @@ import {MAX_ADAPTIVE_SOURCE_OBSERVATIONS} from '../../../packages/plan-contracts
 import {ProtectedA2ATaskFailedError} from '../../../packages/agent-runtime/src/orchestrator.ts';
 import {randomBytes} from 'node:crypto';
 import {runTrustedAuthorityOnlyAdaptiveWorkLoop} from '../../../packages/orchestrator-runtime/src/trusted-authority-only-adaptive-work-loop.mjs';
+import {unfinishedTaskObservation} from '../../../packages/orchestrator-runtime/src/trusted-authority-only-unfinished-task.mjs';
 import {selectTrustedRepairDiagnosticRead} from '../../../packages/orchestrator-runtime/src/trusted-authority-only-repair-diagnostic-gate.mjs';
 import {runTrustedAuthorityOnlyOperationalWorkflow}
  from './trusted-authority-only-operational-launcher.mjs';
@@ -196,6 +197,8 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
  const adaptiveVerifiedFailures=[];
  /** Owner-attested "no change needed" outcomes, in order (no fixed limit). */
  const adaptiveSpecialistNoChanges=[];
+ /** Owner-attested Tasks that ended before any write, reason unknown. */
+ const adaptiveUnfinishedTasks=[];
  // Set only after the adaptive controller re-opens an independent latest
  // Runner PASS on the current Gitea HEAD. Never trust A2A readiness text.
  let adaptiveReadyProof;
@@ -743,7 +746,8 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
          (()=>{const pending=[...stagedTaskIds.values()].filter(p=>
            !gatewayAttestedTaskIds.has(p.task_id));
           const unresolved=[...adaptiveVerifiedFailures.map(f=>f.failed_task_id),
-           ...adaptiveSpecialistNoChanges.map(x=>x.task_id)];
+           ...adaptiveSpecialistNoChanges.map(x=>x.task_id),
+           ...adaptiveUnfinishedTasks.map(x=>x.task_id)];
           return pending.length!==unresolved.length||
            pending.some(p=>!unresolved.includes(p.task_id));
          })())
@@ -790,6 +794,7 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
           operation:p.operation,instruction:adaptiveInstructions.get(p.task_id)??('Verified '+p.operation)})),
         ...(sourceObservations.length?{source_observations:sourceObservations}:{})},
        ...(adaptiveSpecialistNoChanges.length?{specialistNoChanges:[...adaptiveSpecialistNoChanges]}:{}),
+       ...(adaptiveUnfinishedTasks.length?{unfinishedTasks:[...adaptiveUnfinishedTasks]}:{}),
        ...(verifiedTestPass?{verifiedTestPass}:{}),
        ...(adaptiveVerifiedFailures.length?{verifiedFailure:{
         failed_phase:adaptiveVerifiedFailures.at(-1).failed_phase,
@@ -907,7 +912,8 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
          // can be mistaken for a verified Runner FAIL by the adaptive loop.
          return dispatched;
         }
-        if(dispatched.status==='owner_verified_specialist_no_change')
+        if(dispatched.status==='owner_verified_specialist_no_change'||
+           dispatched.status==='owner_verified_task_ended_before_write')
          return dispatched;
         input.signal?.throwIfAborted();
         await executionHandle.attestEnrolledTaskCompletion({taskId:staged.task_id,runtimeTaskId});
@@ -1086,8 +1092,10 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
      const adaptiveReady=!!adaptiveReadyProof&&adaptiveLoopAttempted&&
       input.sourceTestTaskId===adaptiveReadyProof.source_test_task_id&&
       input.sourceTestRuntimeTaskId===adaptiveReadyProof.source_test_runtime_task_id&&
-      pending.length===adaptiveVerifiedFailures.length+adaptiveSpecialistNoChanges.length&&
+      pending.length===adaptiveVerifiedFailures.length+adaptiveSpecialistNoChanges.length+
+       adaptiveUnfinishedTasks.length&&
       pending.every(p=>adaptiveSpecialistNoChanges.some(x=>x.task_id===p.task_id)||
+       adaptiveUnfinishedTasks.some(x=>x.task_id===p.task_id)||
        adaptiveVerifiedFailures.some(f=>
         p.task_id===f.failed_task_id&&f.gateway_task_completed===false));
      if(pending.length&&!adaptiveReady)
@@ -1509,12 +1517,12 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
        }
        // A known provider boundary is useful for diagnosis even when the
        // specialist outcome is ambiguous. The same terminal policy applies.
-       if(sequential&&SPECIALIST_ROLES.includes(pin.agent_id)){
+       if((sequential||writeSetStaged)&&SPECIALIST_ROLES.includes(pin.agent_id)){
         try{
-         const reported=TrustedAuthorityOnlySequentialReadUpdateStager.prototype
-          .getReportedNoChange.call(input.effectStager);
-         const fence=reported??TrustedAuthorityOnlySequentialReadUpdateStager.prototype
-          .fenceBeforeWrite.call(input.effectStager);
+         const native=(writeSetStaged?TrustedAuthorityOnlySequentialWriteSetStager
+          :TrustedAuthorityOnlySequentialReadUpdateStager).prototype;
+         const reported=native.getReportedNoChange.call(input.effectStager);
+         const fence=reported??native.fenceBeforeWrite.call(input.effectStager);
          if(fence.status==='sequential_task_fenced_before_write'&&
             fence.task_id===input.taskId&&fence.runtime_task_id===input.runtimeTaskId&&
             fence.gateway_task_completed===false&&fence.recovery_authorized===false){
@@ -1527,6 +1535,18 @@ export async function createTrustedAuthorityOnlyReviewHost(options){
            const live=operationalCoordinator.assertTrustedGatewayAuthorityBinding();
            if(head.commit_sha===reported.read_revision&&isDeepStrictEqual(live,before)&&
               !closed&&session.phase==='operational'&&gateway.phase==='active'){
+            const granted=operationalCoordinator
+             .assertTrustedGatewayRegisteredTask(pin.task_id).permissions;
+            if(!readUpdateGrantShape(granted)){
+             // Several writes, or a new file: "no change needed" is not an
+             // outcome of such a Task. It stays incomplete; the Orchestrator
+             // only learns that, from the signed grant and the Gateway fence.
+             const unfinished=unfinishedTaskObservation({taskId:pin.task_id,
+              agentId:pin.agent_id,permissions:granted,fence:reported});
+             adaptiveUnfinishedTasks.push(unfinished);
+             return Object.freeze({status:'owner_verified_task_ended_before_write',
+              observation:unfinished,gateway_task_completed:false,recovery_authorized:false});
+            }
             // The file the specialist verified as already correct, taken
             // from the Engineer-signed grant of that Task (not from the model).
             const edited=readUpdateGrantShape(operationalCoordinator

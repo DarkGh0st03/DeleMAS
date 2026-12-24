@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {BaseLlm} from '@google/adk';
 import {readFileSync} from 'node:fs';
 import {extractJunitFailures} from '../../../apps/test-runner-controller/src/junit-failure-report.ts';
+import {exactFilePath} from '../../plan-contracts/src/gitea-permission-containment.mjs';
 import {runTrustedAuthorityOnlyAdaptiveWorkLoop as runLoop} from '../src/trusted-authority-only-adaptive-work-loop.mjs';
 import {SAMPLE_TEST_SOURCES} from '../../plan-contracts/test/fixtures/test-sources.mjs';
 /** Test default: the sample repository test-source profile. */
@@ -1200,6 +1201,90 @@ test('dynamic specialist no-change never completes a Task or grants Test authori
   assert.equal(f.verified.length,0);
   assert.equal(f.retired,true);
  }
+});
+
+/** An owner fixture whose first Task(s) end before any of their signed writes. */
+function unfinishedFixture({times=1,tamper=x=>x,move=false}={}){
+ const f=fixture(),update=grant('backend'),read={...update,operation:'read_file'};
+ const file=(operation,name)=>({operation,resource:update.resource.replace(/[^/]*$/u,name)});
+ const extra=file('read_file','routes.ts'),create=file('create_file','new.ts');
+ const originalRead=f.hooks.readContext,originalExecute=f.hooks.executeTask,ended=[];
+ f.hooks.readContext=async()=>{
+  const ctx=await originalRead();
+  ctx.rootPermissions.push(read,extra,create);
+  ctx.agents.backend.capabilities.push('read_file','create_file');
+  ctx.nextEpoch+=ended.length;if(ended.length)ctx.unfinishedTasks=structuredClone(ended);
+  return ctx;
+ };
+ f.hooks.executeTask=async(task,before)=>{
+  if(ended.length>=times||task.agent_id==='test')return originalExecute(task);
+  const u=tamper({task_id:task.task_id,agent_id:task.agent_id,
+   granted_reads:task.permissions.filter(p=>p.operation==='read_file').map(p=>exactFilePath(p.resource)),
+   attested_reads:[exactFilePath(read.resource)],
+   missing_writes:task.permissions.filter(p=>p.operation!=='read_file').map(p=>exactFilePath(p.resource)),
+   read_revision:before.executionProgress.current_head_sha,read_evidence_sha256:'e'.repeat(64)});
+  ended.push(u);if(move)f.move();
+  return {status:'owner_verified_task_ended_before_write',observation:u,
+   gateway_task_completed:false,recovery_authorized:false};
+ };
+ const task=(i,permissions)=>{const c=candidate('backend',i,permissions);c.task.depends_on=[];return c;};
+ return {f,ended,task,first:[read,update,create],wider:[read,extra,update,create]};
+}
+const prReady={action:'ready_for_pr',reason:'Current independent project Test passed'};
+const runUnfinished=(x,sequence)=>{
+ const model=new Decisions(sequence);
+ return {model,result:runTrustedAuthorityOnlyAdaptiveWorkLoop({model,hooks:x.f.hooks,maxSteps:8,batchWrites:true})};
+};
+test('unfinished Task: a new Task in the same Root, then a new Test, before the PR',async()=>{
+ const x=unfinishedFixture(),retest=candidate('test',2);retest.task.depends_on=['task-1'];
+ const {model,result}=runUnfinished(x,[x.task(0,x.first),x.task(1,x.wider),retest,prReady]);
+ assert.equal((await result).source_test_task_id,'task-2');
+ assert.deepEqual(x.f.verified.map(p=>p.task_id),['task-1','task-2'],'the unfinished Task is never completed work');
+ const [before,after]=model.requests.map(r=>JSON.stringify(r));
+ assert.equal(before.includes('owner_verified_unfinished_tasks'),false,'ordinary sessions keep the same prompt');
+ const seen=JSON.parse(model.requests[1].contents.at(-1).parts[0].text).owner_verified_unfinished_tasks;
+ assert.deepEqual(seen,x.ended);
+ assert.deepEqual(seen[0].attested_reads,['apps/backend.ts']);
+ for(const t of [/NOT \\"no change needed\\"/u,/was not verifiably read/u,/reason is not known/u,/Do not repeat the same Task unchanged/u])
+  assert.match(after,t);
+});
+for(const [name,sequence,error] of [
+ ['PR without a new Test',x=>[x.task(0,x.first),prReady],/unfinished Task requires a new independently completed Test/u],
+ ['PR after the new write but without a new Test',x=>[x.task(0,x.first),x.task(1,x.wider),prReady],/unfinished Task requires a new independently completed Test/u],
+ ['reuse of the Task ID',x=>[x.task(0,x.first),x.task(0,x.wider)],/Task choice denied/u],
+ ['dependency on the unfinished Task',x=>{const c=x.task(1,x.wider);c.task.depends_on=['task-0'];return [x.task(0,x.first),c];},/Task choice denied/u],
+ ['a permission outside the Root',x=>[x.task(0,x.first),x.task(1,[...x.wider,{...x.first[0],
+  resource:x.first[0].resource.replace(/[^/]*$/u,'secret.ts')}])],/Task choice denied/u]
+]) test('unfinished Task refuses '+name,async()=>{
+ const x=unfinishedFixture();
+ await assert.rejects(runUnfinished(x,sequence(x)).result,error);
+ assert.equal(x.f.retired,true);
+});
+for(const [name,options,error] of [
+ ['another Task',{tamper:u=>({...u,task_id:'task-9'})},/not bound/u],
+ ['another role',{tamper:u=>({...u,agent_id:'frontend'})},/not bound/u],
+ ['another revision',{tamper:u=>({...u,read_revision:'9'.repeat(40)})},/not bound/u],
+ ['reads that were not granted',{tamper:u=>({...u,attested_reads:['apps/other.ts']})},/not bound/u],
+ ['fewer missing writes than signed',{tamper:u=>({...u,missing_writes:u.missing_writes.slice(1)})},/not bound/u],
+ ['model text',{tamper:u=>({...u,reason:'all done'})},/not bound/u],
+ ['a moved HEAD',{move:true},/did not preserve the original authority/u]
+]) test('unfinished Task observation with '+name+' stops the session',async()=>{
+ const x=unfinishedFixture(options);
+ await assert.rejects(runUnfinished(x,[x.task(0,x.first),{action:'blocked',reason:'unused'}]).result,error);
+ assert.equal(x.f.retired,true);assert.equal(x.f.verified.length,0);
+});
+test('unfinished Task: a single-file edit cannot be presented as unfinished',async()=>{
+ const x=unfinishedFixture();
+ await assert.rejects(runUnfinished(x,[x.task(0,x.first.slice(0,2)),{action:'blocked',reason:'unused'}]).result,/not bound/u);
+});
+test('several unfinished Tasks use the ordinary decision limit; blocked closes the session',async()=>{
+ const x=unfinishedFixture({times:9});
+ const {model,result}=runUnfinished(x,[x.task(0,x.first),x.task(1,x.wider),{action:'blocked',reason:'A definition is in no signed file'}]);
+ assert.equal((await result).status,'owner_adaptive_work_blocked');
+ assert.equal(model.calls,3);assert.equal(x.f.verified.length,0);assert.equal(x.f.retired,true);
+ const y=unfinishedFixture({times:9});
+ await assert.rejects(runUnfinished(y,Array.from({length:8},(_,i)=>y.task(i,y.first))).result);
+ assert.equal(y.f.retired,true);assert.equal(y.f.verified.length,0);
 });
 
 test('several verified "no change needed" outcomes in one session; the Orchestrator may reassign the same file',async()=>{

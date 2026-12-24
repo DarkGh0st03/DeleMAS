@@ -259,8 +259,8 @@ export class TrustedEffectStagingTaskRegistry {
    },
    ...(b.stager.reportNoChange?{
     reportNoChange:async()=>{
-     if(this.#retired||b.state!=="selected"||p.operation!=="read_then_update"||
-        b.mixedPhase!=="read_attested"||!b.mixedRequest)
+     if(this.#retired||b.state!=="selected"||!(MIXED.has(p.operation)||writeSet)||
+        b.mixedPhase!=="read_attested"||!b.mixedRequest||b.writeBatch!==undefined)
       deny("no-change report requires the original attested read");
      b.mixedPhase="failed";
      await b.stager.reportNoChange!(b.mixedRequest);
