@@ -137,8 +137,10 @@ the console offers only real-model sessions.
   that no change is needed: the verified no-change outcome, after which the
   session continues. `write_set`: the specialist of the first write-set
   leaves one file unchanged and, after the local refusal, reports instead of
-  correcting: the Task stays incomplete and the session stops (a write-set
-  Task has no successful no-change outcome).
+  correcting. The Task stays incomplete, nothing is written, and the
+  Orchestrator decides again (VALIDATION §24); before 24/12/2026 the session
+  stopped. The scripted Orchestrator does not plan the missing work again: it
+  goes on with its other Tasks, so the Draft PR lacks those changes.
 
 They have no effect with real models.
 

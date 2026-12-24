@@ -311,7 +311,7 @@ A2A time. Every role execution that starts now writes exactly one event:
 
 | Event | Fields | Written |
 |---|---|---|
-| `adk_role_timing` | `role`, `task_ref`, `duration_ms`, `outcome` (`completed`, `no_change`, `failed`, `interrupted`), and for a failure `failure_category` (a fixed label) | once, when the role ends |
+| `adk_role_timing` | `role`, `task_ref`, `duration_ms`, `outcome` (`completed`, `no_change`, `incomplete`, `failed`, `interrupted`), and for a failure `failure_category` (a fixed label) | once, when the role ends |
 | `adk_role_not_started` | `role`, `task_ref`; **no duration** | instead of the former, when the Task ends before its role starts |
 | `a2a_timing` | `task_ref`, `phase`, `outcome` (`completed`, `failed`, `interrupted`, `not_accepted`), `wall_ms`, HTTP times, `polls` | once per submitted Task |
 
@@ -320,7 +320,11 @@ dispatch identifier. The Orchestrator draws a new identifier for every
 dispatch, so a repair or a repeated Task has its own `task_ref`, and the two
 events of one Task are joined by it, never by their times. A verified "no change
 needed" Task ends as `failed` for A2A and as `no_change` in the role event: only
-the role event can tell it from a failure. A failed test run is
+the role event can tell it from a failure. A Task that had to write several
+files, or to create one, and ended after attested reads without any write is
+`failed` for A2A and `incomplete` in the role event (24/12/2026): it is never a
+completed Task, and the event does not say why it ended. Analysis must accept
+both pairs and must not count either as completed. A failed test run is
 a `failed` role execution; the verified test result stays in the Runner
 records. A process that is killed writes nothing: a missing event is missing
 data, not a zero. The events are diagnostic: no decision, Task result or

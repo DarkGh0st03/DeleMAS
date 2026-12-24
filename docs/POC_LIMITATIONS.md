@@ -37,8 +37,35 @@ without a concrete need.
 | Independently verified test failures per session | 4 (3 in scripted sessions) | `sessions.mjs` |
 | Model usage per session | 160 calls and 1,250,000 reported tokens, shared by all roles; this is not a monetary limit | `poc/apps/orchestrator/src/gemini-session-budget.mjs` |
 
+No separate limit exists for unfinished Tasks: each one uses a decision, a Child
+and the model calls it made, within the limits above.
+
 A requirement that needs more than these bounds must be split into several
 sessions. Raising them widens what one Engineer approval can authorise.
+
+## Specialist Tasks that end without writing
+
+The trusted components observe operations, not reasons. When a specialist ends
+its Task after attested reads and writes nothing:
+
+| Signed Task | Recorded outcome | What is not known |
+|---|---|---|
+| One existing file to edit (`read_then_update`) | `no_change` | Whether the file already satisfied the requirement or the specialist could not make the change. The outcome covers both cases; the specialist's text is not evidence. |
+| Several writes, or a new file (`read_then_write_set`, `read_then_create`) | `incomplete` | Why it ended. The Orchestrator learns only the granted reads, the attested reads and the missing writes. |
+
+In both cases the Task is not completed, its Child cannot be used for further
+operations and a new independent Test is required before the Draft PR. The
+`no_change` outcome is unchanged: distinguishing its two cases would need a
+structured report from the specialist, which would still be model output.
+
+Neither outcome guarantees that the missing work is done later. The Orchestrator
+is told that the work remains to be done if the requirement needs it, but it is
+the model that decides: if the new Test passes, a Draft PR can lack that work.
+As for any Draft PR, whether the requirement is satisfied is for the human
+review to establish.
+
+An unfinished Task can be reported after a single attested read, even if more
+reads were granted: the observation lists the two sets separately.
 
 ## Model provider
 

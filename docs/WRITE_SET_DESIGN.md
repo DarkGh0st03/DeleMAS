@@ -461,6 +461,7 @@ OPA non è modificato (non rieseguito localmente in questa sessione per l'assenz
   - regressioni W0 con asserzioni esplicite.
 - **W3:** proposer, ciclo adattivo, owner A2A e remoto, stager lato agente, tool `write_files`, console.
 - **Limitazione dichiarata:** per un Task con write-set non esiste il percorso "nessuna modifica" (`reportNoChange`), coerentemente con D5. Il fence prima della scrittura resta disponibile solo per i Task a scrittura singola.
+  *Aggiornamento del 24/12/2026:* il primo punto resta valido, il secondo no. Il fence copre anche i write-set e le creazioni singole, soltanto per dichiarare che il Task è finito **senza** le sue scritture: il Task non è mai completato e il motivo resta sconosciuto ([VALIDATION §24](VALIDATION.md#24-specialist-tasks-that-end-without-their-signed-writes-24122026-this-branch-only)).
 
 ## 13. W2: Gateway, write-batch, executor, seconda verifica, ChangeFiles, HEAD-CAS, evidenze
 

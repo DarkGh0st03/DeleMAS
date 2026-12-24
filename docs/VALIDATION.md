@@ -967,3 +967,77 @@ dimensional adaptation of §22 is unchanged.
 - Security probes S1, S8 and S9, both mechanisms: 6 of 6 as expected (revocation
   during a write-set; replay, context, holder, agent and scope with exact and
   directory grants).
+
+## 24. Specialist Tasks that end without their signed writes (24/12/2026, this branch only)
+
+**Problem.** A specialist whose Task requires several writes, or a new file,
+could end its turn after the reads without writing. The specialist's runtime
+reported the Task as completed; the Gateway found no write evidence, refused the
+completion and the session stopped. The evidence check was right and is
+unchanged: the wrong part was the reported outcome, and the missing path back to
+the Orchestrator that single-file Tasks already had. The defect was in the
+shared runtime and was reproduced with both mechanisms.
+
+**Behaviour now.**
+
+- The role event says `incomplete` and the A2A Task is `failed`. The Task is
+  never completed.
+- The Gateway fences the Task before the owner acts on the report: no later
+  operation of that Task is accepted, and its identifier cannot be reused.
+- The Orchestrator's owner builds the observation from the signed grant and from
+  the Gateway's record: granted reads, attested reads, missing writes, revision.
+  The specialist's text is not used and the reason is stated as unknown.
+- The next decision is an ordinary one: a new Task and a new Child under the
+  approved Root, within the existing limits. No limit was added or raised.
+- A new independently completed Test is required before the Draft PR.
+
+**What still stops the session.** No attested read; a model failure after the
+reads; a write that reached the Gateway and was denied; an A2A or private-channel
+error; a report that is duplicated, from another role or for another request; a
+moved branch head. If only the acknowledgement of the report is lost, the owner
+relies on its own fence, which already exists.
+
+**Unchanged.** Delegation mechanisms, cryptographic libraries, the CapAgent
+adaptation, approval, revocation, audit, write-set atomicity, ordinary agent
+instructions, single-file `no_change`. Without an unfinished Task the
+Orchestrator's prompt contains neither the new field nor the new instruction
+(tested): both are added only when such a Task exists.
+
+**Tests.** New: `unfinished-task.test.ts` (22, on the real A2A server and client,
+private channel, stager and Gateway admissions) and 15 cases in the adaptive loop
+file. Node suites on this code: console 180/180, plan contracts 53/53, gateway
+336 passed and 3 skipped (real Gitea), agent runtime 263/263, Orchestrator
+runtime 507/507, Orchestrator 84/84, Runner 63/63, mcp-shared 43/43.
+
+**Free Docker sessions** (scripted answers, both mechanisms, image built from
+this code, separate volumes, reduced test profile). Where the image is not said
+to be unmodified, the simulated answers come from a test copy of two console
+files mounted over it; Gateway, Orchestrator, agents and wallets are the
+delivered code.
+
+| Case | DeleMAS | CapAgent |
+|---|---|---|
+| Ordinary session (console from the test copy, probe off) | Draft PR, tests PASS | Draft PR, tests PASS |
+| First write-set Task ends in silence, once | new Task, new Test, Draft PR | new Task, new Test, Draft PR |
+| Every such Task ends in silence | declared blocked, no Draft PR, Root revoked | same |
+| New Task that ends without any attested read | stopped, no Draft PR, Root revoked | same |
+| Single-file `no_change` (regression) | Draft PR, tests PASS | Draft PR, tests PASS |
+| One failed Test, unmodified image (regression) | FAIL, repair, PASS, Draft PR | same |
+| Silent write-set Task and one failed Test in the same session | FAIL, repair, PASS, Draft PR | same |
+| `write_set` probe, unmodified image | incomplete Task, other Tasks and Test completed, Draft PR | same |
+
+In the last case the scripted Orchestrator does not plan the missing write-set
+again, so the Draft PR lacks it: a passing Test does not prove that the
+requirement is satisfied (`POC_LIMITATIONS.md`).
+
+A write-set that the local checks refuse and the specialist then abandons has
+role outcome `incomplete` when a write was missing from the call and `failed`
+when a proposed content was unchanged; in both cases nothing reached the Gateway
+and the owner treats the Task as unfinished.
+
+**Offline campaign (Campaign 1).** Nothing it measures changed: `src/`,
+`services/`, `examples/`, `deploy/`, the Cargo files and
+`poc/packages/capagent-mechanism/` have the same Git objects as `6eb6e2b`, and
+none of the 17 files that the offline drivers import was modified. Data collected
+at `6eb6e2b`, or at `aee05cc` for the measured path, remain usable and keep
+their own commit in the records.
